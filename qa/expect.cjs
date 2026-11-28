@@ -959,4 +959,28 @@ module.exports = {
     A.eq(F + 'F0.count', null); A.eq(F + 'F0.btn', null); A.eq(F + 'F0.rows', 24); A.eq(F + 'F0.shown', 24);
     A.eq(F + 'Off.opts', ['trigger', 'setupTrigger']); A.eq(F + 'docScroll', false);
   } },
+  /* v144: Bybit 일지(?journal=bybit) — 저장소 격리(HL 거래 안 보임·HL 로 안 섞임)·HL 계정 요청 0·Bybit 수집 반영(0→0·펀딩·보류)·계좌 = USDT equity·하루 분모 = bybit_days·기본 원칙·클라우드 BYBIT 표식·HL 범위 쓰기 거부·화면 글자, ?v144=0 = v143 */
+  t144: { check(A, o) {
+    const T = [{ n: 'BTC', d: 'long', done: true, pnl: 27.9925, fund: 0, e: 2, f: 1 }, { n: 'ETH', d: 'short', done: true, pnl: 70.8413, fund: -0.9, e: 1, f: 2 }, { n: 'SOL', d: 'long', done: false, pnl: -1.2402, fund: 0, e: 2, f: 0 }];
+    for (const k of ['w1440.', 'w390.']) {
+      A.eq(k + 'hlSwitch', ['hyperliquid:true', 'bybit:false', 'us:false']);
+      A.eq(k + 'dbg0', { on: true, off: false, journal: 'bybit', scope: 'BYBIT' }); A.eq(k + 'scope', 'BYBIT');
+      A.eq(k + 'iso.trades', []); A.eq(k + 'iso.seesHL', 'none');
+      A.eq(k + 'sync.T', T); A.eq(k + 'sync.acct', 'abcdef0123456789'); A.eq(k + 'sync.col', 'bybit'); A.eq(k + 'sync.q', ['MISSING_OPENING_HISTORY:XRP']); A.eq(k + 'sync.basis', 10000.5); A.has(k + 'sync.say', '새 거래 3건');
+      A.eq(k + 'init', { limD: 2, limW: 6, limM: 10, riskMax: 2.5, init: true });
+      A.eq(k + 'denom', { mode: 'close', value: 10000 });
+      A.eq(k + 'cas.hl', 'blocked'); A.has(k + 'cas.bytes', '"p_payload":{"v144j":"bybit","format":"x"}'); A.eq(k + 'cas.blob', { strict: true, inj: true });
+      const log = o[k.slice(0, -1)].cas.log || []; if (!log.length || !log.every(x => x.startsWith('{"p_scope":"BYBIT"') && x.includes('"p_payload":{"v144j":"bybit",'))) A.fail(k + 'cas.log 모두 BYBIT·표식이어야 함 ' + JSON.stringify(log).slice(0, 200));
+      A.eq(k + 'guard.hlUser', 0); A.eq(k + 'guard.acct', 0); A.eq(k + 'guard.days', true); A.eq(k + 'guard.hlRest', []);
+      A.eq(k + 'ui.sw', ['hyperliquid:false', 'bybit:true', 'us:false']); A.eq(k + 'ui.usdc', false); A.eq(k + 'ui.hyper', false); A.eq(k + 'ui.hlText', false); A.has(k + 'ui.scope', 'Bybit');
+      if (!(o[k.slice(0, -1)].rec.n >= 3)) A.fail(k + 'rec.n ≥ 3 ' + o[k.slice(0, -1)].rec.n);
+      A.eq(k + 'panel.vis', true); A.eq(k + 'panel.hasEq', true); A.eq(k + 'panel.hlc', false); if (!(o[k.slice(0, -1)].panel.info >= 4)) A.fail(k + 'panel.info ≥ 4');
+      A.eq(k + 'back', { trades: ['HLONLY'], limD: 1.5, scope: 'HL', acct: 5000 });
+      A.eq(k + 'us', { ok: true, scope: 'US', sw: ['hyperliquid:false', 'bybit:false', 'us:true'] });
+      A.eq(k + 'docScroll', false);
+    }
+    A.eq('off1440.hlSwitch', ['hyperliquid:true', 'us:false']);
+    A.eq('off1440.dbg0', { on: false, off: true, journal: 'hyperliquid', scope: 'HL' }); A.eq('off1440.scope', 'HL');
+    A.eq('off1440.offState.trades', ['HLONLY']); A.eq('off1440.offState.bybitBtn', false); A.eq('off1440.offState.v144b', false);
+  } },
 };
