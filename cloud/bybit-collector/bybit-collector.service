@@ -1,0 +1,32 @@
+[Unit]
+Description=Bybit USDT perpetual cloud collector (trade journal v144)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=bbcollector
+Group=bbcollector
+WorkingDirectory=/opt/bybit-collector
+ExecStart=/usr/bin/node --env-file=/opt/bybit-collector/.env /opt/bybit-collector/src/collector.mjs
+Restart=always
+RestartSec=60
+# 78 = 설정 오류·읽기 전용 아닌 키 → 고칠 때까지 다시 시작하지 않음
+RestartPreventExitStatus=78
+Environment=NODE_ENV=production
+# Hardening: the collector only needs outbound HTTPS.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+MemoryMax=300M
+
+[Install]
+WantedBy=multi-user.target
