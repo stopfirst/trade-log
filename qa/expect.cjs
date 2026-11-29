@@ -1009,4 +1009,18 @@ module.exports = {
     A.eq('undo.ok', true); A.eq('undo.ep', o.ep1); A.eq('undo.gen', true);
     for (const k of ['um', 'up']) { A.eq(k + '.ep', o.ep1); A.eq(k + '.act', ['DOGE', 'ETH', 'SOL', 'XRP']); A.eq(k + '.arc', ['BTC']); }
   } },
+  /* v147: 2차 새 출발이 폰에서 v110 차단으로 막히던 것 — 재묶기·삭제된 거래도 보관함 체인·tradeKey·체결 키로 찾음, 더 새 새 출발이면 합치고 못 찾은 것은 v147Kept 보관, 옛 세대 저장본이 이기지 않음, 새 출발 없는 대량 삭제는 그대로 멈춤(원인 문구), ?v147=0 = v146(차단 재현) */
+  t147: { skipGeneric: ['err', 'msg'], check(A, o) {
+    A.eq('a.s1', true); A.eq('a.s2', true); A.eq('a.push2', 'pushed'); A.eq('a.mutSync', 'pushed'); A.eq('a.cloud2', { act: ['XRP'], arcN: 13 });
+    const ep2 = o.a && o.a.ep2; if (!ep2 || ep2 === o.a.ep1) A.fail('A 2차 세대 없음');
+    A.eq('a.oOn', false); A.eq('a.oSync', 'blocked'); A.eq('a.o.ep', o.a && o.a.ep1); A.eq('a.o.block', true); A.eq('a.o.conf', 3); A.has('a.o.msg', '빠져요');
+    A.eq('a.hide.n0', 6); A.eq('a.hide.n1', 0); A.eq('a.hide.n2', 6); A.eq('a.hide.hc', 6);
+    A.eq('a.mSync', 'pushed'); A.eq('a.dbg', { on: true, newer: true, found: { archive: 6, prev: 0, carry: 0, active: 0, leftover: 0, kept: 0, regroup: 6 }, lost: 0, allow: 1 });
+    for (const k of ['a.m', 'a.p', 'a.ms']) { A.eq(k + '.ep', ep2); A.eq(k + '.arcEp', ep2); A.eq(k + '.act', ['XRP*']); A.eq(k + '.arcN', 13); A.eq(k + '.conf', 0); A.eq(k + '.open', 0); A.eq(k + '.block', false); A.eq(k + '.kept', []); }
+    A.eq('a.mSync2', 'same'); A.eq('a.cloudM', { ep: ep2, act: ['XRP'] }); A.eq('a.stale.ep', o.a && o.a.ep1); A.eq('a.cloudS', ep2); A.eq('a.pick', 1); A.eq('a.overM', false);
+    const bp2 = o.b && o.b.ep2; if (!bp2 || bp2 === o.b.ep1) A.fail('B 2차 세대 없음');
+    A.eq('b.mSync', 'pushed'); A.eq('b.dbg', { lost: 6, kept: 6 }); A.eq('b.cloudKept', [6]); A.eq('b.where.kept', true); A.eq('b.where.act', false);
+    for (const k of ['b.m', 'b.p']) { A.eq(k + '.ep', bp2); A.eq(k + '.act', ['XRP*']); A.eq(k + '.arcN', 7); A.eq(k + '.kept', [6]); A.eq(k + '.conf', 0); A.eq(k + '.block', false); }
+    A.eq('c.mSync', 'blocked'); A.eq('c.m.ep', o.c && o.c.ep1); A.eq('c.m.block', true); A.has('c.m.msg', '어디에도 없음 6'); A.eq('c.cloudEp', o.c && o.c.ep1);
+  } },
 };
