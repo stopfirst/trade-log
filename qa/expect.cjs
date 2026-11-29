@@ -983,4 +983,15 @@ module.exports = {
     A.eq('off1440.dbg0', { on: false, off: true, journal: 'hyperliquid', scope: 'HL' }); A.eq('off1440.scope', 'HL');
     A.eq('off1440.offState.trades', ['HLONLY']); A.eq('off1440.offState.bybitBtn', false); A.eq('off1440.offState.v144b', false);
   } },
+  /* v145: [롱 손익비] 무반응(HL 본절 SL) 수정 — 본절이면 고정 없는 상자(현재 스탑 HL 값 유지)·토스트가 상세 창(모달) 위에 보임·예전 HL SL 고정·v60 자동 상자 그대로·무변화면 이유 토스트, ?v145=0 = 예전(상자 없음·토스트 가려짐) */
+  t145: { check(A) {
+    for (const k of ['be', 'be390']) { A.eq(k + '.n', 1); A.eq(k + '.lock', [false]); A.eq(k + '.below', [true]); A.eq(k + '.gap', [true]); A.eq(k + '.px', [0.044785]); A.eq(k + '.dom', 1); A.eq(k + '.stop', 0.044785); A.eq(k + '.mode', 'view');
+      A.has(k + '.toasts.0', '본절·이익 고정'); A.eq(k + '.tv.0', 'tradeDialog:true:true'); A.eq(k + '.docScroll', false); }
+    A.eq('be.zoomed', true);
+    A.eq('lock.n', 1); A.eq('lock.lock', [true]); A.eq('lock.stop', 0.044); A.has('lock.toasts.0', 'HL 스탑 0.044 기준'); A.eq('lock.tv.0', 'tradeDialog:true:true');
+    A.eq('none.zoomed', true); A.eq('none.n', 1); A.eq('none.lock', [false]); A.eq('none.below', [true]); A.has('none.toasts.0', '포지션 운영에 반영'); A.eq('none.tv', ['tradeDialog:true:true']);
+    A.eq('app.n', 1); A.eq('app.lock', [false]); A.eq('app.gap', [true]); A.eq('app.stop', 0.04479); A.has('app.toasts.0', '본절'); A.eq('app.tv', ['tradeDialog:true:true']);
+    A.eq('silent.n', 0); A.has('silent.toasts.0', '손익비 상자를 그리지 못했어요'); A.eq('silent.tv', ['tradeDialog:true:true']);
+    A.eq('off.n', 0); A.eq('off.dbg.on', false); A.eq('be.dbg.on', true); A.eq('be.dbg.freeHL', 1); A.eq('app.dbg.freeApp', 1); A.has('off.toasts.0', '본절 위'); A.eq('off.tv.0', 'BODY:false:true');
+  } },
 };
