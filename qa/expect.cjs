@@ -994,4 +994,19 @@ module.exports = {
     A.eq('silent.n', 0); A.has('silent.toasts.0', '손익비 상자를 그리지 못했어요'); A.eq('silent.tv', ['tradeDialog:true:true']);
     A.eq('off.n', 0); A.eq('off.dbg.on', false); A.eq('be.dbg.on', true); A.eq('be.dbg.freeHL', 1); A.eq('app.dbg.freeApp', 1); A.has('off.toasts.0', '본절 위'); A.eq('off.tv.0', 'BODY:false:true');
   } },
+  /* v146: 새 출발 동기화 — PC 두 번째 새 출발이 폰에 반영(기준 사본 있음·없음 모두), 지난 세대 충돌은 보관함 v146Conf 로(지우지 않음), 일지 빈 칸·복기 필요 cutoff 이전 제외, 취소 따라옴, ?v146=0 = v145(옛 세대가 이김) */
+  t146: { check(A, o) {
+    A.eq('s1', true); A.eq('s2', true); A.eq('push2', 'pushed'); A.ok('ep1');
+    A.eq('before.m.act', ['DOGE', 'ETH', 'SOL', 'XRP']); A.eq('before.m.open', 2); A.eq('before.m.gaps', 4);
+    A.eq('cloud2.act', ['XRP']); A.eq('cloud2.conf', 0);
+    const ep2 = o.cloud2 && o.cloud2.ep; if (!ep2 || ep2 === o.ep1) A.fail('2차 새 출발 세대 없음');
+    for (const k of ['m', 'p', 'q', 'p5']) { A.eq(k + '.ep', ep2); A.eq(k + '.arcEp', ep2); A.eq(k + '.act', ['XRP*']); A.eq(k + '.arc', ['DOGE', 'ETH', 'SOL', 'XRP']); A.eq(k + '.open', 0); A.eq(k + '.conf', 0); A.eq(k + '.kept', 2); A.eq(k + '.gaps', 1); A.eq(k + '.leftover', 0); A.eq(k + '.block', false); A.eq(k + '.solRev', '폰 복기'); }
+    A.eq('cloudM.ep', ep2); A.eq('cloudM.conf', 0); A.eq('cloudQ', ep2);
+    A.eq('qPrep', false); A.eq('qDbg.on', true); A.eq('qDbg.last', { side: 'cloud', noBase: true });
+    A.eq('inj', { gaps: 1, need: false, pre: 1 }); A.eq('inj2.act', ['XRP*']); A.eq('inj2.arcEp', ep2);
+    A.eq('dash.chips', []); A.eq('dash.docScroll', false); A.has('info', '새 출발 10/31');
+    A.eq('q2Off.on', false); A.eq('q2.ep', o.ep1); A.eq('q2.open', 2); A.eq('q2Cloud', o.ep1);
+    A.eq('undo.ok', true); A.eq('undo.ep', o.ep1); A.eq('undo.gen', true);
+    for (const k of ['um', 'up']) { A.eq(k + '.ep', o.ep1); A.eq(k + '.act', ['DOGE', 'ETH', 'SOL', 'XRP']); A.eq(k + '.arc', ['BTC']); }
+  } },
 };
