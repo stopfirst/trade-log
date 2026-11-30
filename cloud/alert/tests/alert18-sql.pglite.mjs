@@ -61,7 +61,7 @@ async function setup({alert2=true}={}){const db=new PGlite();await db.exec(PRE);
  ok(o.REV.exc.join()==='복수매매 의심','REV: 쿨다운 10분 안(5분) → 복수매매 의심만(4연패 기준 미만)');
  ok(o.VIOL.exc.join()==='규칙 위반'&&o.CV.exc.join()==='규칙 위반'&&o.SRV.exc.join()==='거래 중단 중 진입','저장 위반·청산 위반·서버 중단 중 진입 = 예외');
  ok(o.FUND.R===-1.1&&o.FUND.exc.includes('−1R 넘긴 손실 (-1.1R)')&&o.FUND.exc.includes('포지션 위험 3.33% > 1.5%'),'FUND: 수수료·펀딩 포함 −1.1R + 위험 3.33% > 1.5%(acctAt 300)');
- let ns=0;const rows=rm.pick(r.journal,'2026-10-31',{scalp:sc.scalpConfig({}),onScalp:()=>ns++});ok(ns===1&&rows.map(x=>x.name).join()==='BTC,ETH,SOL,AVAX','pick 10-31: L1만 빠짐(1건)');
+ let ns=0;const rows=rm.pick(r.journal,'2026-10-31',{scalp:sc.scalpConfig({NEWLOSS_V149:'0'}),onScalp:()=>ns++});ok(ns===1&&rows.map(x=>x.name).join()==='BTC,ETH,SOL,AVAX','pick 10-31: L1만 빠짐(1건)'); // 2.21.0: 예전(연패) 규칙 검사 — 신규 −1%는 newloss.test.mjs
  // 되돌리기: alert11.sql 다시 → v11
  await db.exec(read('alert11.sql'));ok((await call(T1)).version===11,'alert11.sql 다시 실행 = v11로 되돌림');
 }

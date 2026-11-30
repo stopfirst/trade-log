@@ -19,7 +19,7 @@ const KO=(key,od,tm,qty=1,side='매수')=>({orderDate:od,time:tm,key,symbol:'MET
 const US2=[KO('k1','2026-11-18','23:40:00'),KO('k2','2026-11-19','05:10:00',1,'매도'),KO('k3','2026-11-18','10:00:00'),KO('k4','2026-11-19','01:00:00',0)]; // k3 = 11/17 ET 저녁, k4 = 미체결
 
 test('2.20.0 설정: REMIND_WAIT_JOURNAL 기본 켬·0 끔 · REVIEW_NUDGE_AT 기본 12:00·0 끔·형식 오류 12:00 · REMIND_RECHECK_MIN 기본 15·10~60 · readConfig',()=>{
- assert.equal(VERSION,'2.20.0');
+ assert.equal(VERSION,'2.21.0');
  const w=rm.waitConfig({});assert.equal(w.enabled,true);assert.deepEqual(w.nudge,[12,0]);assert.equal(w.nudgeText,'12:00');assert.equal(w.recheckMin,15);assert.equal(w.nudgeBad,false);
  for(const v of ['0','off','false','끔'])assert.equal(rm.waitConfig({REMIND_WAIT_JOURNAL:v}).enabled,false,v);
  assert.equal(rm.waitConfig({REVIEW_NUDGE_AT:'0'}).nudge,null);assert.deepEqual(rm.waitConfig({REVIEW_NUDGE_AT:'9:05'}).nudge,[9,5]);assert.equal(rm.waitConfig({REVIEW_NUDGE_AT:'9:05'}).nudgeText,'09:05');

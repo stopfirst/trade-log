@@ -13,7 +13,7 @@ import * as src from '../src/sources.mjs';
 import {usCalendar,hlCalendar,kstWall,etWall} from '../src/calendar.mjs';
 
 const BOT='123456789:AAH'+'x'.repeat(32),TOKEN='kwc_'+'A'.repeat(43),KEY='sb_publishable_'+'k'.repeat(24),ADDR='0x'+'c'.repeat(40),CHAT='987654321';
-const env=(dir,x={})=>({SUPABASE_URL:'https://abcdefgh.supabase.co',SUPABASE_KEY:KEY,KW_COLLECTOR_TOKEN:TOKEN,TELEGRAM_BOT_TOKEN:BOT,TELEGRAM_CHAT_ID:CHAT,ALERT_STATE_DIR:dir,DAILY_SUMMARY:'0',QUICK_REVIEW:'0',REVIEW_REMIND:'0',...x});
+const env=(dir,x={})=>({SUPABASE_URL:'https://abcdefgh.supabase.co',SUPABASE_KEY:KEY,KW_COLLECTOR_TOKEN:TOKEN,TELEGRAM_BOT_TOKEN:BOT,TELEGRAM_CHAT_ID:CHAT,ALERT_STATE_DIR:dir,DAILY_SUMMARY:'0',QUICK_REVIEW:'0',REVIEW_REMIND:'0',NEWLOSS_V149:'0',...x}); // 2.21.0: 이 파일은 2.20.0까지의 '오늘은 여기까지'(연속 손실) 검사 — 신규 거래 −1%는 newloss.test.mjs
 const MIN=60000,HOUR=3600000;
 const CFG=rv.revengeConfig({});
 const utcDay=ms=>new Date(ms).toISOString().slice(0,10);
@@ -23,7 +23,7 @@ const E=(o)=>({market:'HL',key:'hl:e'+o.time,seg:'HL:'+(o.symbol||'ETH')+':'+o.t
 const T0=Date.parse('2026-11-01T03:00:00Z'); // 11/01 12:00 KST · UTC 11/01
 
 test('버전 2.11.0 · 설정 기본값(켜짐·15분·3연패) · 끄기 · 형식 오류는 CONFIG_INCOMPLETE',()=>{
- assert.equal(VERSION,'2.20.0');
+ assert.equal(VERSION,'2.21.0');
  const c=readConfig(env('/tmp')).revenge;assert.deepEqual([c.enabled,c.cooldownMin,c.streakMax,c.usSwitch,c.riskUp,c.minLoss],[true,15,3,true,true,0]);
  assert.equal(readConfig(env('/tmp',{REVENGE_ALERT:'0'})).revenge.enabled,false);
  const d=readConfig(env('/tmp',{REVENGE_COOLDOWN_MIN:'30',DAILY_LOSS_STREAK_MAX:'0',REVENGE_US_SWITCH:'0'})).revenge;assert.deepEqual([d.cooldownMin,d.streakMax,d.usSwitch],[30,0,false]);

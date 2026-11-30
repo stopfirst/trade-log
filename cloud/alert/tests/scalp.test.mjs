@@ -67,7 +67,7 @@ test('pick/text: 단타 2건 제외 한 줄 · 예외 단타는 사유와 함께
  const txt=rm.text(r,'2026-10-31',{scalpSkip:ns,scalpMin:30});
  assert.match(txt,/^📝 복기 시간 · 10\/31\(토\) 거래 3건\n단타 2건 제외 · 보유 30분 미만 \(규칙 위반·−1R 넘긴 손실은 남김\)\n일지 빈 칸 3건/);
  assert.match(txt,/HL SOL 롱 — .*\[단타 10분 · 예외: −1R 넘긴 손실 \(-1\.5R\)\]/);assert.match(txt,/HL AVAX 롱 — .*\[단타 10분 · 예외: 복수매매 의심\]/);
- const tc=rm.text(rm.pick(J(five()),'2026-10-31',{scalp:sc.scalpConfig({DAILY_LOSS_STREAK_MODE:'count'})}),'2026-10-31');assert.match(tc,/HL AVAX 롱 — .*\[단타 10분 · 예외: 복수매매 의심, 3연패 후 진입\]/,'DAILY_LOSS_STREAK_MODE=count = 2.14.0 문구');assert.ok(!/ETH|DOGE/.test(txt));
+ const tc=rm.text(rm.pick(J(five()),'2026-10-31',{scalp:sc.scalpConfig({DAILY_LOSS_STREAK_MODE:'count',NEWLOSS_V149:'0'})}),'2026-10-31');assert.match(tc,/HL AVAX 롱 — .*\[단타 10분 · 예외: 복수매매 의심, 3연패 후 진입\]/,'DAILY_LOSS_STREAK_MODE=count = 2.14.0 문구');assert.ok(!/ETH|DOGE/.test(txt));
  const t0=rm.text(rm.pick(J(five()),'2026-10-31',{scalp:sc.scalpConfig({SCALP_MIN:'0'})}),'2026-10-31');assert.match(t0,/거래 5건\n일지 빈 칸 5건/);assert.ok(!/단타/.test(t0));});
 test('앱 설정 v121Min(20)이 .env 30보다 우선 → S29·L1도 남음 · 숨김(×)이 단타보다 먼저',()=>{
  let ns=0;const r=rm.pick(J(five(),{v121Min:20}),'2026-10-31',{scalp:ENV30,onScalp:()=>ns++});assert.equal(ns,0);assert.equal(r.length,5);
@@ -97,7 +97,7 @@ test('Reminder: 단타 제외 메시지 · 단타만 있는 날 안 보냄(로�
  const R4=new rm.Reminder({rpc,token:'k',cfg:rm.remindConfig({}),state:()=>({sent:{},outbox:[]}),log:()=>{}});assert.match(await R4.afterCheck(at('2026-11-01','09:31')),/거래 5건/); // scalp 안 넘기면(예전 호출) 끔
 });
 test('--remind-dry: 미리 보기·뺀 단타 목록, 보내지 않음 · 단타만 있는 날 "보내지 않습니다" · 채팅 ID 없어도 됨',async()=>{
- const {remindDry,VERSION}=await import('../src/alert.mjs');assert.equal(VERSION,'2.20.0');
+ const {remindDry,VERSION}=await import('../src/alert.mjs');assert.equal(VERSION,'2.21.0');
  const env={SUPABASE_URL:'https://abcdefgh.supabase.co',SUPABASE_KEY:'sb_publishable_'+'k'.repeat(24),KW_COLLECTOR_TOKEN:'kwc_'+'A'.repeat(43),TELEGRAM_BOT_TOKEN:'123456789:AAH'+'x'.repeat(32)};
  const out=[],orig=console.log;let calls=[];const rpc=j=>({call:async(n,b)=>{calls.push([n,b]);return {ok:true,journal:j};}});
  console.log=(...a)=>out.push(a.join(' '));
