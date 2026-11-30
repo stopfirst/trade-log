@@ -1038,4 +1038,22 @@ module.exports = {
     A.eq('xyz.n', 1); A.eq('xyz.lock', [true]); A.eq('xyz.sl', [25600]); A.eq('xyz.px', [25000]); A.has('xyz.toasts.1', '최초 HL 스탑 25,600');
     A.eq('off.dbg.on', false); A.eq('off.ho', []); A.eq('off.n', 1); A.eq('off.lock', [false]);
   } },
+  /* v149 '같은 날 연속 손실 3회' → '그날 신규 거래 실현손실 −1% 신규 진입 중지' (이월 제외·도달·기준 변경·끔·?v149=0·390폭) */
+  t149: { check(A) {
+    for (const mk of ['HL', 'US']) for (const W of [1440, 390]) { const k = mk + W, P = (p, v) => A.eq(k + '.' + p, v), H = (p, v) => A.has(k + '.' + p, v);
+      const sw = mk === 'US' ? ['switch(표시)'] : [], fl = x => mk === 'US' ? { N1: sw, N2: sw, N3: [...sw, ...x] } : (x.length ? { N3: x } : {});
+      P('n', 4); P('today', mk === 'HL' ? '2026-10-31' : '2026-10-30');
+      P('d0.s', { n: 3, closed: 2, sum: -110, pct: -1.1, th: 1, account: 10000, hit: true, hold: false }); P('d0.flags', fl(['newloss']));
+      P('d0.row', '오늘 신규 거래−1.10% / 한도 −1%'); P('d0.rowIdx', 1); P('d0.bar', '100%'); H('d0.warn', '−1.10% — 한도 −1% 도달 · 오늘은 신규 진입 중지');
+      P('dbg', { ver: 'v149', on: true, j: mk === 'HL' ? 'hyperliquid' : 'us', trades: ['N1:-40', 'N2:-70', 'N3:0'], flagged: ['N3'] });
+      P('link', { N2: { proc: '규칙 준수', det: [] }, N3: { proc: '규칙 위반', det: ['v99newloss'] } });
+      P('preW.open', true); P('preW.afterTop', true); H('preW.warn', '오늘 신규 거래 손실 −1.10%'); P('newW.open', true); P('newW.first', true); H('newW.warn', '한도 −1% 도달');
+      A.eq(k + '.v46.length', 1); P('month', { row: ['신규 −1% 뒤 진입', '1'], old: false, note: true });
+      P('set0.maxLab', false); P('set0.tog', false); P('set0.pct', ''); P('set0.help', true); P('set0.saved', null);
+      P('set2.pct', '2'); P('set2.saved', 2); P('d2.s.hit', false); P('d2.s.th', 2); P('d2.flags', fl([])); P('d2.row', '오늘 신규 거래−1.10% / 한도 −2%'); P('d2.bar', '55%'); P('d2.warn', null);
+      P('reload2', { saved: 2, th: 2 }); P('d0off.row', '오늘 신규 거래끔'); P('d0off.s.hit', false); P('d0off.flags', fl([]));
+      P('setBlank.saved', null); P('dBack.s.hit', true); P('dBack.flags', fl(['newloss']));
+      P('url0.s', null); P('url0.row', null); P('url0.warn', null); P('url0.flags', fl(['maxloss'])); P('url0new', false); P('url0set.maxLab', true); P('url0set.tog', true); P('url0set.pct', null);
+      for (const b of ['limL', 'preL', 'newL', 'setL']) P(b + '.bad', []); P('docScroll', false); }
+  } },
 };

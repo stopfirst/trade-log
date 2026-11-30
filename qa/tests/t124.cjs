@@ -36,7 +36,7 @@ const readBadges=()=>{const out={};for(const t of state.trades){const el=[...doc
 (async()=>{
  const browser=await chromium.launch({args:['--no-sandbox','--font-render-hinting=none']});
  const R={tag,errors:[]};const base='http://127.0.0.1:'+srv.address().port+'/';
- for(const [mk,q] of [['HL','?journal=hyperliquid'],['US','?journal=us']])for(const W of [1440,390]){
+ for(const [mk,q] of [['HL','?journal=hyperliquid&v149=0'],['US','?journal=us&v149=0']])for(const W of [1440,390]){ /* v149: 연패 규칙(옛 동작) 검사 — ?v149=0 */
   const key=mk+W;
   const ctx=await browser.newContext({viewport:{width:W,height:900},locale:'ko-KR',timezoneId:'Asia/Seoul',bypassCSP:true});await ctx.addInitScript(init);
   const page=await ctx.newPage();page.on('pageerror',e=>R.errors.push(key+': '+e.message));
