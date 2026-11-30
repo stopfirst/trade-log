@@ -1023,4 +1023,19 @@ module.exports = {
     for (const k of ['b.m', 'b.p']) { A.eq(k + '.ep', bp2); A.eq(k + '.act', ['XRP*']); A.eq(k + '.arcN', 7); A.eq(k + '.kept', [6]); A.eq(k + '.conf', 0); A.eq(k + '.block', false); }
     A.eq('c.mSync', 'blocked'); A.eq('c.m.ep', o.c && o.c.ep1); A.eq('c.m.block', true); A.has('c.m.msg', '어디에도 없음 6'); A.eq('c.cloudEp', o.c && o.c.ep1);
   } },
+  /* v148: 청산 HL 거래 [롱/숏 손익비] = HL 주문 이력(historicalOrders) 최초 손절로 'HL 최초 SL 고정' 상자 — 옮긴 횟수 토스트·현재 스탑/최초 손절/1R 안 덮음·캐시, 본절만 → v145 임시 상자, 못 찾음(없음·2000건 밖·조회 실패·Scalping) → v60 + 이유 토스트, 탄창 하위계정 주소로 조회, xyz 숏, ?v148=0 = v147 */
+  t148: { check(A) {
+    for (const k of ['hist', 'hist390']) { A.eq(k + '.n', 1); A.eq(k + '.lock', [true]); A.eq(k + '.hist', [true]); A.eq(k + '.sl', [0.044]); A.eq(k + '.px', [0.04479]); A.eq(k + '.lab', ['HL 최초 SL 고정']); A.eq(k + '.dom', 1); A.eq(k + '.mode', 'view');
+      A.has(k + '.toasts.1', '최초 HL 스탑 0.044 (이후 1번 옮김, 마지막 0.0446)'); A.eq(k + '.tv.1', 'tradeDialog'); A.eq(k + '.ho', ['0x1111111111111111111111111111111111111111']);
+      A.eq(k + '.post.stop', 0.0446); A.eq(k + '.post.stop0', 0.0442); A.eq(k + '.post.ir', 17.7); A.eq(k + '.pre.ir', 17.7); A.eq(k + '.docScroll', false); }
+    A.eq('hist.again.n', 1); A.eq('hist.again.ho', ['0x1111111111111111111111111111111111111111']); A.eq('hist.again.dbg.net', 1); A.eq('hist.again.dbg.hit', 1);
+    A.eq('be.n', 1); A.eq('be.lock', [false]); A.has('be.toasts.1', '본절·이익 고정'); A.eq('be.dbg.be', 1);
+    for (const k of ['none', 'out', 'err', 'scalp']) { A.eq(k + '.n', 1); A.eq(k + '.lock', [false]); A.eq(k + '.sl', [0.0446]); A.eq(k + '.post.stop', 0.0446); }
+    A.has('none.toasts.2', '걸었던 HL 손절 주문이 없어요'); A.has('out.toasts.2', '최근 2000건'); A.has('err.toasts.2', '조회 실패'); A.eq('err.dbg.fail', 1);
+    A.has('scalp.toasts.1', '제외한 하위계정'); A.eq('scalp.ho', []);
+    A.eq('sub.n', 1); A.eq('sub.lock', [true]); A.eq('sub.sl', [0.044]); A.eq('sub.ho', ['0x2222222222222222222222222222222222222222']); A.has('sub.toasts.1', '탄창 계정'); A.eq('sub.post.stop0', 0.044); A.eq('sub.post.stop', 0.0446);
+    A.eq('sub.tagAddr', ['0x3333333333333333333333333333333333333333', 'sub', '', 'subUnknown']);
+    A.eq('xyz.n', 1); A.eq('xyz.lock', [true]); A.eq('xyz.sl', [25600]); A.eq('xyz.px', [25000]); A.has('xyz.toasts.1', '최초 HL 스탑 25,600');
+    A.eq('off.dbg.on', false); A.eq('off.ho', []); A.eq('off.n', 1); A.eq('off.lock', [false]);
+  } },
 };
