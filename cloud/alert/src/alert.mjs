@@ -4,7 +4,10 @@
 // (이전) 2.19.0 (alert22): 매일 복기 알림 '일지 빈 칸'을 앱 v132-lukjournal과 같게 — 진입 코멘트 없음 · (끝난 거래) 청산 코멘트 없음(옛 칸에 글이 있으면 채움).
 //   손익비·가격 반응·타임프레임은 빈 칸 아님(remind.mjs gapsV132). 데이터 = alert22.sql(review_gaps v13), 없으면 예전 기준 + WARN 1회. .env JOURNAL_V132=0 = 예전 기준(2.18.0).
 // (이전) 2.18.0: 텔레그램 /risk → 같은 서버 riskboard 보드 답장(src/riskcmd.mjs).
-// trade-alert 2.17.0 (alert21): 앱 v126 '새 출발' — 앱 settings.v126(기준 시각·세대·기준 계좌 가치)을 fresh_status(alert21.sql)로 5분마다 읽어 그 시각 이전 체결·펀딩을 판정에서 뺌
+// trade-alert 2.21.0 (alert24, 앱 v149-newloss): 복수매매 '오늘은 여기까지'(같은 날 연속 손실 3회) → '오늘 신규 진입 중지'(그날 새로 연 포지션의 실현손실 합 ≤ −기준% × 하루 한도 분모).
+//   기준 % = 앱 settings.v149Pct(newloss_status, alert24.sql, 5분마다) → 없으면 .env NEWLOSS_PCT(기본 1, 0 = 끔). 이월 포지션 손익 제외. NEWLOSS_V149=0 = 2.20.0(연속 손실).
+//   서버 단타 예외 'n연패 후 진입'도 '신규 −x% 뒤 진입'으로(scalp.mjs). 손실 한도·백업·존·쿨다운·갈아타기·위험 증가·방향 전환·탄창·새 출발 그대로.
+// (이전) 2.17.0 (alert21): 앱 v126 '새 출발' — 앱 settings.v126(기준 시각·세대·기준 계좌 가치)을 fresh_status(alert21.sql)로 5분마다 읽어 그 시각 이전 체결·펀딩을 판정에서 뺌
 //   (손실 한도 하루·주·월·연속 손실·복수매매·방향 전환·즉시 복기·탄창 점검 — 이월 포지션은 새 출발 뒤 청산분부터). 새 출발이 든 하루·주·월 분모 = 앱 기준 계좌 가치(fresh.mjs).
 //   alert21.sql 없으면 예전(2.16.0)처럼 전체 체결로 판정 + WARN 1회. .env FRESH_START=0이면 끔. 매일 복기 알림은 앱 일지(활성 거래)를 읽으므로 원래 새 출발 뒤만.
 // (이전) 2.16.0 (alert20): HL 하위계정 '탄창' — 목록 = 앱 설정 v123Subs(alert20.sql mag_status) → 없으면 .env HL_SUBS(Scalping 제외). 손실 한도(하루·주·월) 분모 = 주계정 + 탄창 마감(portfolio 근삿값),
@@ -65,7 +68,7 @@ import * as rk from './riskcmd.mjs';
 const require=createRequire(import.meta.url);
 const {fetchAccountBalance}=require('./hl-balance.cjs');
 
-export const VERSION='2.20.0';
+export const VERSION='2.21.0';
 export const RULES='손실한도 판정 v1.6';
 const MIN=60000;
 const MK={US:'us',HL:'hl'};
@@ -184,7 +187,7 @@ export class SupabaseRpc{
    if(r.status===429||r.status>=500){if(attempt<2){await this.sleep(2000*2**attempt);continue;}throw Error('SUPABASE_UNAVAILABLE_'+r.status);}
    const text=await r.text();let data=null;try{data=JSON.parse(text);}catch{}
    if(r.status===401||r.status===403||/invalid collector token/.test(String(data?.message||'')))throw Error('SUPABASE_TOKEN_REJECTED');
-   if(r.status===404||/risk_status|risk_push|risk_day_data|quick_review_push|revenge_push|revenge_data|flip_push|mag_status|fresh_status|could not find the function/i.test(String(data?.message||'')))throw Error(name==='risk_day_data'?'SUPABASE_ALERT3_SQL_NOT_INSTALLED':name==='quick_review_push'?'SUPABASE_ALERT9_SQL_NOT_INSTALLED':/^revenge_/.test(name)?'SUPABASE_ALERT15_SQL_NOT_INSTALLED':name==='flip_push'?'SUPABASE_ALERT17_SQL_NOT_INSTALLED':name==='mag_status'?'SUPABASE_ALERT20_SQL_NOT_INSTALLED':name==='fresh_status'?'SUPABASE_ALERT21_SQL_NOT_INSTALLED':'SUPABASE_SQL_NOT_INSTALLED');
+   if(r.status===404||/risk_status|risk_push|risk_day_data|quick_review_push|revenge_push|revenge_data|flip_push|mag_status|fresh_status|newloss_status|could not find the function/i.test(String(data?.message||'')))throw Error(name==='risk_day_data'?'SUPABASE_ALERT3_SQL_NOT_INSTALLED':name==='quick_review_push'?'SUPABASE_ALERT9_SQL_NOT_INSTALLED':/^revenge_/.test(name)?'SUPABASE_ALERT15_SQL_NOT_INSTALLED':name==='flip_push'?'SUPABASE_ALERT17_SQL_NOT_INSTALLED':name==='mag_status'?'SUPABASE_ALERT20_SQL_NOT_INSTALLED':name==='fresh_status'?'SUPABASE_ALERT21_SQL_NOT_INSTALLED':name==='newloss_status'?'SUPABASE_ALERT24_SQL_NOT_INSTALLED':'SUPABASE_SQL_NOT_INSTALLED');
    if(!r.ok)throw Error('SUPABASE_HTTP_'+r.status);
    if(!data||typeof data!=='object')throw Error('SUPABASE_BAD_RESPONSE');
    if(data.ok===false)throw Error('SUPABASE_REJECTED_'+String(data.error||'unknown').replace(/[^a-z_]/g,'').slice(0,40));
@@ -308,6 +311,15 @@ export class Alerter{
    catch(e){const code=String(e.message||e);if(code==='SUPABASE_ALERT21_SQL_NOT_INSTALLED'){if(!F.missing)this.log('WARN','alert21.sql이 아직 없습니다 → 앱 새 출발(기준 시각)을 서버가 몰라 전체 체결로 판정합니다(2.16.0과 같음). Supabase SQL Editor에서 alert21.sql을 실행하세요.');F.missing=true;F.data=null;}
     else this.log('WARN','새 출발 설정 조회 실패(직전 값으로): '+code.slice(0,80));}}
   return F.data;}
+ /** 2.21.0 앱 settings.v149Pct(일지별) — 5분마다 newloss_status(alert24.sql). 반환 {HL:pct|null, US:pct|null} · 없으면(미설치) {} → .env NEWLOSS_PCT */
+ async newlossData(t){const rc=this.cfg.revenge;if(!rc||!rc.enabled||!rc.newloss)return null;const N=this.nlS||(this.nlS={at:0,data:{},missing:false,seen:null});
+  if(t-N.at>=5*MIN){N.at=t;try{const r=await this.rpc.call('newloss_status',{p_token:this.cfg.token});N.data=rv.parseNewloss(r);if(N.missing)this.log('INFO','alert24.sql 확인 → 앱 신규 거래 손실 기준(v149Pct)을 읽습니다.');N.missing=false;}
+   catch(e){const code=String(e.message||e);if(code==='SUPABASE_ALERT24_SQL_NOT_INSTALLED'){if(!N.missing)this.log('WARN',`alert24.sql이 아직 없습니다 → 신규 거래 손실 기준은 .env NEWLOSS_PCT(${rc.newlossPct}%)로 판정합니다. 앱에서 바꾼 기준을 따르려면 Supabase SQL Editor에서 alert24.sql을 실행하세요.`);N.missing=true;N.data={};}
+    else this.log('WARN','신규 거래 손실 기준 조회 실패(직전 값으로): '+code.slice(0,80));}
+   const sig=JSON.stringify(N.data);if(sig!==N.seen){N.seen=sig;this.log('INFO','신규 진입 중지 기준: '+['HL','US'].map(m=>m+' −'+rv.newlossPctFor(m,N.data,rc)+'%'+(Number.isFinite(N.data?.[m])?'(앱)':'(.env)')).join(' · '));}}
+  return N.data;}
+ /** 2.21.0 복수매매 입력에 붙일 newloss 설정: {pct, denomFor(day) = 하루 한도와 같은 분모(직전 마감 → 현재 → 앱 기준액)} */
+ nlFor(m,nlData,denomFor){const rc=this.cfg.revenge;if(!rc||!rc.newloss)return null;return {pct:rv.newlossPctFor(m,nlData||{},rc),denomFor};}
  async check(){
   const t=this.now(),S=this.state;this.qrSeen=null;this.rmSeen={};this.rvIn={};this.flipIn=null;this.magLast=null;
   const data=await this.rpc.call('risk_status',{p_token:this.cfg.token,p_us_revision:S.journal.US?.revision??null,p_hl_revision:S.journal.HL?.revision??null});
@@ -359,7 +371,9 @@ export class Alerter{
    if(eq?.stale)res.status.note=`키움 스냅샷이 ${Math.round((t-eq.t)/MIN)}분 전 값입니다(시세만 바뀌면 수집기가 최대 10분마다 올림)`;
    if(FU)res.status.fresh={epoch:FU.epoch,cutoff:FU.cutoff,eq:FU.eq,usBase:ubase?ubase.base:null};
    results.push({m:'US',res,newFlows});
-   if(this.revenge){try{this.rvIn.US=await this.usRevengeInput(FU?{...data,kw:{...data.kw,orders:kwOrders}}:data,t);}catch(e){this.log('WARN','복수매매 US 입력 실패(손실 한도 알림과 무관): '+String(e.message||e).slice(0,80));}}
+   if(this.revenge){try{this.rvIn.US=await this.usRevengeInput(FU?{...data,kw:{...data.kw,orders:kwOrders}}:data,t);
+     const kU=cal.dayOf(t),curU=src.usEquity(latest,t,1e9)?.value,denU=d=>{if(d===kU&&dayRealized?.denom?.value>0)return dayRealized.denom.value;try{return day.dayDenom({acct:dd?.acct,k0:d,market:'US',current:curU,manual:S.journal.US?.account})?.value||null;}catch{return null;}};
+     if(this.rvIn.US)this.rvIn.US.nl=this.nlFor('US',await this.newlossData(t),denU);}catch(e){this.log('WARN','복수매매 US 입력 실패(손실 한도 알림과 무관): '+String(e.message||e).slice(0,80));}}
   }
   // --- 하이퍼리퀴드
   const addr=this.cfg.hlAddress||data.hl_address;
@@ -415,7 +429,9 @@ export class Alerter{
    results.push({m:'HL',res,newFlows});
    this.qrSeen={rawFills:h.rawFills,rawFunding:h.rawFunding,equity:h.equity?.value,defaultRisk:S.journal.HL?.defaultRisk,subs:subs||[]}; // 2.6.0 즉시 복기용(판정과 무관) · 2.16.0 탄창도
    if(this.flip)this.flipIn={rawFills:h.rawFills,client:h.client,subs:subs||[]}; // 2.13.0 방향 전환(판정과 무관) · 2.16.0 탄창도(계정별로 판정)
-   if(this.revenge){try{this.rvIn.HL=await this.hlRevengeInput(h,t,subs||[]);}catch(e){this.log('WARN','복수매매 HL 입력 실패(손실 한도 알림과 무관): '+String(e.message||e).slice(0,80));}}
+   if(this.revenge){try{this.rvIn.HL=await this.hlRevengeInput(h,t,subs||[]);
+     const kH=day.utcDate(t),denH=d=>{if(d===kH&&dayRealized?.denom?.value>0)return dayRealized.denom.value;try{return day.dayDenom({acct:acctH,k0:d,market:'HL',current:curH,manual:S.journal.HL?.account})?.value||null;}catch{return null;}};
+     if(this.rvIn.HL)this.rvIn.HL.nl=this.nlFor('HL',await this.newlossData(t),denH);}catch(e){this.log('WARN','복수매매 HL 입력 실패(손실 한도 알림과 무관): '+String(e.message||e).slice(0,80));}}
   }
   // --- 상태 반영 + 알림 + 저장
   const payload={states:[],days:[],events:[],flows:[]};
@@ -532,7 +548,7 @@ export class Alerter{
   await this.init();const c=this.cfg;
   this.log('INFO',`trade-alert ${VERSION} 시작 · ${RULES} · 하루 한도 ${c.dayBasis==='realized'?'실현손익÷전일 마감(HL UTC 00:00) · 주·월(÷ 기간 시작 직전 마감)·연속 실현손익(alert5.sql 있으면)':'자산 변화(v1.2)'} · US ${fmtL(c.limits.US)} · HL ${fmtL(c.limits.HL)} · 연속 손실 ${c.streakDays}일(≤−${c.streakLossPct}%)→${c.streakStopDays}거래일 · 재시작 위험 ×${c.restartFactor} · ${c.checkSec}초마다`+(c.riskStartDate?` · 한도 기준일 ${c.riskStartDate}(HL UTC 00:00 · US 그 날짜 거래일)부터`:'')+` · 텔레그램 즉시 복기 ${c.quickReview?'켜짐(HL 청산, alert9.sql 필요)':'꺼짐(QUICK_REVIEW=0)'}`+` · 매일 복기 알림 ${c.remind.enabled?c.remind.atText+' KST(alert11.sql 필요)':'꺼짐(REVIEW_REMIND=0)'}`);
   const rc=c.revenge;
-  this.log('INFO',`복수매매 차단 알림 ${rc.enabled?'켜짐':'꺼짐(REVENGE_ALERT=0)'}`+(rc.enabled?` · 쿨다운 ${rc.cooldownMin||'끔'}분 · 오늘은 여기까지 ${rc.streakMax?rv.streakWord(rc.streakMode)+' '+rc.streakMax+'회'+(rc.streakMode==='count'?'(횟수, DAILY_LOSS_STREAK_MODE=count)':'(이익 청산이면 리셋)'):'끔'} · US 갈아타기 ${rc.usSwitch?'켬':'끔'} · 위험 증가 ${rc.riskUp?'켬':'끔'} · 기록 alert15.sql`:''));
+  this.log('INFO',`복수매매 차단 알림 ${rc.enabled?'켜짐':'꺼짐(REVENGE_ALERT=0)'}`+(rc.enabled?` · 쿨다운 ${rc.cooldownMin||'끔'}분 · ${rc.newloss?`신규 진입 중지 신규 거래 −${rc.newlossPct}%(.env 기본 · 앱 v149Pct 있으면 그 값, alert24.sql)`:`오늘은 여기까지 ${rc.streakMax?rv.streakWord(rc.streakMode)+' '+rc.streakMax+'회'+(rc.streakMode==='count'?'(횟수, DAILY_LOSS_STREAK_MODE=count)':'(이익 청산이면 리셋)'):'끔'}(NEWLOSS_V149=0)`} · US 갈아타기 ${rc.usSwitch?'켬':'끔'} · 위험 증가 ${rc.riskUp?'켬':'끔'} · 기록 alert15.sql`:''));
   this.log('INFO',`매일 복기 알림 일지 빈 칸 기준 ${c.journal.v132?'앱 v132(진입 코멘트 · 끝난 거래 청산 코멘트, 옛 칸 글 있으면 채움) · alert22.sql 필요(없으면 예전 기준)':'예전(진입 근거·스탑 이유·손익비·가격 반응·TF — JOURNAL_V132=0)'}`);
   {const w=c.remindWait,bad=[w.nudgeBad?`REVIEW_NUDGE_AT='${w.nudgeRaw}' 형식 오류 → 12:00`:'',w.recheckBad?`REMIND_RECHECK_MIN='${w.recheckRaw}' (10~60) 오류 → 15분`:''].filter(Boolean).join(' · ');
    this.log(bad?'WARN':'INFO',`매일 복기 알림 일지 동기화 기다림 ${c.remind.enabled?(w.enabled?`켜짐 · 어제 체결이 있는데 일지에 그날 거래가 없으면 ${w.recheckMin}분마다 다시 확인(23:00 KST까지) · 안내 ${w.nudge?w.nudgeText+' KST 1번':'끔(REVIEW_NUDGE_AT=0)'}`:'꺼짐(REMIND_WAIT_JOURNAL=0 — 2.19.0과 같음)'):'(복기 알림 꺼짐)'}${bad?' · '+bad:''}`);}
@@ -586,8 +602,11 @@ export async function revengeDry(argv,env,log,{fetcher=fetch,out=l=>console.log(
  const rpc=new SupabaseRpc(cfg,fetcher);let data=null;
  try{data=await rpc.call('risk_status',{p_token:cfg.token});}catch(e){log('WARN','Supabase risk_status 실패(HL은 HL_ADDRESS로만): '+String(e.message||e).slice(0,80));}
  const results=[];const inRange=x=>x>=fromMs&&x<toMs;
- const pick=(m,ev,note)=>{const dayOf=m==='HL'?ms=>new Date(ms).toISOString().slice(0,10):ms=>cal.US.dayOf(ms);const j=rv.judge(ev,rcfg,dayOf);
-  const cl=ev.closes.filter(c=>inRange(c.time));results.push({market:m,closes:cl.length,losses:cl.filter(c=>c.pnl<0).length,entries:ev.entries.filter(e=>inRange(e.time)).length,
+ let nlApp={};if(rcfg.newloss){try{nlApp=rv.parseNewloss(await rpc.call('newloss_status',{p_token:cfg.token}));}catch{nlApp={};}}
+ const acctDry=await (async()=>{try{const d=await rpc.call('risk_day_data',{p_token:cfg.token});return d?.acct||null;}catch{return null;}})();
+ const nlDry=m=>rcfg.newloss?{pct:rv.newlossPctFor(m,nlApp,rcfg),denomFor:d=>{try{return day.dayDenom({acct:acctDry,k0:d,market:m,manual:null})?.value||null;}catch{return null;}}}:null;
+ const pick=(m,ev,note)=>{const dayOf=m==='HL'?ms=>new Date(ms).toISOString().slice(0,10):ms=>cal.US.dayOf(ms);const nl=nlDry(m);const j=rv.judge(ev,rcfg,dayOf,nl);
+  const cl=ev.closes.filter(c=>inRange(c.time));results.push({market:m,nl,closes:cl.length,losses:cl.filter(c=>c.pnl<0).length,entries:ev.entries.filter(e=>inRange(e.time)).length,
    alerts:j.alerts.filter(a=>inRange(a.entry.time)),stops:j.stops.filter(s=>inRange(s.at)),note});};
  const addr=cfg.hlAddress||data?.hl_address;
  if(addr&&(!cfg.markets||cfg.markets.includes('HL'))){
@@ -711,7 +730,7 @@ export async function main(argv=process.argv.slice(2),env=process.env){
      console.log(`방향 전환 감지: ${f.enabled?`켜짐 · 청산 뒤 반대 진입 ${f.windowMin}분${q}`:'꺼짐 (FLIP_ALERT=0)'} (지난 체결로 보기: --flip-dry)`);}
     {const g=cfg.mag;let q='';if(g.enabled){try{await new SupabaseRpc(cfg).call('mag_status',{p_token:cfg.token});q=' · alert20.sql 확인됨';}catch(e){q=/ALERT20/.test(String(e.message))?' · alert20.sql 없음(.env HL_SUBS만, Supabase 탄창 수집 없음)':' · 확인 실패';}}
      console.log(`탄창(하위계정): ${g.enabled?`켜짐${q}${g.envSubs.length?` · .env HL_SUBS ${g.envSubs.length}개`:''}`:'꺼짐 (MAG=0)'} (오늘 탄창: --mag-dry)`);}
-    console.log(`복수매매 차단 알림: ${r.enabled?`켜짐 · 쿨다운 ${r.cooldownMin}분 · 오늘은 여기까지 ${r.streakMax?rv.streakWord(r.streakMode)+' '+r.streakMax+'회':'끔'}${q}`:'꺼짐 (REVENGE_ALERT=0)'} (지난 체결로 보기: --revenge-dry)`);}
+    console.log(`복수매매 차단 알림: ${r.enabled?`켜짐 · 쿨다운 ${r.cooldownMin}분 · ${r.newloss?`신규 진입 중지 −${r.newlossPct}%(.env · 앱 값 우선)`:`오늘은 여기까지 ${r.streakMax?rv.streakWord(r.streakMode)+' '+r.streakMax+'회':'끔'}`}${q}`:'꺼짐 (REVENGE_ALERT=0)'} (지난 체결로 보기: --revenge-dry)`);}
    return 0;}
   catch(e){log('ERROR','테스트 전송 실패: '+String(e.message));return 1;}
  }
