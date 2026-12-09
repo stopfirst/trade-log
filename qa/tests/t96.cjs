@@ -22,7 +22,7 @@ const seed=()=>{
  setPage('dashboard');renderAll();window.scrollTo(0,0);
 };
 const chk=()=>{const W=document.documentElement.clientWidth,bad=[];const dlg=document.querySelector('dialog[open]');const scope=dlg||document.body;const box=(dlg||document.documentElement).getBoundingClientRect();
- scope.querySelectorAll('.v37-auto,.v37-auto *,.v37-chart,.v37-chart *,.v38-iv *,.v40-tools *,.v40-pop,.v40-pop *,.v37-tgline,.v37-tgline *,#reviewQueue *,.pill.v37-tg').forEach(el=>{const r=el.getBoundingClientRect();if(!r.width||el.closest('svg')&&el.tagName!=='svg')return;if(r.right>Math.min(W,box.right)+0.5||r.left<Math.max(0,box.left)-0.5)bad.push((el.className.baseVal??el.className)+':'+Math.round(r.left)+'-'+Math.round(r.right)+'/'+Math.round(box.right));});
+ scope.querySelectorAll('.v37-auto,.v37-auto *,.v37-chart,.v37-chart *,.v38-iv *,.v40-tools *,.v40-pop,.v40-pop *,.v37-tgline,.v37-tgline *,#reviewQueue *,.pill.v37-tg').forEach(el=>{const r=el.getBoundingClientRect();if(!r.width||el.closest('svg')&&el.tagName!=='svg')return;{const sc=el.closest('.v38-iv,.v40-tools');if(sc&&getComputedStyle(sc).overflowX==='auto'){const q=sc.getBoundingClientRect();if(q.left>=Math.max(0,box.left)-0.5&&q.right<=Math.min(W,box.right)+0.5)return;}}/* v152: 모바일 봉·도구 줄 = 가로 스크롤 상자(상자 자체가 화면 안이면 통과) */if(r.right>Math.min(W,box.right)+0.5||r.left<Math.max(0,box.left)-0.5)bad.push((el.className.baseVal??el.className)+':'+Math.round(r.left)+'-'+Math.round(r.right)+'/'+Math.round(box.right));});
  return {docScroll:document.documentElement.scrollWidth>W+1,bad};};
 (async()=>{
  const browser=await chromium.launch({args:['--no-sandbox','--font-render-hinting=none']});

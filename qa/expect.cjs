@@ -1082,4 +1082,22 @@ module.exports = {
     A.eq('bybit.btn', ['hyperliquid:Hyperliquid', 'bybit:Bybit*', 'us:미국 주식']); A.eq('bybit.scope', 'BYBIT'); A.eq('bybit.lt', false);
     A.eq('off', { btn: ['hyperliquid:Hyperliquid*', 'bybit:Bybit', 'us:미국 주식'], on: false }); A.eq('go', '?journal=lighter');
   } },
+  t152: { check(A, o) {
+    const C = (c, m) => { if (!c) A.eq(m + ' 조건', true); };
+    for (const k of ['c390', 'c412', 'jlighter', 'jus']) {
+      A.has(k + '.soxl.res', '보유 중'); A.has(k + '.soxl.res', '실현'); A.has(k + '.soxl.res', '0.11'); A.eq(k + '.soxl.cls', 'negative'); A.eq(k + '.soxl.old', null); A.eq(k + '.soxl.small', ''); A.eq(k + '.soxl.pill', []);
+      A.has(k + '.part.res', '보유 중'); A.has(k + '.part.res', 'R'); A.eq(k + '.part.small', '눌림');
+      A.has(k + '.win.res', '+'); A.has(k + '.win.res', '0.18'); A.has(k + '.win.res', '+0.9R'); A.eq(k + '.win.cls', 'positive'); A.eq(k + '.win.small', '');
+      A.eq(k + '.loss.small', '베이스 돌파'); A.eq(k + '.miss', 0);
+    }
+    A.has('c390.loss.res', '−1.12'); A.eq('c390.loss.cls', 'negative');
+    A.eq('c1440.i', 5); A.has('c1440.cell', '0.11'); A.eq('c1440.small', '');
+    for (const k of ['d390', 'd412']) {
+      A.eq(k + '.T', 34); A.eq(k + '.H', 372); A.eq(k + '.Rr', 54); A.eq(k + '.tailBars', 3); A.eq(k + '.legOverlap', false); A.eq(k + '.docOver', false);
+      for (const r of ['iv', 'tools']) { A.eq(k + '.' + r + '.lines', 1); A.eq(k + '.' + r + '.wrap', 'nowrap'); A.eq(k + '.' + r + '.scroll', true); C(o[k][r].minH >= 36, k + '.' + r + '.minH >= 36'); C(o[k][r].left < 40, k + '.' + r + '.left'); }
+      C(o[k].entryDy < 0.6, k + '.entryDy');
+    }
+    A.eq('d1440.T', 24); A.eq('d1440.Rr', 54); A.eq('d1440.tailBars', 3); A.eq('d1440.legOverlap', false); C(o.d1440.entryDy < 0.6, 'd1440.entryDy');
+    A.eq('off.soxl.res', null); A.eq('off.soxl.old', '—'); A.eq('off.soxl.small', '미분류'); A.eq('off.miss', 3); A.eq('offD', { T: 10, Rr: 90, H: 352 }); A.eq('offOn', false);
+  } },
 };
