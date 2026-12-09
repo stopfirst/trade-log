@@ -66,7 +66,7 @@ const init=([A,scen])=>{
   G.cl=await page.evaluate(async()=>{const P='https://abcdefghijklmnop.supabase.co';if(typeof V110!=='undefined')V110.auto=false;/* v110: 자동 동기화 끔 상태에서 예전 안내 확인 */cloudConfig={url:P,key:'sb_publishable_'+'x'.repeat(20)};cloudSession={project:P,user:{id:'u-1'},access_token:'tok',expires_at:Math.floor(Date.now()/1000)+3600};
    const urls=[];const f0=window.fetch;window.fetch=async(u,o)=>{const s=String(u&&u.url||u);if(s.includes('/rest/v1/journal_cloud')){urls.push(s);return new Response(JSON.stringify([{revision:7,updated_at:'2026-11-03T12:10:00Z'}]),{status:200,headers:{'Content-Type':'application/json'}});}return f0(u,o);};
    localStorage.setItem(cloudRevisionKey(),'5');await v108Check(true);await new Promise(r=>setTimeout(r,200));
-   const c=document.querySelector('#v92Dash .v108-cloud');const out={shown:!!c,txt:c?c.textContent:'',urls:urls.map(u=>u.split('?')[1].split('&')[0])};
+   const c=document.querySelector('#v92Dash .v108-cloud');const out={shown:!!c,txt:c?c.textContent:'',urls:urls.filter(u=>!u.includes('v126:')).map(u=>u.split('?')[1].split('&')[0])};
    localStorage.setItem(cloudRevisionKey(),'7');v92Mount();out.afterSame=!!document.querySelector('#v92Dash .v108-cloud');
    localStorage.setItem(cloudRevisionKey(),'5');v92Mount();out.again=!!document.querySelector('#v92Dash .v108-cloud');
    const d=document.getElementById('v92Dash');out.over=d.scrollWidth>d.clientWidth+1||document.documentElement.scrollWidth>innerWidth+1;return out;});
