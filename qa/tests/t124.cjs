@@ -40,7 +40,7 @@ const readBadges=()=>{const out={};for(const t of state.trades){const el=[...doc
   const key=mk+W;
   const ctx=await browser.newContext({viewport:{width:W,height:900},locale:'ko-KR',timezoneId:'Asia/Seoul',bypassCSP:true});await ctx.addInitScript(init);
   const page=await ctx.newPage();page.on('pageerror',e=>R.errors.push(key+': '+e.message));
-  const U=base+q,ready=()=>page.waitForFunction(()=>window.journalReady===true,null,{timeout:30000});
+  const U=base+q+'&v153=0'/* v153: 카드 v99 배지 직접 읽음 */,ready=()=>page.waitForFunction(()=>window.journalReady===true,null,{timeout:30000});
   await page.goto(U);await ready();await page.waitForTimeout(300);
   const o={};
   o.n=await page.evaluate(seed,[HLSPEC,USSPEC]);await page.waitForTimeout(200);

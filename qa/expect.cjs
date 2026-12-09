@@ -1100,4 +1100,27 @@ module.exports = {
     A.eq('d1440.T', 24); A.eq('d1440.Rr', 54); A.eq('d1440.tailBars', 3); A.eq('d1440.legOverlap', false); C(o.d1440.entryDy < 0.6, 'd1440.entryDy');
     A.eq('off.soxl.res', null); A.eq('off.soxl.old', '—'); A.eq('off.soxl.small', '미분류'); A.eq('off.miss', 3); A.eq('offD', { T: 10, Rr: 90, H: 352 }); A.eq('offOn', false);
   } },
+  t153: { check(A, o) {
+    const C = (c, m) => { if (!c) A.eq(m + ' 조건', true); };
+    for (const W of ['w390', 'w412', 'w1440']) {
+      A.eq(W + '.f0.vis', ['search', 'v153Filt']); A.eq(W + '.f0.btn', '필터'); A.eq(W + '.f0.exp', 'false'); C(o[W].f0.h >= 36, W + '.f0.h');
+      A.eq(W + '.f1.exp', 'true'); A.eq(W + '.f1.ls', '1'); A.eq(W + '.f1.vis', ['search', 'v153Filt', 'recordStatus', 'recordSetup', 'v15-range', 'recordSort', 'resetFilters']);
+      A.eq(W + '.f2.btn', '필터2'); A.eq(W + '.f3.vis', ['search', 'v153Filt']); A.eq(W + '.f3.btn', '필터2'); A.eq(W + '.f3.ls', '0'); A.eq(W + '.f4.btn', '필터');
+      A.has(W + '.w0.w', '경고'); A.eq(W + '.w0.open', false); A.eq(W + '.w0.list', []); A.eq(W + '.w0.v99', false); A.eq(W + '.w0.bad', false); A.eq(W + '.w1.open', true); A.eq(W + '.dlg1', false); A.eq(W + '.w2.open', false);
+      for (const x of ['직전 손실 후 1분 미만', '복수매매 의심']) C(o[W].w1.list.includes(x), W + '.w1.list ' + x);
+      A.eq(W + '.sub', '2026-10-31 · SHORT'); A.eq(W + '.sum', ['수수료 0.11', '평균단가 35.03']); A.has(W + '.sumWin', '초기 1R 0.2');
+      A.eq(W + '.t0', ['보기', '가로선', '추세선', '롱 손익비', '숏 손익비', '자석 끔', '도구 더보기 ▾']);
+      A.eq(W + '.t1', ['보기', '메모', '가로선', '추세선', '직사각형', '지그재그', '곡선', '롱 손익비', '숏 손익비', '자석 끔', '도구 접기 ▴']); A.eq(W + '.tls', '1');
+      A.eq(W + '.t2', ['보기', '가로선', '추세선', '직사각형', '롱 손익비', '숏 손익비', '자석 끔', '도구 더보기 ▾']); A.eq(W + '.mode', 'rect');
+    }
+    for (const W of ['w390', 'w412']) {
+      A.eq(W + '.w0.w', '⚠ 경고 4'); A.has(W + '.w1.list', '규칙 위반'); C(o[W].w0.h >= 32, W + '.w0.h');
+      A.eq(W + '.nav', ['대시보드:53', '거래 기록*:53', '월간 캘린더:53', '복기:53', '더보기:53']); A.eq(W + '.sheet', ['분석:46', '아침 전망:46', '설정:46']);
+      A.eq(W + '.afterGo', { page: true, nav: ['대시보드:53', '거래 기록:53', '월간 캘린더:53', '복기:53', '더보기*:53'], sheet: true });
+    }
+    A.eq('w1440.w0.w', '⚠ 경고 3'); A.eq('w1440.nav', ['대시보드:47', '거래 기록*:47', '월간 캘린더:47', '분석:47', '복기:47', '아침 전망:47', '설정:47']);
+    A.has('jlighter.w.w', '경고'); A.eq('jlighter.f.vis', ['search', 'v153Filt']); A.eq('jlighter.nav', ['대시보드:53', '거래 기록*:53', '월간 캘린더:53', '복기:53', '더보기:53']);
+    A.eq('jus.w.w', '⚠ 경고 1'); A.eq('jus.f.vis', ['search', 'v153Filt']); A.eq('jus.nav', ['대시보드:53', '거래 기록*:53', '월간 캘린더:53', '복기:53', '더보기:53']);
+    A.eq('off', { btn: false, nav: 7, w: { w: null, list: ['직전 손실 후 1분 미만', '복수매매 의심', '위험 키움'], open: true, v99: true, bad: true, h: 0, others: ['soxl:undefined', 'part:undefined', 'win:undefined', 'loss:undefined'] }, on: false });
+  } },
 };
