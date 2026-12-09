@@ -30,7 +30,7 @@ const chk=()=>{const W=document.documentElement.clientWidth,bad=[];const dlg=doc
  const report={tag,errors:[],scenes:[]};const URL0='http://127.0.0.1:'+srv.address().port+'/';
  const ctx=await browser.newContext({viewport:{width:1440,height:900},bypassCSP:true,locale:'ko-KR',timezoneId:'Asia/Seoul'});await ctx.addInitScript(init);const page=await ctx.newPage();
  page.on('pageerror',e=>report.errors.push(e.message));
- await page.goto(URL0+'?journal=hyperliquid&v152=0');/* v152: 그림 좌표 고정(가격축·범례 띠 바뀌면 메모와 손잡이가 겹침) */await page.waitForTimeout(2200);await page.evaluate(seed);await page.waitForTimeout(200);
+ await page.goto(URL0+'?journal=hyperliquid&v152=0&v153=0');/* v152: 그림 좌표 고정(가격축·범례 띠 바뀌면 메모와 손잡이가 겹침) */await page.waitForTimeout(2200);await page.evaluate(seed);await page.waitForTimeout(200);
  report.scenes.push({pullBtn:await page.evaluate(()=>{const b=$('v52Pull');return b&&!b.hidden&&getComputedStyle(b).display!=='none'?b.getBoundingClientRect().width:0;})});
  await page.screenshot({path:outDir+'/'+tag+'-header.png',clip:{x:0,y:0,width:1440,height:200}});
  report.scenes.push({direct:await page.evaluate(async()=>{const c=HLCloud.emptyCache('x','0x'+'a'.repeat(40));c.fills.push({coin:'ETH',px:'100',sz:'1',side:'B',time:1792800001000,tid:901});const n=await v52Direct(c,'fills');const n2=await v52Direct(c,'fills');return {n,n2,len:c.fills.length,starts:window.__q,cursor:c.fillCursor};})});

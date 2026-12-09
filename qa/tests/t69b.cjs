@@ -31,7 +31,7 @@ const chk=()=>{const W=document.documentElement.clientWidth,bad=[];const dlg=doc
  for(const W of [1440,390]){
  const ctx=await browser.newContext({viewport:{width:W,height:900},bypassCSP:true,locale:'ko-KR',timezoneId:'Asia/Seoul'});await ctx.addInitScript(init);const page=await ctx.newPage();
  page.on('pageerror',e=>rep.errors.push(e.message));
- await page.goto(URL0+'?journal=hyperliquid');await page.waitForTimeout(2200);await page.evaluate(seed);await page.waitForTimeout(200);
+ await page.goto(URL0+'?journal=hyperliquid&v153=0');/* v153: 메모·직사각형·지그재그·곡선 도구가 [도구 더보기] 안 */await page.waitForTimeout(2200);await page.evaluate(seed);await page.waitForTimeout(200);
  await page.evaluate(()=>openTrade('big','manage'));await page.waitForTimeout(1300);
  await page.evaluate(()=>document.querySelector('#v37Chart').scrollIntoView());await page.waitForTimeout(200);
  const Z=()=>page.evaluate(()=>state.trades.find(x=>x.id==='big').chartNotes.filter(x=>x.kind==='zz').map(x=>x.pts));

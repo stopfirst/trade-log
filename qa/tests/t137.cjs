@@ -61,7 +61,7 @@ const vis=el=>{if(typeof el==='string')el=document.querySelector(el);return !!(e
   page.on('console',m=>{const t=m.text();if(m.type()==='error'&&/Content Security Policy|Refused to/.test(t)&&/img-src|connect-src|worker-src|tradingview|supabase|blob:/.test(t))R.errors.push(key+' CSP: '+t.slice(0,160));});
   const boot=async()=>{await page.waitForFunction(()=>window.journalReady===true,null,{timeout:30000});await page.evaluate(`window.__vis=${vis.toString()};`);};
   const E=(f,a)=>page.evaluate(f,a);
-  await page.goto(base+(mode==='off'?'&v137=0':''));await boot();
+  await page.goto(base+(mode==='off'?'&v137=0':'')+'&v153=0');/* v153: 모바일 탭 5개(더보기) 전 배치 기준 */await boot();
   const rec=d=>E(d=>{const r=state.v137Outlook&&state.v137Outlook.us&&state.v137Outlook.us[d];return r?JSON.parse(JSON.stringify(r)):null;},d);
   const ta='#page-v137 textarea.v137-text',line='#page-v137 input[data-v137-f="line"]';
   if(mode==='off'){
