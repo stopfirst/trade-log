@@ -963,7 +963,7 @@ module.exports = {
   t144: { check(A, o) {
     const T = [{ n: 'BTC', d: 'long', done: true, pnl: 27.9925, fund: 0, e: 2, f: 1 }, { n: 'ETH', d: 'short', done: true, pnl: 70.8413, fund: -0.9, e: 1, f: 2 }, { n: 'SOL', d: 'long', done: false, pnl: -1.2402, fund: 0, e: 2, f: 0 }];
     for (const k of ['w1440.', 'w390.']) {
-      A.eq(k + 'hlSwitch', ['hyperliquid:true', 'bybit:false', 'us:false']);
+      A.eq(k + 'hlSwitch', ['hyperliquid:true', 'lighter:false' /* v151: Bybit 자리 → Lighter */, 'us:false']);
       A.eq(k + 'dbg0', { on: true, off: false, journal: 'bybit', scope: 'BYBIT' }); A.eq(k + 'scope', 'BYBIT');
       A.eq(k + 'iso.trades', []); A.eq(k + 'iso.seesHL', 'none');
       A.eq(k + 'sync.T', T); A.eq(k + 'sync.acct', 'abcdef0123456789'); A.eq(k + 'sync.col', 'bybit'); A.eq(k + 'sync.q', ['MISSING_OPENING_HISTORY:XRP']); A.eq(k + 'sync.basis', 10000.5); A.has(k + 'sync.say', '새 거래 3건');
@@ -976,10 +976,10 @@ module.exports = {
       if (!(o[k.slice(0, -1)].rec.n >= 3)) A.fail(k + 'rec.n ≥ 3 ' + o[k.slice(0, -1)].rec.n);
       A.eq(k + 'panel.vis', true); A.eq(k + 'panel.hasEq', true); A.eq(k + 'panel.hlc', false); if (!(o[k.slice(0, -1)].panel.info >= 4)) A.fail(k + 'panel.info ≥ 4');
       A.eq(k + 'back', { trades: ['HLONLY'], limD: 1.5, scope: 'HL', acct: 5000 });
-      A.eq(k + 'us', { ok: true, scope: 'US', sw: ['hyperliquid:false', 'bybit:false', 'us:true'] });
+      A.eq(k + 'us', { ok: true, scope: 'US', sw: ['hyperliquid:false', 'lighter:false', 'us:true'] });
       A.eq(k + 'docScroll', false);
     }
-    A.eq('off1440.hlSwitch', ['hyperliquid:true', 'us:false']);
+    A.eq('off1440.hlSwitch', ['hyperliquid:true', 'lighter:false', 'us:false'] /* v151: ?v144=0 이어도 Lighter 버튼 */);
     A.eq('off1440.dbg0', { on: false, off: true, journal: 'hyperliquid', scope: 'HL' }); A.eq('off1440.scope', 'HL');
     A.eq('off1440.offState.trades', ['HLONLY']); A.eq('off1440.offState.bybitBtn', false); A.eq('off1440.offState.v144b', false);
   } },
@@ -1065,7 +1065,21 @@ module.exports = {
     A.eq('dup', 1); A.eq('pc.open0', ['qa-mobwin', 'qa-dup2']); A.eq('pc.n', 1); A.eq('pc.open1', ['qa-dup2']); A.eq('pc.val', 'PC 청산'); A.eq('pc.kept', true); A.eq('pc.stored', true); A.eq('pc.keptRec', '폰 청산');
     A.eq('fold.li0', 1); A.eq('fold.li1', 0); A.eq('fold.head', '일지 빈 칸 1건'); A.eq('fold.btn', '펼치기'); A.eq('fold.ls', '1'); A.eq('fold.fail', true);
     A.eq('fold2', { li: 0, btn: '펼치기', head: '일지 빈 칸 1건' });
-    for (const k of ['m390', 'm360', 'p1440']) { A.eq(k + '.sw', ['Hyperliquid:1', 'Bybit:1', '미국 주식:1']); A.eq(k + '.title', 1); A.eq(k + '.bad', []); A.eq(k + '.over', false); }
+    for (const k of ['m390', 'm360', 'p1440']) { A.eq(k + '.sw', ['Hyperliquid:1', 'Lighter:1', '미국 주식:1']); /* v151 */ A.eq(k + '.title', 1); A.eq(k + '.bad', []); A.eq(k + '.over', false); }
     A.eq('oOff', { on: false, attr: true });
+  } },
+  t151: { check(A, o) {
+    A.eq('btn', ['hyperliquid:Hyperliquid', 'lighter:Lighter*', 'us:미국 주식']); A.eq('scope', 'LIGHTER');
+    A.has('s1.say', '새 거래 3건'); A.eq('s1.tr', [{ n: 'BTC', d: 'short', done: true, pnl: 10.3404, fee: 0.1596, fund: 0.5 }, { n: 'ETH', d: 'long', done: true, pnl: -102.268, fee: 2.268, fund: 0 }, { n: 'XAG', d: 'long', done: false, pnl: -0.326, fee: 0.126, fund: -0.2 }]);
+    A.eq('s1.basis', 560.6); A.eq('s1.pos', 1); A.eq('s1.idx', 776739); A.eq('s1.collector', 'lighter'); A.eq('s1.q', 0); A.eq('s1.gaps', 3); A.eq('s1.title', 'Lighter · 트레이딩 저널');
+    A.eq('pages1', 2); A.eq('s2.n', 3); A.eq('s2.xagDone', true); A.eq('pages2', 1); A.has('s2.say', '신규 체결 1건');
+    A.eq('candle.s', 'XAG'); A.eq('candle.i', '15m'); A.eq('candle.step', 900000); A.eq('candle.step3', 180000); A.eq('candle.o', '45'); A.ok('candle.n'); A.ok('candle.n3');
+    A.eq('hlUser', 'blocked'); A.eq('cloud', 'pushed'); A.eq('cas', [{ scope: 'LIGHTER', mark: 'lighter', n: 3 }]); A.eq('idb', ['tj-lt-collector-v1']);
+    A.eq('panel.vis', true); A.eq('panel.addr', '0x65092a95A335368666A4A815Bdc08e6517Ce7E79'); A.has('panel.info', '계정 #776739'); A.has('panel.info', '560.6');
+    A.eq('save', { set: '776739', idx: 776739 }); A.eq('bad', '776739');
+    A.eq('mob.btn', ['hyperliquid:Hyperliquid', 'lighter:Lighter*', 'us:미국 주식']); A.eq('mob.n', 3);
+    A.eq('hl', { btn: ['hyperliquid:Hyperliquid*', 'lighter:Lighter', 'us:미국 주식'], scope: 'HL', panel: false, lt: false });
+    A.eq('bybit.btn', ['hyperliquid:Hyperliquid', 'bybit:Bybit*', 'us:미국 주식']); A.eq('bybit.scope', 'BYBIT'); A.eq('bybit.lt', false);
+    A.eq('off', { btn: ['hyperliquid:Hyperliquid*', 'bybit:Bybit', 'us:미국 주식'], on: false }); A.eq('go', '?journal=lighter');
   } },
 };
