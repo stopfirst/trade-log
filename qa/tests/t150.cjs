@@ -88,7 +88,7 @@ const over=()=>{const d=document.documentElement;return d.scrollWidth>d.clientWi
  await M.evaluate(()=>{setPage('dashboard');renderAll();v92Mount();});await M.waitForTimeout(300);
  R.failLine=await M.evaluate(()=>{const e=document.querySelector('#v92Dash .v150-fail');return e?e.textContent:'';});
  /* N: 받기 없이 클라우드 새 출발 설정만 읽기 */
- R.nBefore=await N.evaluate(()=>v92Rows().length);
+ R.nBefore=await N.evaluate(()=>{V150.rc=null;V150.rcAt=Date.now();if(typeof V146!=='undefined')V146.remote=null;return v92Rows().length;});  /* 열 때 자동 읽기가 먼저 돌았을 수 있음 → 지우고 셈 */
  R.nRead=await N.evaluate(async()=>{await v150Remote(true);return {gaps:v92Rows().length,newer:!!v150RemoteNewer(),ep:state.settings.v126?state.settings.v126.epoch:null,info:(document.querySelector('#v92Dash')||{}).textContent||''};});
  R.sel=C.sel.filter(s=>s&&s.includes('v126')).length;
  /* 같은 충돌 다시 기록 안 함 */
