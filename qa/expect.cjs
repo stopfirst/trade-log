@@ -997,7 +997,7 @@ module.exports = {
   /* v146: 새 출발 동기화 — PC 두 번째 새 출발이 폰에 반영(기준 사본 있음·없음 모두), 지난 세대 충돌은 보관함 v146Conf 로(지우지 않음), 일지 빈 칸·복기 필요 cutoff 이전 제외, 취소 따라옴, ?v146=0 = v145(옛 세대가 이김) */
   t146: { check(A, o) {
     A.eq('s1', true); A.eq('s2', true); A.eq('push2', 'pushed'); A.ok('ep1');
-    A.eq('before.m.act', ['DOGE', 'ETH', 'SOL', 'XRP']); A.eq('before.m.open', 2); A.eq('before.m.gaps', 4);
+    A.eq('before.m.act', ['DOGE', 'ETH', 'SOL', 'XRP']); A.eq('before.m.open', 0) /* v150: PC 이긴 충돌은 배지에서 숨김(기록 conf 는 그대로) */; A.eq('before.m.gaps', 4);
     A.eq('cloud2.act', ['XRP']); A.eq('cloud2.conf', 0);
     const ep2 = o.cloud2 && o.cloud2.ep; if (!ep2 || ep2 === o.ep1) A.fail('2차 새 출발 세대 없음');
     for (const k of ['m', 'p', 'q', 'p5']) { A.eq(k + '.ep', ep2); A.eq(k + '.arcEp', ep2); A.eq(k + '.act', ['XRP*']); A.eq(k + '.arc', ['DOGE', 'ETH', 'SOL', 'XRP']); A.eq(k + '.open', 0); A.eq(k + '.conf', 0); A.eq(k + '.kept', 2); A.eq(k + '.gaps', 1); A.eq(k + '.leftover', 0); A.eq(k + '.block', false); A.eq(k + '.solRev', '폰 복기'); }
@@ -1005,7 +1005,7 @@ module.exports = {
     A.eq('qPrep', false); A.eq('qDbg.on', true); A.eq('qDbg.last', { side: 'cloud', noBase: true });
     A.eq('inj', { gaps: 1, need: false, pre: 1 }); A.eq('inj2.act', ['XRP*']); A.eq('inj2.arcEp', ep2);
     A.eq('dash.chips', []); A.eq('dash.docScroll', false); A.has('info', '새 출발 10/31');
-    A.eq('q2Off.on', false); A.eq('q2.ep', o.ep1); A.eq('q2.open', 2); A.eq('q2Cloud', o.ep1);
+    A.eq('q2Off.on', false); A.eq('q2.ep', o.ep1); A.eq('q2.open', 0) /* v150 */; A.eq('q2Cloud', o.ep1);
     A.eq('undo.ok', true); A.eq('undo.ep', o.ep1); A.eq('undo.gen', true);
     for (const k of ['um', 'up']) { A.eq(k + '.ep', o.ep1); A.eq(k + '.act', ['DOGE', 'ETH', 'SOL', 'XRP']); A.eq(k + '.arc', ['BTC']); }
   } },
@@ -1014,7 +1014,7 @@ module.exports = {
     A.eq('a.s1', true); A.eq('a.s2', true); A.eq('a.push2', 'pushed'); A.eq('a.mutSync', 'pushed'); A.eq('a.cloud2', { act: ['XRP'], arcN: 13 });
     const ep2 = o.a && o.a.ep2; if (!ep2 || ep2 === o.a.ep1) A.fail('A 2차 세대 없음');
     A.eq('a.oOn', false); A.eq('a.oSync', 'blocked'); A.eq('a.o.ep', o.a && o.a.ep1); A.eq('a.o.block', true); A.eq('a.o.conf', 3); A.has('a.o.msg', '빠져요');
-    A.eq('a.hide.n0', 6); A.eq('a.hide.n1', 0); A.eq('a.hide.n2', 6); A.eq('a.hide.hc', 6);
+    A.eq('a.hide.n0', 0); A.eq('a.hide.n1', 0); A.eq('a.hide.n2', 0); /* v150: PC 이긴 충돌 숨김 — v147 숨김 수는 hc 로 확인 */ A.eq('a.hide.hc', 6);
     A.eq('a.mSync', 'pushed'); A.eq('a.dbg', { on: true, newer: true, found: { archive: 6, prev: 0, carry: 0, active: 0, leftover: 0, kept: 0, regroup: 6 }, lost: 0, allow: 1 });
     for (const k of ['a.m', 'a.p', 'a.ms']) { A.eq(k + '.ep', ep2); A.eq(k + '.arcEp', ep2); A.eq(k + '.act', ['XRP*']); A.eq(k + '.arcN', 13); A.eq(k + '.conf', 0); A.eq(k + '.open', 0); A.eq(k + '.block', false); A.eq(k + '.kept', []); }
     A.eq('a.mSync2', 'same'); A.eq('a.cloudM', { ep: ep2, act: ['XRP'] }); A.eq('a.stale.ep', o.a && o.a.ep1); A.eq('a.cloudS', ep2); A.eq('a.pick', 1); A.eq('a.overM', false);
@@ -1055,5 +1055,17 @@ module.exports = {
       P('setBlank.saved', null); P('dBack.s.hit', true); P('dBack.flags', fl(['newloss']));
       P('url0.s', null); P('url0.row', null); P('url0.warn', null); P('url0.flags', fl(['maxloss'])); P('url0new', false); P('url0set.maxLab', true); P('url0set.tog', true); P('url0set.pct', null);
       for (const b of ['limL', 'preL', 'newL', 'setL']) P(b + '.bad', []); P('docScroll', false); }
+  } },
+  t150: { skipGeneric: ['err'], check(A, o) {
+    A.eq('first', 'pushed'); A.eq('s1', true); A.eq('pPush', 'pushed'); A.ok('ep'); A.eq('before.gaps', 8);
+    A.eq('o.st', 'fail'); A.eq('o.ep', null); A.eq('o.gaps', 8);
+    A.eq('m.st', 'fail'); A.eq('m.ep', o.ep); A.eq('m.act', ['BTC', 'SOL']); A.eq('m.gaps', 1); A.eq('m.pcNote', 'PC 진입 코멘트'); A.eq('m.conf', 0); A.eq('m.dbg.softPush', 1);
+    A.eq('m2.ep', o.ep); A.eq('m2.conf', 0); A.eq('m2.gaps', 1); A.has('failLine', '응답 시간 초과'); A.has('failLine', '다시 시도');
+    A.eq('nBefore', 8); A.eq('nRead.gaps', 2); A.eq('nRead.newer', true); A.eq('nRead.ep', null); A.has('nRead.info', '더 최근 새 출발'); A.ok('sel');
+    A.eq('dup', 1); A.eq('pc.open0', ['qa-mobwin', 'qa-dup2']); A.eq('pc.n', 1); A.eq('pc.open1', ['qa-dup2']); A.eq('pc.val', 'PC 청산'); A.eq('pc.kept', true); A.eq('pc.stored', true); A.eq('pc.keptRec', '폰 청산');
+    A.eq('fold.li0', 1); A.eq('fold.li1', 0); A.eq('fold.head', '일지 빈 칸 1건'); A.eq('fold.btn', '펼치기'); A.eq('fold.ls', '1'); A.eq('fold.fail', true);
+    A.eq('fold2', { li: 0, btn: '펼치기', head: '일지 빈 칸 1건' });
+    for (const k of ['m390', 'm360', 'p1440']) { A.eq(k + '.sw', ['Hyperliquid:1', 'Bybit:1', '미국 주식:1']); A.eq(k + '.title', 1); A.eq(k + '.bad', []); A.eq(k + '.over', false); }
+    A.eq('oOff', { on: false, attr: true });
   } },
 };
