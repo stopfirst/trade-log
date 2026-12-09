@@ -2134,6 +2134,13 @@ html:not([data-v150-off]) .page-head #pageTitle{white-space:nowrap;word-break:ke
 .v153 #page-records .filters{display:flex;flex-wrap:wrap;align-items:center}
 .v153 #page-records .toolbar .filters>.search{flex:1 1 180px;flex-basis:180px;min-width:0}
 .v153 #page-records .filters>#v153Filt{flex:0 0 auto}
+/* v153 모바일 크로스체크: 터치 크기 ≥36px */
+@media(max-width:600px){
+ .v153 .v153-w{min-height:36px;padding:4px 13px}
+ .v153 .v135-cline{min-height:36px;box-sizing:border-box}
+ .v153 .v142-c{min-width:36px;min-height:36px}
+ .v153 .btn.small[data-v21d-close],.v153 .btn.small[data-v150-fold]{min-height:36px!important;height:auto!important}
+}
 </style></head><body>
 <div class="shell">
 <aside class="sidebar"><div class="brand"><div class="brand-mark" data-icon="brand"></div><div class="brand-name">TRADE<br>JOURNAL<small>US EQUITIES / USD</small></div></div><div class="nav-label">WORKSPACE</div><nav class="nav" aria-label="주 메뉴"><button data-page="dashboard" aria-label="대시보드" class="active"><i data-icon="dashboard"></i><span>대시보드</span></button><button data-page="records" aria-label="거래 기록"><i data-icon="records"></i><span>거래 기록</span><small id="navCount">0</small></button><button data-page="calendar" aria-label="월간 캘린더"><i data-icon="calendar"></i><span>월간 캘린더</span></button><button data-page="analysis" aria-label="복기 · 분석"><i data-icon="chart"></i><span>복기 · 분석</span></button><button data-page="weekly" aria-label="주간 복기"><i><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/><path d="m8.5 15.5 2.5 2.5 4.5-5"/></svg></i><span>주간 복기</span></button><button data-page="settings" aria-label="설정"><i data-icon="settings"></i><span>설정</span></button></nav><div class="sidebar-foot"><div class="eyebrow">ACCOUNT BASIS · USD</div><div class="sidebar-balance" id="sideBalance">—</div><button class="side-backup" data-action="backup"><i data-icon="download"></i>사진 포함 백업</button><div class="storage-state" id="saveState"><span class="dot"></span>불러오는 중</div></div></aside>
