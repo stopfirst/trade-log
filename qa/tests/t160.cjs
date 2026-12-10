@@ -130,6 +130,7 @@ const crypto=require('crypto');
  R.oValid=await O.evaluate(P=>{try{validatePayloadShape(JSON.parse(JSON.stringify(P)));return true;}catch(e){return e.message;}},C.payload);
  /* 6) PC 새로고침 → 기기 저장본도 참조, 표시는 기기 캐시 */
  await P.reload();await P.waitForFunction(()=>window.journalReady===true,null,{timeout:30000});await P.waitForTimeout(400);await login(P);
+ R.prPump=await pump(P);   // 남은 인라인(병합 충돌 사본·구버전이 올린 칸)은 다음 차례에 참조로
  R.pr={c:await cnt(P),...await P.evaluate(async()=>{const t=state.trades.find(t=>t.name==='SOL');if($('tradeDialog').open)$('tradeDialog').close();let qa=document.getElementById('qaPh');if(!qa){qa=document.createElement('div');qa.id='qaPh';document.body.appendChild(qa);}qa.innerHTML='<div id="detailPhotos">'+imageHTML(t.images,t.id)+'</div>';qa.querySelectorAll('img').forEach(i=>i.loading='eager');for(let i=0;i<50;i++){const im=document.querySelector('#detailPhotos img');if(im&&im.src.startsWith('blob:'))break;await new Promise(r=>setTimeout(r,100));}const im=document.querySelector('#detailPhotos img');return {blob:!!im&&im.src.startsWith('blob:'),dl:V160.st.dl};})};
  R.objEnd=S.obj.size;R.dbgP=await P.evaluate(()=>{const d=v160Debug();return {count:d.count};});
  console.log(JSON.stringify(R));await browser.close();srv.close();})().catch(e=>{console.error(e);process.exit(1);});
