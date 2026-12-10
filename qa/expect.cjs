@@ -1174,4 +1174,17 @@ module.exports = {
     A.eq('off390.on', false); A.eq('off390.card.names', ['미분류', 'E 제안 미분류', '미분류']); A.eq('off390.card.vis', ['v142-st:미분류', 'v142-st:미분류', 'v142-st:미분류']);
     A.eq('off390.cardB.names', ['미분류', 'E 제안 미분류', 'B 역추세']); A.eq('off390.dbg.cardMibunVisible', true);
   } },
+  /* v158: 폰 24MiB 초과에도 PC 새 출발 반영(Performance 이후만), 20MiB 넘는 올리기 보관함 gzip 압축·받을 때 풀기, 먼저 올리기 생략, 큰 저장본 시간 제한, 크기 내역, 충돌 PC 우선, ?v158=0 = v157 */
+  t158: { check(A, o) {
+    A.eq('on', { M: true, O: false }); A.eq('first.r', 'pushed'); A.eq('preN', 6);
+    A.eq('mBig.st', 'fail'); A.eq('mBig.big', true); A.eq('oBig.big', true);
+    A.eq('mSizes.sz', true); A.has('mSizes.txt', '24MiB'); A.has('mSizes.txt', '사진 25.2MiB'); A.eq('mSizes.limits', { remote: 180000, push: 180000, all: 420000 }); A.eq('mSizes.skip', true);
+    A.eq('oLimits', { all: 150000, remote: 60000 }); A.eq('s1', true); A.eq('pPush.r', 'pushed');
+    A.eq('m0.ep', null); A.eq('m0.net', '−58.00');
+    A.eq('kick.kick', 1); A.eq('kick.st', 'ok');
+    for (const k of ['m1', 'p1', 'o1', 'm2']) { A.eq(k + '.ep', o.cloudEp); A.eq(k + '.act', 'BTC,SOL'); A.eq(k + '.arc', 6); A.eq(k + '.arcImg', 4); A.eq(k + '.net', '+2.00'); A.eq(k + '.gaps', 2); A.eq(k + '.open', 0); }
+    A.eq('casM.ok', true); A.eq('casM.n', 2); A.eq('cloud', { z: true, under: true, trades: 2, ep: o.cloudEp }); A.eq('cr', { n: 6, img: 4 });
+    A.eq('oSync.big', true); A.eq('mSync2.r', 'pushed');
+    A.eq('pc', { o0: 1, n: 1, open: 0, val: 'PC 청산' }); A.eq('over', false);
+  } },
 };
