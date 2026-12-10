@@ -1123,4 +1123,17 @@ module.exports = {
     A.eq('jus.w.w', '⚠ 경고 1'); A.eq('jus.f.vis', ['search', 'v153Filt']); A.eq('jus.nav', ['대시보드:53', '거래 기록*:53', '월간 캘린더:53', '복기:53', '더보기:53']);
     A.eq('off', { btn: false, nav: 7, w: { w: null, list: ['직전 손실 후 1분 미만', '복수매매 의심', '위험 키움'], open: true, v99: true, bad: true, h: 0, others: ['soxl:undefined', 'part:undefined', 'win:undefined', 'loss:undefined'] }, on: false });
   } },
+  /* v154: 새 출발 뒤 올리기 안전장치가 보관함으로 옮긴 옛 거래를 '빠짐'으로 세던 것(858 대 11 멈춤) — 보관함·무덤에 있는 새 출발 이전 거래는 뺌, 이후 거래 대량 삭제는 여전히 멈춤, 어디에도 없는 새 출발 이전 클라우드 거래는 보관함 v147Kept 에 보존, ?v154=0 = v153 */
+  t154: { skipGeneric: ['err', 'msg'], check(A, o) {
+    A.eq('a.n0', 858); A.eq('a.s1', 'pushed'); A.eq('a.cloudAfterStart', { act: 12, arcN: 846 }); A.eq('a.reup', 858); A.eq('a.mut.left', 11); A.eq('a.noBase', false);
+    A.eq('a.flag', [false, true, 0, 'function(R,M,opt,ctx){if(!V154.on)return b.apply(this,arguments);V154.st.call++;']);
+    A.eq('a.oSync', 'blocked'); A.eq('a.o.block', true); A.has('a.o.msg', '클라우드(858)보다 크게 적어');
+    A.eq('a.nSync', 'pushed'); A.eq('a.n.block', false); A.eq('a.n.st', 'ok'); A.eq('a.n.act', 12); A.eq('a.n.arcN', 846);
+    A.eq('a.n.d.last.aEff', 12); A.eq('a.n.d.last.gone', 0); A.eq('a.n.d.last.found', 846); A.eq('a.n.d.last.orphan', 0);
+    A.eq('a.cloud.act', 12); A.eq('a.cloud.arcN', 846); if (!o.a || o.a.cloud.ep !== o.a.cloud.epLocal || !o.a.cloud.ep) A.fail('A 클라우드 새 출발 세대 다름');
+    A.eq('a.missing', 0); A.eq('a.lostBack', true); A.eq('a.baseOk', true); A.eq('a.again', 'same');
+    A.eq('a.unit', { r1: true, r2: false, kept: ['qa-orph-0', 'qa-orph-1', 'qa-orph-2'], why: 'v154: 클라우드에 남은 새 출발 이전 거래(보관함 보존)', stash: 1, chip: 'ok' });
+    A.eq('b.mut.left', 4); A.eq('b.sync', 'blocked'); A.eq('b.m.block', true); A.has('b.m.msg', '이후 거래 12개 중 8개'); A.eq('b.cloudSame', true); A.eq('b.cloudAct', 32);
+    A.eq('c.sync', 'blocked'); A.eq('c.m.block', true); A.eq('c.m.d.on', false); A.eq('c.m.msg', '이 기기 일지 거래 수(12)가 클라우드(42)보다 크게 적어 자동 저장을 멈췄어요. 설정에서 확인해 주세요.');
+  } },
 };
