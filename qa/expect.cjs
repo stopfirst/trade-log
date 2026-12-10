@@ -1136,4 +1136,21 @@ module.exports = {
     A.eq('b.mut.left', 4); A.eq('b.sync', 'blocked'); A.eq('b.m.block', true); A.has('b.m.msg', '이후 거래 12개 중 8개'); A.eq('b.cloudSame', true); A.eq('b.cloudAct', 32);
     A.eq('c.sync', 'blocked'); A.eq('c.m.block', true); A.eq('c.m.d.on', false); A.eq('c.m.msg', '이 기기 일지 거래 수(12)가 클라우드(42)보다 크게 적어 자동 저장을 멈췄어요. 설정에서 확인해 주세요.');
   } },
+  /* v155: 폰 차트 터치 — 두 손가락 핀치(포인터 위치·touchstart 기본 동작 막기, 중심 시각 고정)·축 터치 스크롤 없음·수동 세로 배율이면 touch-action none + 한 손가락 상하좌우·빈 곳 두 번 탭 = 처음 화면·터치 안내 문구, 1440 마우스 그대로, ?v155=0 = v154 */
+  t155: { check(A, o) {
+    const HINT = '두 손가락 = 확대·축소 · 가격축 끌기 = 세로 배율 · 두 번 탭 = 원래대로';
+    const C = (c, m) => { if (!c) A.eq(m + ' 조건', true); };
+    for (const W of ['w390', 'w412']) { const w = o[W] || {};
+      A.eq(W + '.g0.hint', HINT); A.eq(W + '.g0.man', false); A.eq(W + '.g0.ta', 'pan-y'); A.eq(W + '.g0.on', true);
+      A.near(W + '.pinchOut.ratio', 0.4, 0.02); A.near(W + '.pinchOut.anchorErr', 0, 0.01); A.eq(W + '.pinchOut.dsc', 0); A.eq(W + '.pinchOut.wsc', 0); A.eq(W + '.pinchOut.vv', 1); A.eq(W + '.pinchOut.pinch', 1); C(w.pinchOut && w.pinchOut.entryDy < 0.6, W + '.pinchOut.entryDy');
+      A.near(W + '.pinchIn.ratio', 1.98, 0.05); A.eq(W + '.pinchIn.dsc', 0); A.eq(W + '.pinchIn.vv', 1); C(w.pinchIn && w.pinchIn.entryDy < 0.6, W + '.pinchIn.entryDy');
+      C(w.pan && w.pan.moved > 0.15, W + '.pan.moved'); A.eq(W + '.pan.same', true); A.eq(W + '.pan.dsc', 0);
+      C(w.vswipe && w.vswipe.dsc > 100, W + '.vswipe.dsc'); A.eq(W + '.vswipe.view', true); A.eq(W + '.vswipe.yz', 1); A.eq(W + '.vswipe.yoff', 0);
+      C(w.axis && w.axis.yz < 0.8, W + '.axis.yz'); A.eq(W + '.axis.dsc', 0); A.eq(W + '.axis.man', true); A.eq(W + '.axis.ta', 'none'); A.eq(W + '.axis.hint', HINT + ' · 수동 배율: 한 손가락 = 상하좌우 이동'); C(w.axis && w.axis.entryDy < 0.6, W + '.axis.entryDy');
+      C(w.man && w.man.yoff > 0.1, W + '.man.yoff'); A.eq(W + '.man.x', true); A.eq(W + '.man.dsc', 0); C(w.man && w.man.entryDy < 0.6, W + '.man.entryDy');
+      A.eq(W + '.axisDtap', { yz: 1, yoff: 0 }); A.eq(W + '.dtap', { span: true, yz: 1, yoff: 0, man: false, ta: 'pan-y', dt: 1 }); A.eq(W + '.xh', { lock: true, xh: true }); A.eq(W + '.over', false);
+    }
+    A.has('w1440.hint', '휠 = 확대·축소'); A.eq('w1440.on', true); C(o.w1440 && o.w1440.wheel < 0.9, 'w1440.wheel'); C(o.w1440 && o.w1440.axis < 0.95, 'w1440.axis'); A.eq('w1440.man', true); A.eq('w1440.entryDy', 0); A.eq('w1440.over', false);
+    A.eq('off.on', false); A.has('off.hint', '휠 = 확대·축소'); A.eq('off.ta', 'pan-y');
+  } },
 };
