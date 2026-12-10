@@ -58,7 +58,7 @@ const TOOLS=()=>[...document.querySelectorAll('#v37Chart .v40-tools button')].fi
  const open=async(c,q,name)=>{const p=await c.newPage();p.on('pageerror',e=>R.errors.push(name+' '+e.message));p.on('dialog',d=>d.accept());await p.goto(base+q);
   await p.waitForFunction(()=>window.journalReady===true,null,{timeout:30000});await p.waitForTimeout(400);await p.evaluate(seed);await p.waitForTimeout(900);return p;};
  const shot=(p,n)=>p.screenshot({path:path.join(outDir,n+'.png')}).catch(e=>R.shotErr=e.message);
- for(const W of [390,412,1440]){const c=await mk(W);const p=await open(c,'?journal=hyperliquid','H'+W);const r={};
+ for(const W of [390,412,1440]){const c=await mk(W);const p=await open(c,'?journal=hyperliquid&v156=0','H'+W);const r={};
   r.f0=await p.evaluate(FILT);await p.evaluate(()=>window.scrollTo(0,0));await shot(p,'t153-list-'+W);
   await p.click('#v153Filt');await p.waitForTimeout(200);r.f1=await p.evaluate(FILT);
   await p.evaluate(()=>{document.querySelector('#recordStatus [data-status="open"]').click();const s=document.getElementById('recordSort');s.value='ticker';s.dispatchEvent(new Event('change',{bubbles:true}));});await p.waitForTimeout(400);r.f2=await p.evaluate(FILT);await shot(p,'t153-filter-'+W);
