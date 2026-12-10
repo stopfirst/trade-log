@@ -79,7 +79,9 @@ const over=()=>{const d=document.documentElement;return d.scrollWidth>d.clientWi
   const arc=new Set();for(const x of chain){for(const t of (x.state&&x.state.trades)||[])arc.add(String(t.id));for(const g of x.v147Kept||[])for(const t of g.trades||[])arc.add(String(t.id));}
   return {rev:C.rev,act:(P.trades||[]).length,arcN:A?A.state.trades.length:null,ep:P.settings&&P.settings.v126?P.settings.v126.epoch:null,arc,ids:new Set((P.trades||[]).map(t=>String(t.id)))};};
  async function setup(tagS,OLD,q,mutate){reset();const ctx=await mkCtx(1440,'pc'+tagS);const P=await open(ctx,'PC'+tagS,URL0+(q||''));await login(P);
-  push(oldFills(OLD));push(postFills());const n0=await hl(P);const s0=await sync(P);
+  push(oldFills(OLD));push(postFills());let n0=await hl(P);for(let k=0;k<3&&n0!==OLD+12;k++){await P.waitForTimeout(800);n0=await hl(P);}
+  let s0=await sync(P);for(let k=0;k<3&&!C.payload;k++){await P.waitForTimeout(800);s0=await sync(P);}
+  if(!C.payload){console.error('t154 setup: 첫 올리기 없음 n0='+n0+' s0='+s0+' st='+JSON.stringify(await P.evaluate(()=>({st:V110.st,err:V110.err,busy:V110.busy,hlcBusy:typeof hlcBusy!=='undefined'?hlcBusy:null,cas:0}))));}
   const OLDP=JSON.parse(JSON.stringify(C.payload));const oldIds=OLDP.trades.map(t=>String(t.id));
   const st=await P.evaluate(async c=>await v126Start(c),tt('2026-10-27','00:00'));const s1=await sync(P);const after=cl();
   /* 다른 기기 옛 저장본 재업로드(새 출발 없음) */
