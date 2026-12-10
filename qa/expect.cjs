@@ -1187,4 +1187,20 @@ module.exports = {
     A.eq('oSync.big', true); A.eq('mSync2.r', 'pushed');
     A.eq('pc', { o0: 1, n: 1, open: 0, val: 'PC 청산' }); A.eq('over', false);
   } },
+  /* v159: 저장·동기화 중 전역 잠금 풀기 — 기기 저장 중 하단 탭·거래 열기·글·칩·문서 단계 폼이 먹고 토스트 없음, 저장 중 입력이 state·기기 저장본·다음 올리기에 남음,
+     저장 대기열로 이어 저장, 단단한 구간 보기 통과·데이터 클릭 재실행, 합치기 반영 중 폰 입력 보존·같은 칸 충돌 기록, ?v159=0 = 예전 잠금 */
+  t159: { check(A, o) {
+    A.eq('on', { M: true, O: false }); A.eq('first', 'pushed'); A.eq('n', 5);
+    A.eq('g1', { pb: 1, ib: false }); A.eq('m1.page', 'records'); A.eq('m1.toast', ''); A.eq('m1.dlg', true); A.eq('m1.busy.ib', false); A.eq('m1.toast2', '');
+    const v = { ec: '폰 저장중 입력', av: true, lt: null, lev: 5 };
+    A.eq('m1.after', v); A.eq('m1.reload', v); A.eq('m1.sync', 'pushed'); A.eq('m1.cloud', v);
+    A.eq('g1o', { pb: 1, ib: true }); A.eq('o1.page', 'dashboard'); A.has('o1.toast', '저장 또는 동기화가 끝난 뒤');
+    A.eq('g2', { pb: 1, ib: false }); A.eq('m2', { ib: false, pend: true, dev: '저장 중 편집', sync: 'pushed', cloud: '저장 중 편집' });
+    A.eq('h', { hard: true, levWhile: 5, q: 1, levAfter: 3, replay: 1, navPage: 'calendar', toast: '' });
+    A.eq('p4s', 'pushed'); A.eq('m4in.ib', false);
+    const m = { xrp: '합치기 중 폰 입력', btcLev: 7, sol: 'PC 리뷰', doge: 'PC 청산', cf: [['PC 청산', '폰 청산']] };
+    for (const k of Object.keys(m)) { A.eq('m4.' + k, m[k]); A.eq('m4.cloud.' + k, m[k]); }
+    A.eq('m4.cfN', 1); A.eq('p4b', { xrp: '합치기 중 폰 입력', btcLev: 7, doge: 'PC 청산' });
+    A.eq('dbg.drop', 0); A.eq('dbg.noRollback', 0); A.eq('over', false);
+  } },
 };
