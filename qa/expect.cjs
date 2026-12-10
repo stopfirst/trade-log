@@ -1153,4 +1153,16 @@ module.exports = {
     A.has('w1440.hint', '휠 = 확대·축소'); A.eq('w1440.on', true); C(o.w1440 && o.w1440.wheel < 0.9, 'w1440.wheel'); C(o.w1440 && o.w1440.axis < 0.95, 'w1440.axis'); A.eq('w1440.man', true); A.eq('w1440.entryDy', 0); A.eq('w1440.over', false);
     A.eq('off.on', false); A.has('off.hint', '휠 = 확대·축소'); A.eq('off.ta', 'pan-y');
   } },
+  /* v156: 거래 기록·상세 제목 줄 '⚠ 경고 N'·단타 칩·펼침 숨김, PC 표 손실 유형 '미분류' 글자 숨김(분류 이름·A~F 칩 그대로), 계산 그대로(DOM 존재), ?v156=0 = v155 */
+  t156: { check(A, o) {
+    for (const W of ['w390', 'w1440']) {
+      A.eq(W + '.on', true); A.eq(W + '.list.warnV', 0); A.eq(W + '.list.wlV', 0); A.eq(W + '.list.v99V', 0); A.eq(W + '.list.scalpV', 0); A.eq(W + '.list.badV', 0); A.eq(W + '.list.vtagV', 0);
+      A.eq(W + '.list.warnD', 6); A.eq(W + '.list.scalpD', 1); A.eq(W + '.list.scalpInfo', true); A.eq(W + '.list.cards', 6);
+      A.eq(W + '.det.scalpV', 0); A.eq(W + '.det.scalpD', 1); A.eq(W + '.over', false);
+    }
+    A.eq('w390.list.unD', 0); A.eq('w1440.list.unV', 0); A.eq('w1440.list.unD', 3); A.eq('w1440.list.chipsV', 18); A.eq('w1440.list.stTxt', []);
+    A.eq('w1440.afterB.stTxt', ['B 역추세']); A.eq('w1440.afterB.chipsV', 18);
+    for (const W of ['off390', 'off1440']) { A.eq(W + '.on', false); A.eq(W + '.list.warnV', 3); A.eq(W + '.list.scalpV', 1); A.eq(W + '.det.scalpV', 1); A.eq(W + '.over', false); }
+    A.eq('off1440.list.stTxt', ['미분류', 'E 제안 미분류', '미분류']); A.eq('off1440.afterB.stTxt', ['미분류', 'E 제안 미분류', 'B 역추세']);
+  } },
 };
