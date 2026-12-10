@@ -1165,4 +1165,13 @@ module.exports = {
     for (const W of ['off390', 'off1440']) { A.eq(W + '.on', false); A.eq(W + '.list.warnV', 3); A.eq(W + '.list.scalpV', 1); A.eq(W + '.det.scalpV', 1); A.eq(W + '.over', false); }
     A.eq('off1440.list.stTxt', ['미분류', 'E 제안 미분류', '미분류']); A.eq('off1440.afterB.stTxt', ['미분류', 'E 제안 미분류', 'B 역추세']);
   } },
+  /* v157: 모바일 카드·종목 상세 손실 유형 '미분류' 글자 숨김(A~F 칩·분류 이름 그대로, 저장값 그대로, DOM 존재), ?v157=0 = v156 */
+  t157: { check(A, o) {
+    A.eq('w390.on', true); A.eq('w390.card.vis', []); A.eq('w390.card.dom', 3); A.eq('w390.card.chips', 18); A.eq('w390.card.areas', 3);
+    A.eq('w390.cardB.vis', []); A.eq('w390.cardB.names', ['B 역추세']); A.eq('w390.lossTypeB', 'B'); A.eq('w390.lossTypeClr', null); A.eq('w390.cardClr.vis', []); A.eq('w390.cardClr.dom', 3);
+    for (const W of ['w390', 'w1440', 'off390']) { A.eq(W + '.det.vis', []); A.eq(W + '.det.chips', 6); A.eq(W + '.over', false); }
+    A.eq('w390.dbg.cardMibunVisible', false); A.eq('w390.dbg.detailMibunVisible', false); A.eq('w1440.on', true);
+    A.eq('off390.on', false); A.eq('off390.card.names', ['미분류', 'E 제안 미분류', '미분류']); A.eq('off390.card.vis', ['v142-st:미분류', 'v142-st:미분류', 'v142-st:미분류']);
+    A.eq('off390.cardB.names', ['미분류', 'E 제안 미분류', 'B 역추세']); A.eq('off390.dbg.cardMibunVisible', true);
+  } },
 };
