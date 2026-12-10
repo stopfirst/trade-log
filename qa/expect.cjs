@@ -1203,4 +1203,19 @@ module.exports = {
     A.eq('m4.cfN', 1); A.eq('p4b', { xrp: '합치기 중 폰 입력', btcLev: 7, doge: 'PC 청산' });
     A.eq('dbg.drop', 0); A.eq('dbg.noRollback', 0); A.eq('over', false);
   } },
+  /* v160: 사진 저장본 밖으로 — 버킷 없으면 인라인 그대로·기기 캐시만, 버킷 있으면 기기 IndexedDB + Storage(해시 이름·같은 사진 1번) 확인 뒤 참조(거래·지운 거래·보관함),
+     클라우드 저장본 작아짐, 인라인 폰이 메모 고친 채 받아도 참조 + 메모·사진 충돌 0, 폰도 올리기 없이 맞춤, 표시는 기기 캐시/표시 때만 내려받기, JSON 백업 사진 다시 붙임,
+     ?v160=0(구버전 흉내) 참조·사진 객체 보존·형식 검사 통과, 새로고침 뒤 참조 */
+  t160: { check(A, o) {
+    A.eq('on', { P: true, O: false }); A.eq('first', 'pushed'); A.eq('c0.inl', 5); A.eq('mc0.inl', 5);
+    A.eq('down.c', { inl: 5, ref: 0, ph: 0, n: 5 }); A.eq('down.obj', 0); A.has('down.why', '버킷'); A.eq('downDbg.cache', 5);
+    A.eq('up.r', 'converted'); A.eq('up.c', { inl: 0, ref: 5, ph: 5, n: 5 }); A.eq('up.obj', 4); A.eq('up.st.up', 4); A.eq('hashOk', true); A.eq('again', 'none'); A.eq('sameRef', true);
+    A.eq('p1', 'pushed'); A.eq('c1.ref', 5); if (!(o.c1 && o.c1.bytes < o.c0.bytes / 3)) A.fail('c1.bytes 줄지 않음 ' + JSON.stringify(o.c1));
+    A.eq('m.cap', '폰 메모'); A.eq('m.ref', true); A.eq('m.imgConf', 0); A.ok('m.mergeUp'); A.eq('mCloud', { cap: '폰 메모', ref: true });
+    A.eq('mConv.r', 'converted'); A.eq('mConv.c.inl', 0); A.eq('mConv.st.up', 0); A.eq('c3.inl', 0); A.eq('obj3', 4); if (!(o.c3 && o.c3.bytes < o.c0.bytes / 10)) A.fail('c3.bytes ' + JSON.stringify(o.c3));
+    A.eq('mShow', { blob: true, w: 900, dl: 0 }); A.has('mStat', '클라우드 3장'); A.eq('nShow', { blob: true, w: 900, dl: 1 });
+    A.eq('backup.ref', 0); A.ok('backup.inl'); A.eq('backup.bytesOk', true);
+    A.eq('o.pump', 'skip'); A.eq('o2', 'pushed'); A.eq('oCloud.tr', [true, true, true]); A.eq('oCloud.rev', '구버전 편집'); A.eq('oValid', true);
+    A.eq('pr.blob', true); A.eq('pr.dl', 0); A.eq('pr.c.inl', 0); A.eq('objEnd', 4); A.eq('over', false);
+  } },
 };
