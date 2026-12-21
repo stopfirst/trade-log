@@ -1215,7 +1215,7 @@ module.exports = {
       for (const b of o[W].sw) if (!(b.h >= 36)) A.fail(W + ' 일지 버튼 높이 ' + b.h);
       A.eq(W + '.hide.note', false); A.eq(W + '.hide.scope', false); A.eq(W + '.hide.markedVis', 0); A.ok(W + '.hide.marked');
       A.eq(W + '.dirty', ['renderAnalysis', 'renderCalendar', 'renderRecords', 'renderSettings']); A.eq(W + '.newLine', true);
-      A.ok(W + '.flush.renderAnalysis'); A.eq(W + '.mk', { same: true, d: [true, false, true, false, false, false] });
+      A.ok(W + '.drawn') /* v161: 밀린 화면은 화면 갈 때 그림(원래 setPage 직접 그리기면 v161Flush 안 함 — 두 번 안 그림) */; A.eq(W + '.mk', { same: true, d: [true, false, true, false, false, false] });
       A.eq(W + '.det.open', true); A.eq(W + '.det.chart', true); A.eq(W + '.det.auto', true); A.ok(W + '.det.d37');
       A.eq(W + '.other.vis', true); A.eq(W + '.other.btn', [{ j: 'lighter', h: o[W].other.btn[0].h, dis: false }, { j: 'bybit', h: o[W].other.btn[1].h, dis: false }]);
       for (const b of o[W].other.btn) if (!(b.h >= 36)) A.fail(W + ' 다른 일지 버튼 높이 ' + b.h);

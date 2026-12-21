@@ -66,7 +66,7 @@ const TXT={records:'#recordList',calendar:'#page-calendar',analysis:'#page-analy
   await p.evaluate(async()=>{const t=state.trades.find(x=>x.id==='win');t.oneLine='v161 새 한줄';await persist();renderAll();});
   O.txt={};for(const pg of ['records','calendar','analysis','weekly','settings'])O.txt[pg]=await pageTxt(p,pg);
   O.newLine=O.txt.records&&O.txt.records.includes('v161 새 한줄');
-  O.flush=await p.evaluate(()=>window.V161?V161.st.flush:null);
+  O.flush=await p.evaluate(()=>window.V161?V161.st.flush:null);O.drawn=await p.evaluate(()=>window.V161?Object.values(V161.st.flush).reduce((x,y)=>x+y,0)+(V161.st.byPage||0):null);/* 밀린 화면이 화면 갈 때 그려짐(원래 setPage 직접 그리기 또는 v161Flush) */
   await p.evaluate(()=>setPage('dashboard'));
   O.mk=await p.evaluate(()=>{const f=()=>{const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:HL?'UTC':'America/New_York',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day;};return {same:marketNow().date===f(),d:[dateOK('2026-02-28'),dateOK('2026-02-30'),dateOK('2026-02-28'),dateOK(''),dateOK(null),dateOK('2026-13-01')]};});
   /* 거래 상세: 차트 바로, 숨은 자동 감지 상자는 나중(있음) */
