@@ -94,5 +94,7 @@ const over=()=>{const d=document.documentElement;return d.scrollWidth>d.clientWi
  const B=await open(cH,'?journal=bybit','B');R.bybit={btn:await btns(B),scope:await B.evaluate(()=>cloudScope()),lt:await B.evaluate(()=>V151.lt),n:await B.evaluate(()=>state.trades.length)};
  const O=await open(cH,'?journal=hyperliquid&v151=0','O');R.off={btn:await btns(O),on:await O.evaluate(()=>V151.on)};
  /* 다른 일지(HL)에서 Lighter 버튼 누르면 ?journal=lighter */
- await Promise.all([H.waitForNavigation({timeout:15000}),H.click('.journal-switch button[data-journal="lighter"]')]).catch(e=>R.goErr=e.message);R.go=new URL(H.url()).search;
+ /* v161: 위쪽 버튼은 HL·미국 주식만 → 설정 '다른 일지' 줄의 Lighter(꺼짐이면 예전 위쪽 버튼) */
+ const goSel=await H.evaluate(()=>{if(window.V161on){setPage('settings');return '#v161Other [data-v161-j="lighter"]';}return '.journal-switch button[data-journal="lighter"]';});await H.waitForTimeout(200);
+ await Promise.all([H.waitForNavigation({timeout:15000}),H.click(goSel)]).catch(e=>R.goErr=e.message);R.go=new URL(H.url()).search;
  console.log(JSON.stringify(R));await browser.close();srv.close();})().catch(e=>{console.error(e);process.exit(1);});

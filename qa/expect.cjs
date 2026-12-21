@@ -71,6 +71,7 @@ module.exports = {
   /* v91 복기·분석 구조 덤프 · 곡선 폭 · 넘침 0 */
   tdump: { check(A) { for (const w of W) { A.eq(w + '.open.open', true); A.eq(w + '.open.over', 0); A.ok(w + '.open.curveW'); A.has(w + '.dump.analysis', '핵심 지표'); A.has(w + '.v91.txt', '포지션 +1.5%'); A.has(w + '.v79.t', '계획의 12%'); } } },
   /* v94 첫 로딩: CSP 그대로 로딩, 첫 그리기 때 분석·새 기록 미리보기·캘린더 기준 달을 한가할 때로 미룸 → 결과는 일반 renderAll과 같음, 바로 화면 이동·새 기록 열기 시 먼저 처리 */
+  /* v161: 안 보이는 분석은 v161 지연 그리기(화면 갈 때)로 바뀌어, v94 '한가할 때 분석 그리기' 검사는 &v161=0 으로 */
   t94: { check(A, o) { for (const k of ['hl', 'hl390', 'us']) { A.eq(k + '.n', 300); A.eq(k + '.at.pend', ['ana', 'cal']); /* v112: 닫힌 새 기록 창 미리보기는 renderAll 안에서 건너뜀(열 때 openNew가 계산 → imm.newTrade.qty) */ A.eq(k + '.at.dash', true); A.eq(k + '.at.v63', false);
     A.eq(k + '.after.flushed', 'idle'); A.eq(k + '.after.cal', '2026-09'); A.eq(k + '.after.latest', '2026-09'); A.eq(k + '.after.v63', true); A.eq(k + '.after.v71', true); A.eq(k + '.after.page', 'dashboard');
     A.eq(k + '.same.ana', true); A.eq(k + '.same.wk', true); A.eq(k + '.same.size', true); A.eq(k + '.csp', []); if (!(o[k] && o[k].flushWait >= 0)) A.fail(k + '.flushWait: 미룬 일이 5초 안에 처리되지 않음'); }
@@ -963,7 +964,7 @@ module.exports = {
   t144: { check(A, o) {
     const T = [{ n: 'BTC', d: 'long', done: true, pnl: 27.9925, fund: 0, e: 2, f: 1 }, { n: 'ETH', d: 'short', done: true, pnl: 70.8413, fund: -0.9, e: 1, f: 2 }, { n: 'SOL', d: 'long', done: false, pnl: -1.2402, fund: 0, e: 2, f: 0 }];
     for (const k of ['w1440.', 'w390.']) {
-      A.eq(k + 'hlSwitch', ['hyperliquid:true', 'lighter:false' /* v151: Bybit 자리 → Lighter */, 'us:false']);
+      A.eq(k + 'hlSwitch', ['hyperliquid:true', 'us:false'] /* v151: Bybit 자리 → Lighter · v161: 위쪽은 HL·미국 주식 두 개만(Lighter·Bybit 는 설정·더보기 '다른 일지', t161) */);
       A.eq(k + 'dbg0', { on: true, off: false, journal: 'bybit', scope: 'BYBIT' }); A.eq(k + 'scope', 'BYBIT');
       A.eq(k + 'iso.trades', []); A.eq(k + 'iso.seesHL', 'none');
       A.eq(k + 'sync.T', T); A.eq(k + 'sync.acct', 'abcdef0123456789'); A.eq(k + 'sync.col', 'bybit'); A.eq(k + 'sync.q', ['MISSING_OPENING_HISTORY:XRP']); A.eq(k + 'sync.basis', 10000.5); A.has(k + 'sync.say', '새 거래 3건');
@@ -976,10 +977,10 @@ module.exports = {
       if (!(o[k.slice(0, -1)].rec.n >= 3)) A.fail(k + 'rec.n ≥ 3 ' + o[k.slice(0, -1)].rec.n);
       A.eq(k + 'panel.vis', true); A.eq(k + 'panel.hasEq', true); A.eq(k + 'panel.hlc', false); if (!(o[k.slice(0, -1)].panel.info >= 4)) A.fail(k + 'panel.info ≥ 4');
       A.eq(k + 'back', { trades: ['HLONLY'], limD: 1.5, scope: 'HL', acct: 5000 });
-      A.eq(k + 'us', { ok: true, scope: 'US', sw: ['hyperliquid:false', 'lighter:false', 'us:true'] });
+      A.eq(k + 'us', { ok: true, scope: 'US', sw: ['hyperliquid:false', 'us:true'] /* v161: 위쪽 두 개만 */ });
       A.eq(k + 'docScroll', false);
     }
-    A.eq('off1440.hlSwitch', ['hyperliquid:true', 'lighter:false', 'us:false'] /* v151: ?v144=0 이어도 Lighter 버튼 */);
+    A.eq('off1440.hlSwitch', ['hyperliquid:true', 'us:false'] /* v151: ?v144=0 이어도 Lighter 버튼 → v161: 위쪽 두 개만 */);
     A.eq('off1440.dbg0', { on: false, off: true, journal: 'hyperliquid', scope: 'HL' }); A.eq('off1440.scope', 'HL');
     A.eq('off1440.offState.trades', ['HLONLY']); A.eq('off1440.offState.bybitBtn', false); A.eq('off1440.offState.v144b', false);
   } },
@@ -1065,7 +1066,7 @@ module.exports = {
     A.eq('dup', 1); A.eq('pc.open0', ['qa-mobwin', 'qa-dup2']); A.eq('pc.n', 1); A.eq('pc.open1', ['qa-dup2']); A.eq('pc.val', 'PC 청산'); A.eq('pc.kept', true); A.eq('pc.stored', true); A.eq('pc.keptRec', '폰 청산');
     A.eq('fold.li0', 1); A.eq('fold.li1', 0); A.eq('fold.head', '일지 빈 칸 1건'); A.eq('fold.btn', '펼치기'); A.eq('fold.ls', '1'); A.eq('fold.fail', true);
     A.eq('fold2', { li: 0, btn: '펼치기', head: '일지 빈 칸 1건' });
-    for (const k of ['m390', 'm360', 'p1440']) { A.eq(k + '.sw', ['Hyperliquid:1', 'Lighter:1', '미국 주식:1']); /* v151 */ A.eq(k + '.title', 1); A.eq(k + '.bad', []); A.eq(k + '.over', false); }
+    for (const k of ['m390', 'm360', 'p1440']) { A.eq(k + '.sw', ['Hyperliquid:1', 'Lighter:0', '미국 주식:1']); /* v151 · v161: HL 일지에선 Lighter 버튼 숨김(0줄, 설정·더보기 '다른 일지') */ A.eq(k + '.title', 1); A.eq(k + '.bad', []); A.eq(k + '.over', false); }
     A.eq('oOff', { on: false, attr: true });
   } },
   t151: { check(A, o) {
@@ -1115,7 +1116,7 @@ module.exports = {
     }
     for (const W of ['w390', 'w412']) {
       A.eq(W + '.w0.w', '⚠ 경고 4'); A.has(W + '.w1.list', '규칙 위반'); C(o[W].w0.h >= 32, W + '.w0.h');
-      A.eq(W + '.nav', ['대시보드:53', '거래 기록*:53', '월간 캘린더:53', '복기:53', '더보기:53']); A.eq(W + '.sheet', ['분석:46', '아침 전망:46', '설정:46']);
+      A.eq(W + '.nav', ['대시보드:53', '거래 기록*:53', '월간 캘린더:53', '복기:53', '더보기:53']); A.eq(W + '.sheet', ['분석:46', '아침 전망:46', '설정:46', 'Lighter:40', 'Bybit:40'] /* v161: 더보기 시트 아래 '다른 일지' 줄 */);
       A.eq(W + '.afterGo', { page: true, nav: ['대시보드:53', '거래 기록:53', '월간 캘린더:53', '복기:53', '더보기*:53'], sheet: true });
     }
     A.eq('w1440.w0.w', '⚠ 경고 3'); A.eq('w1440.nav', ['대시보드:47', '거래 기록*:47', '월간 캘린더:47', '분석:47', '복기:47', '아침 전망:47', '설정:47']);
@@ -1206,6 +1207,30 @@ module.exports = {
   /* v160: 사진 저장본 밖으로 — 버킷 없으면 인라인 그대로·기기 캐시만, 버킷 있으면 기기 IndexedDB + Storage(해시 이름·같은 사진 1번) 확인 뒤 참조(거래·지운 거래·보관함),
      클라우드 저장본 작아짐, 인라인 폰이 메모 고친 채 받아도 참조 + 메모·사진 충돌 0, 폰도 올리기 없이 맞춤, 표시는 기기 캐시/표시 때만 내려받기, JSON 백업 사진 다시 붙임,
      ?v160=0(구버전 흉내) 참조·사진 객체 보존·형식 검사 통과, 새로고침 뒤 참조 */
+  /* v161: 일지 전환 HL·미국 주식 두 개 + 설정·더보기 '다른 일지'(Lighter·Bybit, 주소 그대로), Lighter 수집은 Lighter 일지에서만,
+     안 보이는 화면 지연 그리기(켜짐/꺼짐 화면 글 동일), 상세 숨은 자동 감지 상자 나중, 설명 글 숨김(화면만), ?v161=0 = v160 */
+  t161: { check(A, o) {
+    for (const W of ['w1440', 'w390']) {
+      A.eq(W + '.on', true); A.eq(W + '.sw', [{ j: 'hyperliquid', h: A ? o[W].sw[0] && o[W].sw[0].h : 0, p: 'true' }, { j: 'us', h: o[W].sw[1] && o[W].sw[1].h, p: 'false' }]);
+      for (const b of o[W].sw) if (!(b.h >= 36)) A.fail(W + ' 일지 버튼 높이 ' + b.h);
+      A.eq(W + '.hide.note', false); A.eq(W + '.hide.scope', false); A.eq(W + '.hide.markedVis', 0); A.ok(W + '.hide.marked');
+      A.eq(W + '.dirty', ['renderAnalysis', 'renderCalendar', 'renderRecords', 'renderSettings']); A.eq(W + '.newLine', true);
+      A.ok(W + '.drawn') /* v161: 밀린 화면은 화면 갈 때 그림(원래 setPage 직접 그리기면 v161Flush 안 함 — 두 번 안 그림) */; A.eq(W + '.mk', { same: true, d: [true, false, true, false, false, false] });
+      A.eq(W + '.det.open', true); A.eq(W + '.det.chart', true); A.eq(W + '.det.auto', true); A.ok(W + '.det.d37');
+      A.eq(W + '.other.vis', true); A.eq(W + '.other.btn', [{ j: 'lighter', h: o[W].other.btn[0].h, dis: false }, { j: 'bybit', h: o[W].other.btn[1].h, dis: false }]);
+      for (const b of o[W].other.btn) if (!(b.h >= 36)) A.fail(W + ' 다른 일지 버튼 높이 ' + b.h);
+      A.eq(W + '.dbg', { lighterTimer: false, lighterOn: false, bybitOn: false }); A.eq(W + '.zk', 0); A.eq(W + '.over', false);
+    }
+    A.eq('w1440.hide.hint', false);
+    A.eq('w390.sheet.length', 2); for (const b of o.w390.sheet || []) if (!(b.h >= 36)) A.fail('시트 버튼 높이 ' + b.h);
+    A.eq('w1440.lt.journal', 'lighter'); A.eq('w1440.lt.sw', [{ j: 'hyperliquid', h: o.w1440.lt.sw[0].h, p: 'false' }, { j: 'lighter', h: o.w1440.lt.sw[1].h, p: 'true' }, { j: 'us', h: o.w1440.lt.sw[2].h, p: 'false' }]);
+    A.eq('w1440.lt.bg.lighterOn', true); A.eq('w1440.lt.bg.lighterTimer', true); A.eq('w1440.lt.other', ['lighter:cur', 'bybit']);
+    A.eq('w1440.us.journal', 'us'); A.eq('w1440.us.bg.lighterTimer', false); A.eq('w1440.us.sw.length', 2); A.eq('w1440.us.zk', 0);
+    A.eq('w1440.bb.journal', 'bybit'); A.eq('w1440.bb.sw.length', 3);
+    for (const W of ['off1440', 'off390']) { A.eq(W + '.on', false); A.eq(W + '.hide.note', true); A.eq(W + '.dirty', []); A.eq(W + '.newLine', true); A.eq(W + '.sw.length', 3); A.eq(W + '.det.auto', true); A.eq(W + '.over', false); }
+    A.eq('off1440.hide.hint', true); A.eq('off1440.hide.scope', true);
+    for (const W of ['1440', '390']) A.eq('same' + W, { records: true, calendar: true, analysis: true, weekly: true, settings: true });
+  } },
   t160: { check(A, o) {
     A.eq('on', { P: true, O: false }); A.eq('first', 'pushed'); A.eq('c0.inl', 5); A.eq('mc0.inl', 5);
     A.eq('down.c', { inl: 5, ref: 0, ph: 0, n: 5 }); A.eq('down.obj', 0); A.has('down.why', '버킷'); A.eq('downDbg.cache', 5);

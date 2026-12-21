@@ -30,7 +30,7 @@ const waitFlush=async(page,ms=5000)=>{const t0=Date.now();while(Date.now()-t0<ms
 (async()=>{
  const browser=await chromium.launch({args:['--no-sandbox','--font-render-hinting=none']});
  const R={tag,errors:[],console:[]};const base='http://127.0.0.1:'+srv.address().port+'/';
- for(const [key,q,W] of [['hl','?journal=hyperliquid',1440],['hl390','?journal=hyperliquid',390],['us','?journal=us',1440]]){
+ for(const [key,q,W] of [['hl','?journal=hyperliquid&v161=0',1440],['hl390','?journal=hyperliquid&v161=0',390],['us','?journal=us&v161=0',1440]]){
   const ctx=await browser.newContext({viewport:{width:W,height:900},locale:'ko-KR',timezoneId:'Asia/Seoul'});await ctx.addInitScript(init);
   const page=await ctx.newPage();page.on('pageerror',e=>R.errors.push(key+': '+e.message));page.on('console',m=>{const t=m.text();if(/Content Security Policy|Refused to/i.test(t)&&!/inline event handler/i.test(t))R.console.push(key+': '+t.slice(0,160));});
   const U=base+q;const ready=async()=>{await page.waitForFunction(()=>window.journalReady===true,null,{timeout:30000});};
