@@ -1231,6 +1231,21 @@ module.exports = {
     A.eq('off1440.hide.hint', true); A.eq('off1440.hide.scope', true);
     for (const W of ['1440', '390']) A.eq('same' + W, { records: true, calendar: true, analysis: true, weekly: true, settings: true });
   } },
+  /* v162: 미국 주식 새 출발 이월 = 정말 열린 거래만(키움 '현재 잔고'+잔고 수량, 손 기록 잔량 > 오차·키움 잔고에 종목 있음),
+     이미 따라온 잘못된 이월분은 삭제 없이 지금 세대 보관함으로(무덤 v162 표시·carry 목록에서 뺌·토스트·두 번 안 옮김), HL 은 그대로, ?v162=0 = v161 */
+  t162: { check(A, o) {
+    A.eq('errors', []); A.eq('n', 8); A.eq('offOn', false); A.eq('on', true);
+    A.eq('offCarry', ['amd', 'kj:QA:holding::AAPL#r', 'kj:QA:holding::NVDA', 'kj:QA:holding::TSLA', 'meta', 'tsla']);
+    A.eq('onCarry', ['kj:QA:holding::TSLA', 'tsla']);
+    A.eq('startOff.ok', true); A.eq('startOff.carry', ['amd', 'kj:QA:holding::AAPL#r', 'kj:QA:holding::NVDA', 'kj:QA:holding::TSLA', 'meta', 'tsla']);
+    for (const K of ['fix', 'again']) {
+      A.eq(K + '.active', ['kj:QA:holding::TSLA', 'post', 'tsla']); A.eq(K + '.carry', ['kj:QA:holding::TSLA', 'tsla']); A.eq(K + '.cfgCarry', ['kj:QA:holding::TSLA', 'tsla']);
+      A.eq(K + '.graves', ['amd', 'kj:QA:holding::AAPL#r', 'kj:QA:holding::NVDA', 'meta']); A.eq(K + '.all7', true); A.eq(K + '.arcN', 7); A.eq(K + '.v162Log', 4);
+      A.eq(K + '.memo', ['메모 AAPL', '메모 NVDA', '손 AMD', '손 META']);
+    }
+    A.eq('fix.st', 4); A.has('fix.toast', '보관함'); A.has('fix.toast', '삭제 아님'); A.eq('again.st', 0);
+    A.eq('next', { ok: true, carry: ['kj:QA:holding::TSLA', 'tsla'] }); A.eq('hl', { on: true, wrapped: false });
+  } },
   t160: { check(A, o) {
     A.eq('on', { P: true, O: false }); A.eq('first', 'pushed'); A.eq('c0.inl', 5); A.eq('mc0.inl', 5);
     A.eq('down.c', { inl: 5, ref: 0, ph: 0, n: 5 }); A.eq('down.obj', 0); A.has('down.why', '버킷'); A.eq('downDbg.cache', 5);
