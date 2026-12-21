@@ -1233,6 +1233,31 @@ module.exports = {
   } },
   /* v162: 미국 주식 새 출발 이월 = 정말 열린 거래만(키움 '현재 잔고'+잔고 수량, 손 기록 잔량 > 오차·키움 잔고에 종목 있음),
      이미 따라온 잘못된 이월분은 삭제 없이 지금 세대 보관함으로(무덤 v162 표시·carry 목록에서 뺌·토스트·두 번 안 옮김), HL 은 그대로, ?v162=0 = v161 */
+  /* v163: 화면 간소화 추가(화면만) — 헤더 위젯 띄우기·거래기록 가져오기, 대시보드 진입 전 수량 계산·Performance 블록·보유 비중·최근 거래,
+     거래 기록 과정·차트 열(PC)·모바일 카드 과정 알약·사진 N장 숨김. 유지 항목 보임, 분석 Performance 그대로, CSV 켜짐/꺼짐 같음, ?v163=0 = v162 */
+  t163: { check(A, o) {
+    A.eq('errors', []);
+    const H0 = { widget: false, pull: false, calc: false, perfHead: false, perfCards: false, alloc: false, recent: false };
+    const K = { rest: true, acct: true, hero: true, hold: true, limits: true, review: true, mag: true, newBtn: true };
+    for (const W of ['w1440', 'w390', 'us1440']) {
+      A.eq(W + '.on', true); A.eq(W + '.dash.hide', H0); A.eq(W + '.dash.heroTxt', true); A.eq(W + '.dash.live', true);
+      A.eq(W + '.ana', { metrics: true, n: 5 }); A.eq(W + '.rec.td.proc', 0); A.eq(W + '.rec.td.chart', 0); A.eq(W + '.rec.cardPh', 0); A.eq(W + '.rec.cardPill', 0);
+      A.eq(W + '.det.open', true); A.eq(W + '.det.chart', true); A.eq(W + '.set.page', true); A.eq(W + '.set.importFile', true);
+      A.eq(W + '.overDash', false); A.eq(W + '.overRec', false); A.eq(W + '.overSet', false);
+    }
+    A.eq('w1440.dash.keep', K); A.eq('w390.dash.keep', K); A.eq('us1440.dash.keep', { ...K, rest: false, mag: false }) /* US 모의: 휴식 배너·탄창은 HL 만 */;
+    A.eq('w1440.dash.liveDisp', 'flex'); A.eq('w390.dash.liveDisp', 'flex');
+    for (const W of ['w1440', 'us1440']) { A.eq(W + '.rec.th', ['종목 / 셋업', '한줄평가', '진입일', '상태', '실현 R', '순손익', '손실 유형']); A.eq(W + '.rec.td.one', 46); A.eq(W + '.rec.td.lt', 46); }
+    A.eq('w390.rec.cards', 46); A.eq('w390.rec.cardOne', 46); A.eq('w390.rec.phDom', 46); A.eq('w390.rec.rev', { pnl: true, lt: true, bottom: '2026-10-28 청산 완료' });
+    A.eq('off1440.on', false); A.eq('off390.on', false);
+    A.eq('off1440.dash.hide', { widget: true, pull: true, calc: true, perfHead: true, perfCards: true, alloc: true, recent: true });
+    A.eq('off390.dash.hide', { widget: false /* 터치 기기는 원래 숨김(v36) */, pull: true, calc: true, perfHead: true, perfCards: true, alloc: true, recent: true });
+    A.eq('off1440.dash.keep', K); A.eq('off390.dash.keep', K);
+    A.eq('off1440.rec.th', ['종목 / 셋업', '한줄평가', '진입일', '상태', '실현 R', '순손익', '손실 유형', '과정', '차트']); A.eq('off1440.rec.td.proc', 46); A.eq('off1440.rec.td.chart', 46);
+    A.eq('off390.rec.cardPh', 46); A.eq('off390.rec.cardPill', 1); A.eq('off390.rec.rev.bottom', '2026-10-28 청산 완료 · 사진 1장');
+    for (const W of ['off1440', 'off390']) { A.eq(W + '.overDash', false); A.eq(W + '.overRec', false); }
+    A.eq('csvSame', true); A.eq('csvHasProc', true); A.eq('detSame', true);
+  } },
   t162: { check(A, o) {
     A.eq('errors', []); A.eq('n', 8); A.eq('offOn', false); A.eq('on', true);
     A.eq('offCarry', ['amd', 'kj:QA:holding::AAPL#r', 'kj:QA:holding::NVDA', 'kj:QA:holding::TSLA', 'meta', 'tsla']);
