@@ -1,4 +1,4 @@
-# 키움 클라우드 수집기 (v17 · 수집기 1.2.0)
+# 키움 클라우드 수집기 (v17 · 수집기 1.3.0)
 
 내 서버(AWS Lightsail, 키움 App Key에 등록한 고정 IP)에서 키움 미국주식 **조회 전용** API
 (ust21150 주문, ust21070 잔고, ust21640 일별 실현손익, ust21160 USD 예수금)를 읽어 Supabase `kw_snapshots`에 올립니다.
@@ -20,6 +20,19 @@
   하루 첫 마감값만 저장(재시작해도 덮어쓰지 않음). 예수금·잔고가 5분 넘게 오래됐거나 조회 실패면 다음 회차에 다시 시도(동부 자정까지).
   `balance-snapshot.sql`이 아직 없으면 경고만 남기고 주문·손익 수집은 그대로 계속합니다. 끄려면 `.env`에 `KW_CLOSE_DISABLED=1`.
   로그: `장 마감 잔액 2026-10-13(미국 2026-10-12 마감) · 2115.25 USD = 주식 … + USD 예수금 …`
+
+- 차트 봉(1.3.0, 매매일지 v164): 미국 주식 거래 상세 캔들 차트용 봉을 키움 **차트 조회 TR**(usa06011 분봉, usa06012 일봉, `POST /api/us/chart`, 조회 전용)로 받아
+  Supabase `kw_bars`(`cloud/kiwoom-chart1.sql`)에 올립니다. 대상: 키움 체결이 있는 종목의 그 거래일 1분봉(한국 날짜 D 08:00 ~ D+1 14:00 KST)·전후 60분봉(−12일~+3일)·
+  일봉(약 400일), 지금 보유 종목의 오늘 1분봉. 오늘 것은 5분마다 다시, 끝난 날은 한 번만. 앱이 차트를 열었는데 봉이 없으면 앱이 `kw_chart_req`에 요청을 넣고,
+  수집기가 30초마다 확인해 처리합니다(과거 거래 차트는 이 경로로 채워짐).
+  - 거래소(stex_tp ND/NY/NA): 주문·잔고 조회 응답의 거래소명(stex_nm)으로, 모르면 일봉을 ND→NY→NA 순으로 한 번씩 조회해 찾습니다.
+  - 호출 간격: 차트 조회는 0.45초 이상 간격(키움 차트 TR 초당 5회·피크 3회 한도 아래), 주문·손익 조회가 도는 동안은 기다립니다. 요청 한도(429·코드 1700~1702)면 2→15분 쉼.
+  - 시각: 분봉 `cntr_tm`의 시간대가 명세에 없습니다. 데이터에서 근거(영업일자 bus_dt와 날짜 비교, ET로 읽으면 미래가 되는 봉)를 찾으면 그 시간대로,
+    없으면 미국 동부(America/New_York)로 해석합니다. 행마다 원문 시각(tm)과 해석한 시간대(tz)를 함께 저장합니다. 고정하려면 `.env`에 `KW_CHART_TZ=America/New_York` 또는 `Asia/Seoul`.
+  - 수정주가 미적용(upd_stkpc_tp=0, 실제 체결가와 비교하려고), 환율 미적용(USD).
+  - `kiwoom-chart1.sql`이 없으면 경고 한 번 남기고 30분마다 다시 확인(주문·손익 수집은 그대로). 끄려면 `.env`에 `KW_CHART_DISABLED=1`.
+  - 확인: `sudo -u kwcollector node --disable-warning=ExperimentalWarning --env-file=/opt/kiwoom-collector/.env /opt/kiwoom-collector/src/collector.ts --chart-once`
+    (서비스를 잠깐 멈추고 실행 권장) · 로그 `sudo journalctl -u kiwoom-collector -n 50 --no-pager | grep 차트`
 
 ## 설치 (Lightsail 브라우저 SSH)
 ```
@@ -51,4 +64,4 @@ sudo systemctl start kiwoom-collector
 - 실시간 로그: `sudo journalctl -u kiwoom-collector -f` (Ctrl+C로 나가기)
 - 1회 점검: `sudo -u kwcollector node --env-file=/opt/kiwoom-collector/.env /opt/kiwoom-collector/src/collector.ts --once`
 - 멈춤/해제: `sudo systemctl disable --now kiwoom-collector`
-- 테스트(개발): `node --test tests/*.test.ts` (Node 24)
+- 테스트(개발): `node --test tests/*.test.ts` (Node 24, 차트 = tests/chart.test.ts 모의 키움 응답)

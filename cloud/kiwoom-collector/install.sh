@@ -9,7 +9,7 @@ BASE="https://raw.githubusercontent.com/stopfirst/trade-log/${REF}/cloud/kiwoom-
 DIR=/opt/kiwoom-collector
 SVC=kiwoom-collector
 USR=kwcollector
-FILES="package.json src/collector.ts src/adapters/kiwoom-journal.ts specs/kiwoom-journal-spec.json env.template kiwoom-collector.service"
+FILES="package.json src/collector.ts src/chart.ts src/adapters/kiwoom-journal.ts specs/kiwoom-journal-spec.json env.template kiwoom-collector.service"
 
 say(){ printf '\n\033[1;36m==> %s\033[0m\n' "$*"; }
 die(){ printf '\n\033[1;31m[중단] %s\033[0m\n' "$*" >&2; exit 1; }

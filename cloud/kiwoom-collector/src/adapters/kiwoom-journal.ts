@@ -70,7 +70,7 @@ export function normalizeRealized(rows:any[],date:string,total:unknown){
 }
 
 export class KiwoomJournal {
- env:NodeJS.ProcessEnv; fetcher:typeof fetch; now:()=>number; token='';expiry=0;busy=false;lastRequestAt=0;authenticatedAt:number|null=null;lastError:string|null=null;memory=new Map<string,any>();lastFailure:any=null;activeDate='';activeApi='';
+ env:NodeJS.ProcessEnv; fetcher:typeof fetch; now:()=>number; token='';expiry=0;busy=false;lastRequestAt=0;exchanges=new Map<string,string>();authenticatedAt:number|null=null;lastError:string|null=null;memory=new Map<string,any>();lastFailure:any=null;activeDate='';activeApi='';
  constructor(env:NodeJS.ProcessEnv,fetcher:typeof fetch=fetch,now=Date.now){this.env=env;this.fetcher=fetcher;this.now=now;}
  account(){return createHash('sha256').update(this.env.KIWOOM_ACCOUNT||'').digest('hex').slice(0,16);}
  status(){return {version:1,available:true,credentialsConfigured:!!(this.env.KIWOOM_APP_KEY&&this.env.KIWOOM_SECRET&&this.env.KIWOOM_ACCOUNT),authenticatedAt:this.authenticatedAt,authenticationFresh:this.authenticatedAt!==null&&this.now()<this.expiry,busy:this.busy,lastError:this.lastError,executionImport:false,journalImport:true};}
@@ -136,6 +136,7 @@ export class KiwoomJournal {
    const ordersResult=await this.pages('ust21150',{ord_dt:date.replaceAll('-',''),query_tp:'1',slby_tp:'0'},token,signal,warnings);
    const orders=new Map<string,any>();for(const raw of ordersResult.rows){const row=normalizeOrder(raw,date),old=orders.get(row.key);if(old&&JSON.stringify(old)!==JSON.stringify(row))throw Error('KIWOOM_REVIEW_ORDER_CONFLICT');orders.set(row.key,row);}
    const positionsResult=await this.pages('ust21070',{},token,signal,warnings);
+   for(const raw of [...ordersResult.rows,...positionsResult.rows]){const sym=typeof raw?.stk_cd==='string'?raw.stk_cd.trim():'',ex=typeof raw?.stex_nm==='string'?raw.stex_nm.trim():typeof raw?.stex_tp==='string'?raw.stex_tp.trim():'';if(sym&&ex&&ex.length<=30)this.exchanges.set(sym,ex);} // v164 chart: exchange per symbol (not part of the snapshot)
    const positions=positionsResult.rows.map(normalizePosition),keys=new Set<string>();for(const row of positions){if(keys.has(row.symbol))throw Error('KIWOOM_REVIEW_POSITION_CONFLICT');keys.add(row.symbol);}
    const pnlResult=await this.pages('ust21640',{cntr_dt:date.replaceAll('-',''),fc_krw_tp:'0'},token,signal,warnings);
    const realized=normalizeRealized(pnlResult.rows,date,pnlResult.first.tot_pl_amt);
