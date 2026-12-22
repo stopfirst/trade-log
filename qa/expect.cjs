@@ -1235,6 +1235,33 @@ module.exports = {
      이미 따라온 잘못된 이월분은 삭제 없이 지금 세대 보관함으로(무덤 v162 표시·carry 목록에서 뺌·토스트·두 번 안 옮김), HL 은 그대로, ?v162=0 = v161 */
   /* v163: 화면 간소화 추가(화면만) — 헤더 위젯 띄우기·거래기록 가져오기, 대시보드 진입 전 수량 계산·Performance 블록·보유 비중·최근 거래,
      거래 기록 과정·차트 열(PC)·모바일 카드 과정 알약·사진 N장 숨김. 유지 항목 보임, 분석 Performance 그대로, CSV 켜짐/꺼짐 같음, ?v163=0 = v162 */
+  /* v164: 미국 주식(키움) 거래 상세 캔들 차트 — Supabase kw_bars(모의) 봉을 HL 과 같은 차트 부품으로. 주문 시각 해석은 1분봉에 맞는 쪽(KST 다음날),
+     마크 2개·평균 진입선·봉 버튼(1분 활성)·5분 전환·휠 확대·롱 손익비 상자, 보유 = 지금까지, 직접 쓴 거래 = 미국 동부 시각, KW: 요청은 HL 로 안 나감,
+     봉 없으면 '차트 준비 중(…)' 한 줄 + 수집기 요청 → 완료 뒤 다시 그림, SQL 미설치·로그인 전 문구, ?v164=0 = 미국 차트 없음, HL 일지 그대로, 390·1440 넘침 없음 */
+  t164: { check(A, o) {
+    A.eq('errors', []);
+    const U = o.us1440 || {}, s = U.seed || {};
+    A.eq('us1440.on', true); A.eq('us1440.seed.n', 4);
+    A.eq('us1440.nv.svg', true); A.ok('us1440.nv.bodies'); A.eq('us1440.nv.buy', 1); A.eq('us1440.nv.sell', 1); A.eq('us1440.nv.entryName', true); A.eq('us1440.nv.dis1m', false);
+    A.eq('us1440.dbg.way', 'kstR'); A.eq('us1440.dbg.coin', 'KW:NVDA'); A.eq('us1440.dbg.iv', '1m'); A.eq('us1440.dbg.open', false);
+    A.eq('us1440.dbg.marks', [['entry', s.buyTs], ['exit', s.sellTs]]); A.ok('us1440.dbg.st.remap');
+    A.eq('us1440.nvOver', false); A.eq('us1440.nvDlgOver', false);
+    A.eq('us1440.iv5.iv', '5m'); A.ok('us1440.iv5.g');
+    A.eq('us1440.rr.has', true); A.eq('us1440.rr.side', 'long'); A.eq('us1440.rr.px', s.bp); A.eq('us1440.rr.box', true);
+    if (!(U.wheel > 0 && U.wheel < 0.95)) A.fail('휠 확대 안 됨 ' + U.wheel);
+    A.eq('us1440.aapl.svg', true); A.eq('us1440.aaplDbg', { open: true, marks: 1 }); A.has('us1440.aapl.head', '보유 중');
+    A.eq('us1440.man.svg', true); A.eq('us1440.manDbg', [['entry', Date.UTC(2026, 9, 29, 14, 5)], ['exit', Date.UTC(2026, 9, 29, 15, 20)]]);
+    A.eq('us1440.amd0', { svg: false, hidden: false, msg: '차트 준비 중(수집기가 봉을 받는 중)' });
+    A.has('us1440.amdReq', '["AMD","1m",true]');
+    A.eq('us1440.amd1.svg', true); A.eq('us1440.amd1.buy', 1); A.eq('us1440.amd1.sell', 1); A.ok('us1440.amdSt.poll'); A.ok('us1440.amdSt.inval');
+    A.eq('us1440.kw', { hlKW: 0, bars: true, status: true });
+    A.eq('us390.nv.svg', true); A.eq('us390.nv.buy', 1); A.eq('us390.nv.sell', 1); A.eq('us390.over', false); A.eq('us390.dlgOver', false);
+    A.eq('us390.amd.msg', '차트 준비 중(수집기가 봉을 받는 중)'); A.eq('us390.overAmd', false);
+    A.eq('nosql', { g: { svg: false, hidden: false, msg: '차트 준비 중(수집기 설치 필요)' }, req: 0 });
+    A.eq('nologin', { g: { svg: false, hidden: false, msg: '차트 준비 중(클라우드 로그인 필요)' }, bars: 0 });
+    A.eq('off', { on: false, g: { svg: false, hidden: true, msg: null }, kw: { bars: 0, hlKW: 0 }, over: false });
+    A.eq('hl.on', false); A.eq('hl.g.svg', true); A.eq('hl.g.buy', 1); A.eq('hl.g.sell', 1); A.eq('hl.kw', { hlCandle: true, hlKW: 0, bars: 0 });
+  } },
   t163: { check(A, o) {
     A.eq('errors', []);
     const H0 = { widget: false, pull: false, calc: false, perfHead: false, perfCards: false, alloc: false, recent: false };

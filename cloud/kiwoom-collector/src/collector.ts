@@ -10,8 +10,9 @@ import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {pathToFileURL,fileURLToPath} from 'node:url';
 import {KiwoomJournal,checkDate} from './adapters/kiwoom-journal.ts';
+import {ChartWorker} from './chart.ts';
 
-export const VERSION='1.2.0';
+export const VERSION='1.3.0';
 const MIN=60000;
 
 export type Config={supabaseUrl:string,supabaseKey:string,token:string};
@@ -119,7 +120,7 @@ export function makeLogger(env:NodeJS.ProcessEnv,out:(line:string)=>void=l=>cons
 export class SupabaseRpc{
  cfg:Config;fetcher:typeof fetch;sleep:(ms:number)=>Promise<void>;
  constructor(cfg:Config,fetcher:typeof fetch=fetch,sleep=(ms:number)=>new Promise<void>(r=>setTimeout(r,ms))){this.cfg=cfg;this.fetcher=fetcher;this.sleep=sleep;}
- async call(name:'kw_push'|'kw_heartbeat'|'kw_push_balance',body:Record<string,unknown>){
+ async call(name:'kw_push'|'kw_heartbeat'|'kw_push_balance'|'kw_chart_pull'|'kw_chart_push',body:Record<string,unknown>){
   const headers:Record<string,string>={'Content-Type':'application/json',apikey:this.cfg.supabaseKey};
   if(this.cfg.supabaseKey.startsWith('eyJ'))headers.Authorization='Bearer '+this.cfg.supabaseKey;
   const payload=JSON.stringify(body);if(payload.length>1_400_000)throw Error('SUPABASE_PAYLOAD_TOO_LARGE');
@@ -150,6 +151,7 @@ export class Collector{
  memo=new Map<string,Memo>();failures=0;blockedUntil=0;lastError:string|null=null;lastHeartbeat=0;lastQueryAt=0;round=0;lastYesterdayAt=0;
  fetcher:typeof fetch;cash:any=null;cashAt=0;cashTried=0;cashError:string|null=null;cashSpec:boolean|null=null;
  closeDoneEt:string|null=null;closeNote:string|null=null;closeLast:string|null=null;
+ snaps=new Map<string,any>(); // v164: latest day snapshots (orders, holdings) for the chart worker
  constructor(env:NodeJS.ProcessEnv,{fetcher=fetch,now=Date.now,log,sleep}:{fetcher?:typeof fetch,now?:()=>number,log?:ReturnType<typeof makeLogger>,sleep?:(ms:number)=>Promise<void>}={}){
   this.env={...env,DATA_PATH:':memory:'};this.cfg=readConfig(this.env);this.now=now;
   this.fetcher=fetcher;this.journal=new KiwoomJournal(this.env,fetcher,now);this.rpc=new SupabaseRpc(this.cfg,fetcher,sleep);this.log=log||makeLogger(this.env);
@@ -208,7 +210,7 @@ export class Collector{
    catch(e:any){const code=/^KIWOOM_[A-Z_]+$/.test(e.message)?e.message:'KIWOOM_REVIEW_STORAGE_ERROR',d=e.diagnostic;
     error=code;this.log(code==='KIWOOM_REVIEW_RATE_LIMIT'?'WARN':'ERROR',`키움 조회 실패 ${date} ${code}`+(d?` [${[d.apiId,d.httpStatus?('HTTP '+d.httpStatus):null,d.returnCode!==null&&d.returnCode!==undefined?('코드 '+d.returnCode):null,d.brokerMessage].filter(Boolean).join(' · ')}]`:''));
     if(BACKOFF[code])break;continue;}
-   this.lastQueryAt=t;if(!latest)latest=s;const decision=this.shouldPush(s,t);
+   this.lastQueryAt=t;if(!latest)latest=s;this.snaps.set(date,s);while(this.snaps.size>4)this.snaps.delete([...this.snaps.keys()].sort()[0]);const decision=this.shouldPush(s,t);
    if(!decision.push){results.push({date,pushed:false});continue;}
    try{const out=await this.rpc.call('kw_push',{p_token:this.cfg.token,p_snapshot:s});
     this.memo.set(date,{material:decision.material,full:decision.full,pushedAt:t});
@@ -337,9 +339,25 @@ async function main(){
  }
  log('INFO',`키움 클라우드 수집기 v${VERSION} 시작 · 계좌 해시 ${c.journal.account()} · `+(backfill?'과거 기록 백필 모드':`미국 동부 04:00–20:00 평일 1분, 그 외 ${Math.round(intervalFor('offhours',process.env)/MIN)}–${Math.round(intervalFor('weekend',process.env)/MIN)}분`));
  if(backfill){const r=await runBackfill(c,backfill);process.exit(r.stopped||r.failed.length?1:0);}
+ // v164 (1.3.0): US-stock candles for the app chart (kiwoom-chart1.sql). KW_CHART_DISABLED=1 turns it off.
+ const chart=process.env.KW_CHART_DISABLED==='1'?null:new ChartWorker(c.env,c.journal,c.rpc,c.cfg.token,{log});
+ const chartPaused=()=>Date.now()<c.blockedUntil&&c.lastError==='KIWOOM_REVIEW_RATE_LIMIT';
+ if(process.argv.includes('--chart-once')){
+  if(!chart){log('ERROR','KW_CHART_DISABLED=1 이라 차트 수집이 꺼져 있습니다.');process.exit(2);}
+  const r=await c.tick();const s=await chart.round([...c.snaps.values()]);
+  log('INFO','차트 1회 확인 완료 · 주문 조회 '+(r.error?'실패 '+r.error:'OK')+' · '+JSON.stringify(s)+' · '+JSON.stringify(chart.info()));
+  process.exit((s as any).errors||r.error?1:0);
+ }
  if(once){const r=await c.tick();await c.heartbeat(Date.now(),true);log('INFO','1회 확인 완료 '+JSON.stringify(r.results||[]));process.exit(r.error?1:0);}
- let stopping=false,timer:NodeJS.Timeout|null=null,wake:(()=>void)|null=null;
- const stop=()=>{stopping=true;if(timer)clearTimeout(timer);wake?.();};process.on('SIGTERM',stop);process.on('SIGINT',stop);
+ let stopping=false,timer:NodeJS.Timeout|null=null,wake:(()=>void)|null=null,ctimer:NodeJS.Timeout|null=null,cwake:(()=>void)|null=null;
+ const stop=()=>{stopping=true;if(timer)clearTimeout(timer);if(ctimer)clearTimeout(ctimer);wake?.();cwake?.();};process.on('SIGTERM',stop);process.on('SIGINT',stop);
+ if(chart){
+  const every=Math.max(15,Math.min(600,Number(process.env.KW_CHART_POLL_SEC)||30))*1000;
+  log('INFO',`차트 봉 수집 켜짐 · 요청 확인 ${Math.round(every/1000)}초마다 · 시간대 ${process.env.KW_CHART_TZ||'auto(기본 America/New_York)'} · 끄려면 .env KW_CHART_DISABLED=1`);
+  (async()=>{await new Promise<void>(r=>{cwake=r;ctimer=setTimeout(r,20000);}); // let the first journal round fill the snapshots
+   while(!stopping){try{await chart.round([...c.snaps.values()],{paused:chartPaused()});}catch(e:any){log('ERROR','차트 예상치 못한 오류 '+String(e?.message||e).slice(0,120));}
+    if(stopping)break;await new Promise<void>(r=>{cwake=r;ctimer=setTimeout(r,Math.max(every,chart.blockedUntil-Date.now()));});}})();
+ }
  let lastPhase='';
  while(!stopping){
   const p=phase(Date.now());if(p!==lastPhase){log('INFO','구간 '+({session:'미국 장중(프리·애프터 포함) · 1분 간격',offhours:'장외(평일)',weekend:'주말'} as any)[p]);lastPhase=p;}
