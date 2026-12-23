@@ -1238,6 +1238,41 @@ module.exports = {
   /* v164: 미국 주식(키움) 거래 상세 캔들 차트 — Supabase kw_bars(모의) 봉을 HL 과 같은 차트 부품으로. 주문 시각 해석은 1분봉에 맞는 쪽(KST 다음날),
      마크 2개·평균 진입선·봉 버튼(1분 활성)·5분 전환·휠 확대·롱 손익비 상자, 보유 = 지금까지, 직접 쓴 거래 = 미국 동부 시각, KW: 요청은 HL 로 안 나감,
      봉 없으면 '차트 준비 중(…)' 한 줄 + 수집기 요청 → 완료 뒤 다시 그림, SQL 미설치·로그인 전 문구, ?v164=0 = 미국 차트 없음, HL 일지 그대로, 390·1440 넘침 없음 */
+  /* v165: 미국 주식 차트 거래 시간 축 — 주말·NYSE 휴장일(추수감사절)·장 없는 시간(모의 20:00~04:00 ET) 빼고 봉 이어 붙임(봉 간격 최대/보통 ≤ 1.6),
+     마크 실제 시각 그대로·마크 자리 봉 안, 30분 칸 배움, 시간 눈금(v165-ax), 십자선 = 실제 시각, 손익비 상자 저장 = 실제 진입 시각, 일봉 가짜 봉(거래량 0) 뺌·눈금 날짜 거래일만,
+     보유 중 오른쪽 끝 = 지금, 1분봉 버튼 사용 가능(v164 는 실제 시간이 길어 비활성), 봉 없는 종목 요청 → 완료 뒤 6초 안에 다시 그림(v164 = 15초 간격 확인),
+     속도: 15분봉 처음 열기 요청 수 v164 이하·왼쪽 끌기 요청 v164 보다 적음, 봉 버튼 1시간·일봉 전환 즉시(일봉 요청 0), 새로고침 뒤 다시 열기 차트 봉 요청 0(IndexedDB),
+     ?v165=0 = v164 그대로(주말 빈 칸 = 신고 재현), HL 일지 그대로, 390·1440 넘침 없음 */
+  t165: { env: { QA_NOW: '2026-12-02T03:00:00Z' }, check(A, o) {
+    A.eq('errors', []);
+    const U = o.us1440 || {}, s = U.seed || {};
+    A.eq('us1440.on', { v164: true, v165: true, ver: 'v165' });
+    A.eq('us1440.a.svg', true); A.ok('us1440.a.bodies'); if (!(U.a && U.a.gapRatio <= 1.6)) A.fail('주말 빈 칸 남음 gapRatio ' + JSON.stringify(U.a && U.a.gapRatio));
+    A.eq('us1440.aDbg.mode', 'i'); A.eq('us1440.aDbg.marks', [['entry', s.inT], ['exit', s.outT]]); A.eq('us1440.aDbg.inBar', [true, true]); A.eq('us1440.aDbg.inView', true); A.eq('us1440.aDbg.kst', [true, true]);
+    A.eq('us1440.aDbg.mask', '0'.repeat(16) + '1'.repeat(32)); A.eq('us1440.a.mk', 2);
+    if (!(U.a && U.a.v165ax.length >= 3)) A.fail('시간 눈금 없음'); A.eq('us1440.xh.has', true); A.eq('us1440.xh.realOpen', true);
+    A.eq('us1440.rr', { has: true, tsReal: true, visV: true, box: true }); A.eq('us1440.rr2', true);
+    if (!(U.wheel > 0 && U.wheel < 0.95)) A.fail('휠 확대 안 됨 ' + U.wheel);
+    A.eq('us1440.over', false); A.eq('us1440.dlgOver', false);
+    A.eq('us1440.d.svg', true); A.eq('us1440.d.ivOn', '1d'); if (!(U.d && U.d.gapRatio <= 1.3)) A.fail('일봉 빈 칸 ' + JSON.stringify(U.d && U.d.gapRatio));
+    A.eq('us1440.dDbg.mode', 'd'); A.ok('us1440.dDbg.n'); A.eq('us1440.dDbg.bad', []); A.eq('us1440.dDbg.fake', true); A.eq('us1440.dDbg.labOk', true);
+    A.eq('us1440.amd.svg', true); if (!(U.amd && U.amd.gapRatio <= 1.6)) A.fail('보유 차트 빈 칸 ' + JSON.stringify(U.amd && U.amd.gapRatio)); A.eq('us1440.amdDbg.open', true); A.eq('us1440.amdDbg.endNow', true);
+    A.ok('us1440.metaReq'); A.eq('us1440.meta.svg', true); if (!(U.metaWait < 6500)) A.fail('요청 완료 뒤 다시 그리기 느림 ' + U.metaWait + 'ms');
+    A.eq('us390.g.svg', true); A.eq('us390.over', false); A.eq('us390.dlgOver', false); A.eq('us390.d.svg', true); A.eq('us390.overD', false);
+    if (!((o.us390.g || {}).gapRatio <= 1.6)) A.fail('390 빈 칸 ' + JSON.stringify((o.us390.g || {}).gapRatio));
+    /* 속도·캐시 */
+    const F = o.speedOff || {}, N = o.speedOn || {}, F15 = o.speed15Off || {}, N15 = o.speed15On || {};
+    A.eq('speedOn.cold.req', N.cold && N.cold.req); A.eq('speedOn.d1.req', 0); A.eq('speedOn.again.req', 0); A.eq('speedOn.m1dis', false); A.eq('speedOff.m1dis', true);
+    if (!(N.reload && N.reload.q && N.reload.q.length <= 1 && N.reload.q.every(x => x.startsWith('TSLA|1d|')))) A.fail('새로고침 뒤 차트 봉을 다시 읽음 ' + JSON.stringify(N.reload && N.reload.q)) /* 차트 봉은 IndexedDB, 일봉 최근 36시간만 다시 확인 */; A.eq('speedOn.g.svg', true);
+    if (!(F.reload && F.reload.req >= 1)) A.fail('v164 새로고침 뒤 요청 없음?');
+    if (!(N15.m15 && F15.m15 && N15.m15.ms <= F15.m15.ms + 250)) A.fail('15분봉 처음 열기 느려짐 ' + JSON.stringify([N15.m15 && N15.m15.ms, F15.m15 && F15.m15.ms]));
+    if (!(N15.pan && F15.pan && N15.pan.req < F15.pan.req)) A.fail('끌기 요청 안 줄어듦 ' + JSON.stringify([N15.pan && N15.pan.req, F15.pan && F15.pan.req]));
+    if (!(N15.m15g && N15.m15g.gapRatio <= 1.6)) A.fail('15분봉 빈 칸');
+    /* v164 그대로 */
+    A.eq('off.on', { v164: true, v165: false }); A.eq('off.g.svg', true); A.eq('off.g.v165ax', []); A.eq('off.marks', [['entry', s.inT], ['exit', s.outT]]);
+    if (!(o.off && o.off.g && o.off.g.gapRatio > 5)) A.fail('v165=0 인데 주말 빈 칸이 없음(재현 안 됨)');
+    A.eq('hl', { on: false, svg: true, v165ax: 0, ax: true, bars: 0 });
+  } },
   t164: { check(A, o) {
     A.eq('errors', []);
     const U = o.us1440 || {}, s = U.seed || {};
