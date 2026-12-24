@@ -1238,6 +1238,21 @@ module.exports = {
   /* v164: 미국 주식(키움) 거래 상세 캔들 차트 — Supabase kw_bars(모의) 봉을 HL 과 같은 차트 부품으로. 주문 시각 해석은 1분봉에 맞는 쪽(KST 다음날),
      마크 2개·평균 진입선·봉 버튼(1분 활성)·5분 전환·휠 확대·롱 손익비 상자, 보유 = 지금까지, 직접 쓴 거래 = 미국 동부 시각, KW: 요청은 HL 로 안 나감,
      봉 없으면 '차트 준비 중(…)' 한 줄 + 수집기 요청 → 완료 뒤 다시 그림, SQL 미설치·로그인 전 문구, ?v164=0 = 미국 차트 없음, HL 일지 그대로, 390·1440 넘침 없음 */
+  /* v167: 새 출발 뒤 거래 기록 깜빡임 — 늦게 온 수집 반영으로 새 출발 전 거래가 활성 목록에 다시 들어온 뒤 거래 기록 탭을 눌러도 첫 프레임부터 OLD* 안 보임(MutationObserver),
+     데이터 그대로(활성 3건·보관함 3건, v146Tidy 뒤 옮겨짐), 새로고침 첫 그림도 안 보임, 상태에 새 출발 칸 없으면 기억한 세대로 거름, 취소(on 아님)면 다 보임,
+     HL 도 같은 결과, 390·1440 넘침 없음, ?v167=0 = 깜빡임 재현(v166) */
+  t167: { check(A, o) {
+    A.eq('errors', []);
+    const keep = ['c1', 'n1', 'n2'], all = ['c1', 'n1', 'n2', 'o1', 'o2', 'o3'];
+    for (const k of ['us390', 'us1440', 'hl390']) {
+      A.eq(k + '.a.page', 'records'); A.eq(k + '.a.listed', keep); A.eq(k + '.a.seen', 0); A.eq(k + '.a.inState', 3); A.eq(k + '.a.arc', 3); A.eq(k + '.a.over', false);
+      A.eq(k + '.a.dbg.on', true); A.eq(k + '.a.dbg.preCutInState', 3);
+      A.eq(k + '.b', { listed: keep, inState: 0, seenVis: 0 });
+      A.eq(k + '.c.page', 'records'); A.eq(k + '.c.listed', keep); A.eq(k + '.c.seenVis', 0); A.ok(k + '.c.muts');
+      A.eq(k + '.d', { injected: 3, mem: keep, memSrc: 'mem', undone: all, back: keep });
+    }
+    A.eq('off.a.listed', all); A.ok('off.a.seenVis'); A.eq('off.a.dbg.on', false); A.eq('off.b.listed', keep);
+  } },
   /* v166: 복수매매 의심 거래별 끄기 — 상세 매매일지 줄 배지 옆 [복수매매 아님](36px↑) → 그 거래만 꺼짐(배지·E 제안·규칙 위반·위반 비용·자동 감지·월간 카드·'복수매매 빼면'),
      '복수매매 아님 · 직접 끔' + [다시 켜기](v99 줄·손실 유형 자리 둘 다), 저장 t.v109Dismiss 'v99revenge'·새로고침 유지, 다른 거래 그대로, HL·미국 주식, 360/390/412/1440 넘침 없음,
      복기 오늘 위험 신호(v21d)는 끈 거래 빠짐(Y 는 안 끔 → 1건 유지), ?v166=0 = 버튼 없음(v165), 이미 끈 거래는 v109 규칙대로 빠짐 */
