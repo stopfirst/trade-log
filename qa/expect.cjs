@@ -1262,7 +1262,7 @@ module.exports = {
       if (!us) A.eq(k + '.b.month.flagged', 1);
     }
     for (const w of ['w360', 'w412']) { A.eq(w + '.over', false); A.eq(w + '.dlgOver', false); A.ok(w + '.offBtn'); }
-    A.eq('off', { on: false, btns: 0, badge: true, ver: 'v166', prior: { proc: '미평가', sug: false } });
+    A.eq('off.on', false); A.eq('off.btns', 0); A.eq('off.badge', true); A.eq('off.prior', { proc: '미평가', sug: false });
   } },
   /* v165: 미국 주식 차트 거래 시간 축 — 주말·NYSE 휴장일(추수감사절)·장 없는 시간(모의 20:00~04:00 ET) 빼고 봉 이어 붙임(봉 간격 최대/보통 ≤ 1.6),
      마크 실제 시각 그대로·마크 자리 봉 안, 30분 칸 배움, 시간 눈금(v165-ax), 십자선 = 실제 시각, 손익비 상자 저장 = 실제 진입 시각, 일봉 가짜 봉(거래량 0) 뺌·눈금 날짜 거래일만,
@@ -1272,7 +1272,7 @@ module.exports = {
   t165: { env: { QA_NOW: '2026-12-02T03:00:00Z' }, check(A, o) {
     A.eq('errors', []);
     const U = o.us1440 || {}, s = U.seed || {};
-    A.eq('us1440.on', { v164: true, v165: true, ver: 'v165' });
+    A.eq('us1440.on.v164', true); A.eq('us1440.on.v165', true) /* 버전 문자열은 보지 않음(check.cjs 규칙) */;
     A.eq('us1440.a.svg', true); A.ok('us1440.a.bodies'); if (!(U.a && U.a.gapRatio <= 1.6)) A.fail('주말 빈 칸 남음 gapRatio ' + JSON.stringify(U.a && U.a.gapRatio));
     A.eq('us1440.aDbg.mode', 'i'); A.eq('us1440.aDbg.marks', [['entry', s.inT], ['exit', s.outT]]); A.eq('us1440.aDbg.inBar', [true, true]); A.eq('us1440.aDbg.inView', true); A.eq('us1440.aDbg.kst', [true, true]);
     A.eq('us1440.aDbg.mask', '0'.repeat(16) + '1'.repeat(32)); A.eq('us1440.a.mk', 2);
