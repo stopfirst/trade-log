@@ -1238,6 +1238,32 @@ module.exports = {
   /* v164: 미국 주식(키움) 거래 상세 캔들 차트 — Supabase kw_bars(모의) 봉을 HL 과 같은 차트 부품으로. 주문 시각 해석은 1분봉에 맞는 쪽(KST 다음날),
      마크 2개·평균 진입선·봉 버튼(1분 활성)·5분 전환·휠 확대·롱 손익비 상자, 보유 = 지금까지, 직접 쓴 거래 = 미국 동부 시각, KW: 요청은 HL 로 안 나감,
      봉 없으면 '차트 준비 중(…)' 한 줄 + 수집기 요청 → 완료 뒤 다시 그림, SQL 미설치·로그인 전 문구, ?v164=0 = 미국 차트 없음, HL 일지 그대로, 390·1440 넘침 없음 */
+  /* v166: 복수매매 의심 거래별 끄기 — 상세 매매일지 줄 배지 옆 [복수매매 아님](36px↑) → 그 거래만 꺼짐(배지·E 제안·규칙 위반·위반 비용·자동 감지·월간 카드·'복수매매 빼면'),
+     '복수매매 아님 · 직접 끔' + [다시 켜기](v99 줄·손실 유형 자리 둘 다), 저장 t.v109Dismiss 'v99revenge'·새로고침 유지, 다른 거래 그대로, HL·미국 주식, 360/390/412/1440 넘침 없음,
+     복기 오늘 위험 신호(v21d)는 끈 거래 빠짐(Y 는 안 끔 → 1건 유지), ?v166=0 = 버튼 없음(v165), 이미 끈 거래는 v109 규칙대로 빠짐 */
+  t166: { check(A, o) {
+    A.eq('errors', []);
+    for (const k of ['hl390', 'hl1440', 'us390']) {
+      const x = o[k] || {}, us = k === 'us390';
+      A.eq(k + '.a.badge', true); A.eq(k + '.a.X.proc', '규칙 위반'); A.eq(k + '.a.X.sug', true); A.eq(k + '.a.sug', true); A.has(k + '.a.X.det', 'v99revenge');
+      if (!(x.a && x.a.offBtn && x.a.offBtn.h >= 36 && x.a.offBtn.w >= 36)) A.fail(k + ' 끄기 버튼 36px 미만 ' + JSON.stringify(x.a && x.a.offBtn));
+      if (!(x.a && x.a.sglOff && x.a.sglOff.h >= 36)) A.fail(k + ' 손실 유형 자리 끄기 버튼 없음');
+      A.eq(k + '.a.month.rev', 2); A.eq(k + '.a.v21', { n: 1, ids: ['Y'] });
+      A.eq(k + '.tapOff', true); A.eq(k + '.b.badge', false); A.eq(k + '.b.offChip', true); A.eq(k + '.b.sug', false);
+      if (!(x.b && x.b.onBtn && x.b.onBtn.h >= 36 && x.b.sglOn && x.b.sglOn.h >= 36)) A.fail(k + ' 다시 켜기 버튼 없음/작음');
+      A.eq(k + '.b.X.proc', '미평가'); A.eq(k + '.b.X.tags', []); A.eq(k + '.b.X.det', ['nostop']); A.eq(k + '.b.X.sug', false); A.eq(k + '.b.X.ds', ['v99revenge']);
+      A.eq(k + '.b.month.rev', 1); A.eq(k + '.b.month.viol', 1); A.eq(k + '.b.month.without', -15.4); A.eq(k + '.b.month.total', -12.6);
+      A.eq(k + '.b.Y.proc', '규칙 위반'); A.eq(k + '.b.Y.ds', null); A.eq(k + '.bStored', { X: ['v99revenge'], Y: 'none' });
+      A.eq(k + '.y.badge', true); A.eq(k + '.c.offChip', true); A.eq(k + '.c.X.ds', ['v99revenge']); A.eq(k + '.c.badge', false);
+      A.eq(k + '.tapOn', true); A.eq(k + '.d.badge', true); A.eq(k + '.d.X.proc', '규칙 위반'); A.eq(k + '.d.month.rev', 2); A.eq(k + '.dStored', { X: 'none', Y: 'none' });
+      A.eq(k + '.tapOff2', true); A.eq(k + '.e.offChip', true); A.eq(k + '.e.X.ds', ['v99revenge']);
+      A.eq(k + '.tapOn2', true); A.eq(k + '.f.badge', true); A.eq(k + '.fStored', { X: 'none', Y: 'none' });
+      for (const s of ['a', 'b', 'c', 'd', 'e', 'f']) { A.eq(k + '.' + s + '.over', false); A.eq(k + '.' + s + '.dlgOver', false); }
+      if (!us) A.eq(k + '.b.month.flagged', 1);
+    }
+    for (const w of ['w360', 'w412']) { A.eq(w + '.over', false); A.eq(w + '.dlgOver', false); A.ok(w + '.offBtn'); }
+    A.eq('off.on', false); A.eq('off.btns', 0); A.eq('off.badge', true); A.eq('off.prior', { proc: '미평가', sug: false });
+  } },
   /* v165: 미국 주식 차트 거래 시간 축 — 주말·NYSE 휴장일(추수감사절)·장 없는 시간(모의 20:00~04:00 ET) 빼고 봉 이어 붙임(봉 간격 최대/보통 ≤ 1.6),
      마크 실제 시각 그대로·마크 자리 봉 안, 30분 칸 배움, 시간 눈금(v165-ax), 십자선 = 실제 시각, 손익비 상자 저장 = 실제 진입 시각, 일봉 가짜 봉(거래량 0) 뺌·눈금 날짜 거래일만,
      보유 중 오른쪽 끝 = 지금, 1분봉 버튼 사용 가능(v164 는 실제 시간이 길어 비활성), 봉 없는 종목 요청 → 완료 뒤 6초 안에 다시 그림(v164 = 15초 간격 확인),
@@ -1246,7 +1272,7 @@ module.exports = {
   t165: { env: { QA_NOW: '2026-12-02T03:00:00Z' }, check(A, o) {
     A.eq('errors', []);
     const U = o.us1440 || {}, s = U.seed || {};
-    A.eq('us1440.on', { v164: true, v165: true, ver: 'v165' });
+    A.eq('us1440.on.v164', true); A.eq('us1440.on.v165', true) /* 버전 문자열은 보지 않음(check.cjs 규칙) */;
     A.eq('us1440.a.svg', true); A.ok('us1440.a.bodies'); if (!(U.a && U.a.gapRatio <= 1.6)) A.fail('주말 빈 칸 남음 gapRatio ' + JSON.stringify(U.a && U.a.gapRatio));
     A.eq('us1440.aDbg.mode', 'i'); A.eq('us1440.aDbg.marks', [['entry', s.inT], ['exit', s.outT]]); A.eq('us1440.aDbg.inBar', [true, true]); A.eq('us1440.aDbg.inView', true); A.eq('us1440.aDbg.kst', [true, true]);
     A.eq('us1440.aDbg.mask', '0'.repeat(16) + '1'.repeat(32)); A.eq('us1440.a.mk', 2);
