@@ -1238,6 +1238,20 @@ module.exports = {
   /* v164: 미국 주식(키움) 거래 상세 캔들 차트 — Supabase kw_bars(모의) 봉을 HL 과 같은 차트 부품으로. 주문 시각 해석은 1분봉에 맞는 쪽(KST 다음날),
      마크 2개·평균 진입선·봉 버튼(1분 활성)·5분 전환·휠 확대·롱 손익비 상자, 보유 = 지금까지, 직접 쓴 거래 = 미국 동부 시각, KW: 요청은 HL 로 안 나감,
      봉 없으면 '차트 준비 중(…)' 한 줄 + 수집기 요청 → 완료 뒤 다시 그림, SQL 미설치·로그인 전 문구, ?v164=0 = 미국 차트 없음, HL 일지 그대로, 390·1440 넘침 없음 */
+  /* v168: 단타 세션 묶음 없애기 — 캘린더·복기 오늘 세션 카드·배지·'단타 n건은 빼고'·분석 단타/스윙·설정 단타 카드 없음, 30분 미만도 빈 칸·복기 필요에 그대로(5건),
+     세션 메모·v121Min 저장값 그대로(새로고침 뒤도), HL·미국 주식, 360/390/412/1440 넘침 없음, ?v168=0 = v167(카드 있음, S29·L1 빠짐) */
+  t168: { check(A, o) {
+    A.eq('errors', []);
+    const all = ['L1', 'L31', 'REV', 'S29', 'SBIG'];
+    for (const k of ['hl1440', 'hl390', 'us390', 'hl360', 'us412']) {
+      const mk = k.startsWith('us') ? 'us' : 'hl', memo = JSON.stringify({ [mk]: { '2026-10-30': { memo: '옛 단타 메모', updatedAt: 5 } } });
+      A.eq(k + '.s', { gaps: all, need: all, memo, min: 30, v121on: false }); A.eq(k + '.reload', { gaps: all, need: all, memo, min: 30, v121on: false });
+      A.eq(k + '.dash', { skip: false, badges: 0, over: false }); A.eq(k + '.today', { card: false, memoInput: false, skip: 0, over: false });
+      A.eq(k + '.cal', { card: false, txt: false, detail: true, over: false }); A.eq(k + '.rec', { badges: 0, infoS29: false, over: false });
+      A.eq(k + '.ana.split', false); A.eq(k + '.set', { card: false, input: false, over: false }); A.eq(k + '.dbg.on', true); A.eq(k + '.dbg.under30', 4);
+    }
+    A.eq('off.s.gaps', ['L31', 'REV', 'SBIG']); A.eq('off.s.v121on', true); A.eq('off.cal.card', true); A.eq('off.cal.txt', true); A.eq('off.dash.skip', true); A.eq('off.ana.split', true); A.eq('off.set.card', true); A.eq('off.dbg.on', false);
+  } },
   /* v167: 새 출발 뒤 거래 기록 깜빡임 — 늦게 온 수집 반영으로 새 출발 전 거래가 활성 목록에 다시 들어온 뒤 거래 기록 탭을 눌러도 첫 프레임부터 OLD* 안 보임(MutationObserver),
      데이터 그대로(활성 3건·보관함 3건, v146Tidy 뒤 옮겨짐), 새로고침 첫 그림도 안 보임, 상태에 새 출발 칸 없으면 기억한 세대로 거름, 취소(on 아님)면 다 보임,
      HL 도 같은 결과, 390·1440 넘침 없음, ?v167=0 = 깜빡임 재현(v166) */
