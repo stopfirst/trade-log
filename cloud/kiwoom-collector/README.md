@@ -1,4 +1,4 @@
-# 키움 클라우드 수집기 (v17 · 수집기 1.3.0)
+# 키움 클라우드 수집기 (v17 · 수집기 1.4.0)
 
 내 서버(AWS Lightsail, 키움 App Key에 등록한 고정 IP)에서 키움 미국주식 **조회 전용** API
 (ust21150 주문, ust21070 잔고, ust21640 일별 실현손익, ust21160 USD 예수금)를 읽어 Supabase `kw_snapshots`에 올립니다.
@@ -65,3 +65,10 @@ sudo systemctl start kiwoom-collector
 - 1회 점검: `sudo -u kwcollector node --env-file=/opt/kiwoom-collector/.env /opt/kiwoom-collector/src/collector.ts --once`
 - 멈춤/해제: `sudo systemctl disable --now kiwoom-collector`
 - 테스트(개발): `node --test tests/*.test.ts` (Node 24, 차트 = tests/chart.test.ts 모의 키움 응답)
+
+## STOP 가격(1.4.0, 매매일지 v169)
+- ust21150 주문 행의 `stop_pric`(STOP가격, USD)이 있고 0보다 크면 그 주문 행에 `stopPrice`(+ 주문시간 원문 `orderTime`)를 붙여 기존 `kw_push` 스냅샷으로 올립니다(새 SQL 없음, 주문 행은 jsonb).
+- 스탑 없는 주문 행은 예전과 같습니다. 칸이 이상하면 그 칸만 버리고 주문 수집은 계속합니다.
+- 앱은 미국 주식 거래의 최초 손절이 비어 있을 때만 진입 뒤 같은 종목·반대 방향 첫 STOP 가격으로 채웁니다.
+- 키움 HTS 안에서만 도는 감시주문(자동감시·스탑로스 설정 등)은 실제 주문이 나가기 전까지 API 주문 내역에 안 잡힐 수 있습니다.
+- 끄기: `.env`에 `KW_STOP_DISABLED=1` → `sudo systemctl restart kiwoom-collector`.

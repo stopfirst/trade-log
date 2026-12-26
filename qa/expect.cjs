@@ -1238,6 +1238,18 @@ module.exports = {
   /* v164: 미국 주식(키움) 거래 상세 캔들 차트 — Supabase kw_bars(모의) 봉을 HL 과 같은 차트 부품으로. 주문 시각 해석은 1분봉에 맞는 쪽(KST 다음날),
      마크 2개·평균 진입선·봉 버튼(1분 활성)·5분 전환·휠 확대·롱 손익비 상자, 보유 = 지금까지, 직접 쓴 거래 = 미국 동부 시각, KW: 요청은 HL 로 안 나감,
      봉 없으면 '차트 준비 중(…)' 한 줄 + 수집기 요청 → 완료 뒤 다시 그림, SQL 미설치·로그인 전 문구, ?v164=0 = 미국 차트 없음, HL 일지 그대로, 390·1440 넘침 없음 */
+  /* v169: 미국 주식 키움 STOP(수집기 1.4.0 stopPrice) → 최초 손절 비었을 때만 첫 손실 쪽 STOP 으로 채움(진입 앞·평균 위·거부 STOP 무시, 정정·취소돼도 최초),
+     보유는 다음 날 STOP, 직접 넣은 손절 유지, STOP 없으면 빈 칸, 상세 '키움 스탑' 표시, v119 자동 칸, 지우면 다시 안 채움, 새로고침 유지, ?v169=0 채우기 없음, HL 영향 없음 */
+  t169: { check(A, o) {
+    A.eq('errors', []);
+    const filled = { NV: { stop0: 98, stop: 98, src: 'kiwoom', kw: [98, '000000105', '2026-10-29'] }, AP: { stop0: 47.25, stop: 47.25, src: 'kiwoom', kw: [47.25, '000000301', '2026-10-31'] }, man: { stop0: 97, stop: 97, src: null, kw: null }, AM: { stop0: null, stop: null, src: null, kw: null } };
+    for (const k of ['w1440', 'w390', 'w360', 'w412']) {
+      A.eq(k + '.a', filled); A.eq(k + '.auto', true); A.eq(k + '.det', { chip: '키움 스탑 $98', dlgOver: false, manChip: false }); A.eq(k + '.over', false);
+      A.eq(k + '.clear', { stop0: null, chip: false }); A.eq(k + '.reload.NV.stop0', null); A.eq(k + '.reload.AP', filled.AP); A.eq(k + '.reload.man', filled.man); A.eq(k + '.dbg.trade.src', 'kiwoom');
+    }
+    A.eq('off.a', { NV: filled.AM, AP: filled.AM, man: filled.man, AM: filled.AM }); A.eq('off.det.chip', null);
+    A.eq('hl.find', null); A.eq('hl.scan', 0);
+  } },
   /* v168: 단타 세션 묶음 없애기 — 캘린더·복기 오늘 세션 카드·배지·'단타 n건은 빼고'·분석 단타/스윙·설정 단타 카드 없음, 30분 미만도 빈 칸·복기 필요에 그대로(5건),
      세션 메모·v121Min 저장값 그대로(새로고침 뒤도), HL·미국 주식, 360/390/412/1440 넘침 없음, ?v168=0 = v167(카드 있음, S29·L1 빠짐) */
   t168: { check(A, o) {
