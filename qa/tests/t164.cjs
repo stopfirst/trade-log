@@ -78,7 +78,7 @@ const dlgOver=()=>{const d=document.getElementById('tradeDialog');if(!d)return f
 (async()=>{
  const browser=await chromium.launch({args:['--no-sandbox']});const base='http://127.0.0.1:'+srv.address().port+'/';const R={errors:[]};
  const mk=async(W,mode)=>{const c=await browser.newContext({viewport:{width:W,height:W<500?860:900},deviceScaleFactor:W<500?2:1,bypassCSP:true,locale:'ko-KR',timezoneId:'Asia/Seoul',...(W<500?{isMobile:true,hasTouch:true}:{})});await c.addInitScript(init,mode||'ok');return c;};
- const open=async(c,q,name,login=true)=>{const p=await c.newPage();p.on('pageerror',e=>R.errors.push(name+' '+e.message));p.on('dialog',d=>d.accept());await p.goto(base+q);
+ const open=async(c,q,name,login=true)=>{const p=await c.newPage();p.on('pageerror',e=>R.errors.push(name+' '+e.message));p.on('dialog',d=>d.accept());await p.goto(base+q+'&v170=0');/* v170: 정규장만은 t170 */
   await p.waitForFunction(()=>window.journalReady===true,null,{timeout:30000});await p.waitForTimeout(400);const s=await p.evaluate(seed,login);await p.waitForTimeout(500);return [p,s];};
  const detail=async(p,id,want='svg')=>{await p.evaluate(id=>openTrade(id),id);
   if(want==='svg')await p.waitForFunction(()=>!!document.querySelector('#v37Chart svg.v37-svg .v37-body'),null,{timeout:20000}).catch(()=>{});

@@ -1238,6 +1238,26 @@ module.exports = {
   /* v164: 미국 주식(키움) 거래 상세 캔들 차트 — Supabase kw_bars(모의) 봉을 HL 과 같은 차트 부품으로. 주문 시각 해석은 1분봉에 맞는 쪽(KST 다음날),
      마크 2개·평균 진입선·봉 버튼(1분 활성)·5분 전환·휠 확대·롱 손익비 상자, 보유 = 지금까지, 직접 쓴 거래 = 미국 동부 시각, KW: 요청은 HL 로 안 나감,
      봉 없으면 '차트 준비 중(…)' 한 줄 + 수집기 요청 → 완료 뒤 다시 그림, SQL 미설치·로그인 전 문구, ?v164=0 = 미국 차트 없음, HL 일지 그대로, 390·1440 넘침 없음 */
+  /* v170: 미국 차트 정규장만(기본 켬) — 분봉·60분봉 봉이 모두 09:30–16:00 ET 안(실제 시각), 60분봉 09:00 봉 → 09:30 자리, 일봉 그대로, 장외 체결 마크 2개 숨기지 않음·'장외' 글자·풍선 실제 시각,
+     스위치 36px↑·끄면 프리·애프터 봉 보임·기기 기억(새로고침 유지)·다시 켜기, 차트 메모 실제 시각 그대로, 360/390/412/1440 넘침 없음, ?v170=0 = 스위치 없음·배운 칸 전체, HL 영향 없음 */
+  t170: { env: { QA_NOW: '2026-12-02T03:00:00Z' }, check(A, o) {
+    A.eq('errors', []);
+    const W = o.w1440 || {}, rng = (m, lo, hi) => !!(m && m.min && m.min.length && m.min.every(x => x >= lo && x < hi));
+    const btnOk = b => !!(b && b.vis && b.h >= 36 && b.w >= 36 && b.txt === '정규장만');
+    if (!btnOk(W.btn) || W.btn.on !== 'true') A.fail('1440 스위치 ' + JSON.stringify(W.btn));
+    A.eq('w1440.dbg.mask', '0'.repeat(27) + '1'.repeat(13) + '0'.repeat(8)); A.eq('w1440.dbg.base', '0'.repeat(16) + '1'.repeat(32));
+    for (const k of ['am', 'h', 'preM', 'onM']) { if (!rng(W[k], 570, 960)) A.fail('정규장 밖 봉 ' + k); A.eq('w1440.' + k + '.mode', 'i'); }
+    if (!(W.h && W.h.min.includes(570))) A.fail('60분봉 09:00 봉이 09:30 자리에 없음'); A.eq('w1440.h.iv', '1h'); A.eq('w1440.d.mode', 'd'); A.ok('w1440.d.n');
+    A.eq('w1440.pre', { mk: 2, off: 2, lab: ['장외', '장외'], tip: [true, true], bodies: W.pre && W.pre.bodies }); A.ok('w1440.pre.bodies');
+    A.eq('w1440.tapOff', true); A.eq('w1440.offBtn.on', 'false'); A.eq('w1440.offLs', '0'); A.eq('w1440.offLab', 0);
+    if (rng(W.offM, 570, 960)) A.fail('끈 뒤에도 정규장 봉만'); A.eq('w1440.reloadBtn.on', 'false'); if (rng(W.reloadM, 570, 960)) A.fail('새로고침 뒤 기억 안 됨');
+    A.eq('w1440.tapOn', true); A.eq('w1440.onBtn.on', 'true'); A.eq('w1440.note', [['m1', Date.UTC(2026, 10, 20, 13, 5)]]);
+    A.eq('w1440.over', false); A.eq('w1440.dlgOver', false);
+    for (const k of ['w360', 'w390', 'w412']) { const x = o[k] || {}; if (!btnOk(x.btn)) A.fail(k + ' 스위치 ' + JSON.stringify(x.btn)); if (!rng(x.m, 570, 960)) A.fail(k + ' 정규장 밖 봉'); A.eq(k + '.over', false); A.eq(k + '.dlgOver', false); }
+    A.eq('w390.tapOff', true); A.eq('w390.offBtn.on', 'false'); A.eq('w390.overOff', false);
+    A.eq('off.btn', null); A.eq('off.lab', 0); A.eq('off.mask', '0'.repeat(16) + '1'.repeat(32)); if (rng(o.off && o.off.m, 570, 960)) A.fail('?v170=0 에서 정규장만');
+    A.eq('hl.on', false);
+  } },
   /* v169: 미국 주식 키움 STOP(수집기 1.4.0 stopPrice) → 최초 손절 비었을 때만 첫 손실 쪽 STOP 으로 채움(진입 앞·평균 위·거부 STOP 무시, 정정·취소돼도 최초),
      보유는 다음 날 STOP, 직접 넣은 손절 유지, STOP 없으면 빈 칸, 상세 '키움 스탑' 표시, v119 자동 칸, 지우면 다시 안 채움, 새로고침 유지, ?v169=0 채우기 없음, HL 영향 없음 */
   t169: { check(A, o) {
