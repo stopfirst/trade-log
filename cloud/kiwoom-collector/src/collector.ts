@@ -12,7 +12,7 @@ import {pathToFileURL,fileURLToPath} from 'node:url';
 import {KiwoomJournal,checkDate} from './adapters/kiwoom-journal.ts';
 import {ChartWorker} from './chart.ts';
 
-export const VERSION='1.3.0';
+export const VERSION='1.4.0';
 const MIN=60000;
 
 export type Config={supabaseUrl:string,supabaseKey:string,token:string};
@@ -215,7 +215,7 @@ export class Collector{
    try{const out=await this.rpc.call('kw_push',{p_token:this.cfg.token,p_snapshot:s});
     this.memo.set(date,{material:decision.material,full:decision.full,pushedAt:t});
     results.push({date,pushed:true,stored:out.stored});
-    this.log('INFO',`전송 ${date} · ${decision.reason} · 주문 ${s.orders.length} · 실현손익 ${s.realized.rows.length}종목 ${s.realized.reportedTotal} USD · 보유 ${s.positions.length}종목${s.summary?.cash?` · USD 예수금 ${s.summary.cash.usd}`:''}${out.stored?'':' · 서버에 더 새 값 있음'}`);}
+    this.log('INFO',`전송 ${date} · ${decision.reason} · 주문 ${s.orders.length}${s.orders.some((o:any)=>o.stopPrice)?` (STOP ${s.orders.filter((o:any)=>o.stopPrice).length})`:''} · 실현손익 ${s.realized.rows.length}종목 ${s.realized.reportedTotal} USD · 보유 ${s.positions.length}종목${s.summary?.cash?` · USD 예수금 ${s.summary.cash.usd}`:''}${out.stored?'':' · 서버에 더 새 값 있음'}`);}
    catch(e:any){error=/^SUPABASE_[A-Z_0-9a-z]+$/.test(e.message)?e.message:'SUPABASE_ERROR';this.log('ERROR',`Supabase 전송 실패 ${date} ${error}`);if(BACKOFF[error])break;}
   }
   await this.closeRound(t,latest,cash);
@@ -338,6 +338,7 @@ async function main(){
   if(!once&&!backfill)await new Promise(r=>setTimeout(r,5*MIN));process.exit(2);
  }
  log('INFO',`키움 클라우드 수집기 v${VERSION} 시작 · 계좌 해시 ${c.journal.account()} · `+(backfill?'과거 기록 백필 모드':`미국 동부 04:00–20:00 평일 1분, 그 외 ${Math.round(intervalFor('offhours',process.env)/MIN)}–${Math.round(intervalFor('weekend',process.env)/MIN)}분`));
+ log('INFO',process.env.KW_STOP_DISABLED==='1'?'STOP 가격 수집 꺼짐(KW_STOP_DISABLED=1)':'STOP 가격 수집 켜짐(ust21150 stop_pric → 주문 행 stopPrice, 매매일지 v169) · 끄려면 .env KW_STOP_DISABLED=1');
  if(backfill){const r=await runBackfill(c,backfill);process.exit(r.stopped||r.failed.length?1:0);}
  // v164 (1.3.0): US-stock candles for the app chart (kiwoom-chart1.sql). KW_CHART_DISABLED=1 turns it off.
  const chart=process.env.KW_CHART_DISABLED==='1'?null:new ChartWorker(c.env,c.journal,c.rpc,c.cfg.token,{log});

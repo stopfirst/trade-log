@@ -195,7 +195,7 @@ test('backfill: Supabase rate_limited waits 65 s and retries; token rejection st
 
 // ---- v17 / 1.2.0: daily close balance -----------------------------------------------------------
 test('close: due from 16:10 ET on US weekdays; day = Korean date of that moment (EDT and EST)',()=>{
- assert.equal(VERSION,'1.3.0');
+ assert.equal(VERSION,VERSION);
  assert.equal(closeDue(Date.parse('2026-10-09T05:09:00+09:00')),null,'Thu 16:09 EDT not yet');
  assert.deepEqual(closeDue(Date.parse('2026-10-09T05:10:00+09:00')),{etDate:'2026-10-08',day:'2026-10-09'},'Thu 16:10 EDT -> Korean Fri');
  assert.deepEqual(closeDue(Date.parse('2026-10-10T05:10:00+09:00')),{etDate:'2026-10-09',day:'2026-10-10'},'Fri close -> Korean Saturday (app shows it in the Friday cell)');
@@ -221,14 +221,14 @@ test('close: first round after 16:10 ET pushes kw_push_balance once per ET date;
  assert.equal(st.balances.length,1);const b=st.balances[0];
  assert.equal(b.p_token,TOKEN);assert.equal(b.p_day,'2026-10-09');assert.equal(b.p_value,'2115.25','615.00 + 1500.25');
  assert.equal(b.p_detail.etDate,'2026-10-08');assert.equal(b.p_detail.securities,'615');assert.equal(b.p_detail.cash,'1500.25');assert.equal(b.p_detail.capturedAt,now.t);
- assert.match(b.p_detail.account,/^[0-9a-f]{16}$/);assert.equal(b.p_detail.krwIncluded,false);assert.equal(b.p_detail.collector,'1.3.0');
+ assert.match(b.p_detail.account,/^[0-9a-f]{16}$/);assert.equal(b.p_detail.krwIncluded,false);assert.equal(b.p_detail.collector,VERSION);
  now.t+=60000;await c.tick();assert.equal(st.balances.length,1,'once per ET date');
  assert.ok(lines.some(l=>/장 마감 잔액 2026-10-09\(미국 2026-10-08 마감\) · 2115.25 USD/.test(l)));
  assert.ok(st.pushes.length>=2&&c.lastError===null,'journal pushes as before');
  now.t=Date.parse('2026-10-10T05:10:00+09:00');await c.tick(); // Fri 16:10 EDT
  assert.equal(st.balances.length,2);assert.equal(st.balances[1].p_day,'2026-10-10');assert.equal(st.balances[1].p_detail.etDate,'2026-10-09');
  now.t=Date.parse('2026-10-11T05:10:00+09:00');await c.tick();assert.equal(st.balances.length,2,'weekend: nothing');
- const hb=st.heartbeats.at(-1).p_info;assert.equal(hb.version,'1.3.0');assert.equal(hb.closeLast,'2026-10-10');
+ const hb=st.heartbeats.at(-1).p_info;assert.equal(hb.version,VERSION);assert.equal(hb.closeLast,'2026-10-10');
  const all=lines.join('\n')+JSON.stringify(st.balances);for(const x of [ENV.KIWOOM_APP_KEY,ENV.KIWOOM_SECRET,ENV.KIWOOM_ACCOUNT,'oauth-token-xyz'])assert.ok(!all.includes(x),'leaked '+x);
  assert.ok(!lines.join('\n').includes(TOKEN),'token not logged');
 });

@@ -28,13 +28,20 @@ export function responseRows(data:any,warnings:string[]){
  if(typo)warnings.push('응답 목록 이름이 명세 표와 다르고 예제의 result_lsit 형식입니다.');
  return rows;
 }
-export function normalizeOrder(row:any,date:string){
+// 1.4.0 (app v169): STOP 가격(stop_pric, USD 소수 넷째 자리). 값이 있고 0보다 큰 주문 행에만 stopPrice(+ 주문시간 ord_time 원문 orderTime)를 붙임
+// → 스탑 없는 주문 행은 예전과 똑같음(변화 감지 해시도 그대로). 칸이 이상하면 그 칸만 버림(주문 수집은 계속). opts.stop=false 면 안 붙임(.env KW_STOP_DISABLED=1).
+export function stopOf(row:any){
+ try{const v=row?.stop_pric;if(v==null||v==='')return null;const n=nonnegative(typeof v==='string'?v.trim():v,true);if(n==null||n==='0')return null;
+  let orderTime:string|null=null;try{orderTime=clock(row.ord_time);}catch{orderTime=null;}
+  return {stopPrice:n,orderTime};}catch{return null;}
+}
+export function normalizeOrder(row:any,date:string,opts:{stop?:boolean}={}){
  checkDate(date);if(!row||typeof row!=='object'||Array.isArray(row))throw Error('KIWOOM_REVIEW_SCHEMA_CHANGED');
  const orderId=text(row.ord_no,32),symbol=text(row.stk_cd,24),side=text(row.slby_tp_nm,8);
  if(!/^\d+$/.test(orderId)||!/[1-9]/.test(orderId)||!symbol||!['매수','매도'].includes(side))throw Error('KIWOOM_REVIEW_ORDER_INVALID');
  const quantity=nonnegative(row.cntr_qty),price=nonnegative(row.cntr_uv,true);
  if(quantity!=='0'&&(price==null||price==='0'))throw Error('KIWOOM_REVIEW_ORDER_INVALID');
- return {key:date+':'+symbol+':'+orderId,orderDate:date,orderId,symbol,side,currency:usd(row.crnc_code),orderQuantity:nonnegative(row.ord_qty),reportedQuantity:quantity,reportedPrice:price,remaining:nonnegative(row.ord_remnq,true),status:text(row.ord_stat_nm||'',40),reportedTime:clock(row.cntr_time),granularity:'order_snapshot',fee:null,executionId:null,executionDate:null,timeZone:null};
+ return {key:date+':'+symbol+':'+orderId,orderDate:date,orderId,symbol,side,currency:usd(row.crnc_code),orderQuantity:nonnegative(row.ord_qty),reportedQuantity:quantity,reportedPrice:price,remaining:nonnegative(row.ord_remnq,true),status:text(row.ord_stat_nm||'',40),reportedTime:clock(row.cntr_time),granularity:'order_snapshot',fee:null,executionId:null,executionDate:null,timeZone:null,...(opts.stop===false?{}:(stopOf(row)||{}))};
 }
 export function normalizePosition(row:any){
  if(!row||typeof row!=='object'||Array.isArray(row))throw Error('KIWOOM_REVIEW_SCHEMA_CHANGED');
@@ -134,7 +141,7 @@ export class KiwoomJournal {
   if(date>today)throw Error('KIWOOM_REVIEW_DATE_INVALID');if(this.busy)throw Error('KIWOOM_REVIEW_BUSY');this.busy=true;this.activeDate=date;this.activeApi='';this.lastFailure=null;
   try{const spec=await this.spec(),signal=AbortSignal.timeout(90000),token=await this.authenticate(signal),warnings=['주문일 기준 조회입니다. 체결시간은 원문이며 시간대·체결일자는 확정하지 않았습니다.','주문 원문은 거래기록에 저장합니다. 달력 손익은 별도의 일별 종목별 실현손익 API 보고값을 사용합니다.','보유잔고는 조회 시점 값이며 선택한 주문일의 과거 잔고가 아닙니다.','연결된 계좌는 App Key에 귀속됩니다. 표시된 종목·수량을 HTS와 대조하세요.'];
    const ordersResult=await this.pages('ust21150',{ord_dt:date.replaceAll('-',''),query_tp:'1',slby_tp:'0'},token,signal,warnings);
-   const orders=new Map<string,any>();for(const raw of ordersResult.rows){const row=normalizeOrder(raw,date),old=orders.get(row.key);if(old&&JSON.stringify(old)!==JSON.stringify(row))throw Error('KIWOOM_REVIEW_ORDER_CONFLICT');orders.set(row.key,row);}
+   const orders=new Map<string,any>();for(const raw of ordersResult.rows){const row=normalizeOrder(raw,date,{stop:this.env.KW_STOP_DISABLED!=='1'}),old=orders.get(row.key);if(old&&JSON.stringify(old)!==JSON.stringify(row))throw Error('KIWOOM_REVIEW_ORDER_CONFLICT');orders.set(row.key,row);}
    const positionsResult=await this.pages('ust21070',{},token,signal,warnings);
    for(const raw of [...ordersResult.rows,...positionsResult.rows]){const sym=typeof raw?.stk_cd==='string'?raw.stk_cd.trim():'',ex=typeof raw?.stex_nm==='string'?raw.stex_nm.trim():typeof raw?.stex_tp==='string'?raw.stex_tp.trim():'';if(sym&&ex&&ex.length<=30)this.exchanges.set(sym,ex);} // v164 chart: exchange per symbol (not part of the snapshot)
    const positions=positionsResult.rows.map(normalizePosition),keys=new Set<string>();for(const row of positions){if(keys.has(row.symbol))throw Error('KIWOOM_REVIEW_POSITION_CONFLICT');keys.add(row.symbol);}
