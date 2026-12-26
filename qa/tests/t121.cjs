@@ -42,7 +42,7 @@ const chk=(sel)=>{const W=document.documentElement.clientWidth,bad=[];
 const SEL='#v121Today,#v121Today *,#v121Cal,#v121Cal *,#v92Rev,#v92Rev *,#v92Dash,#v92Dash *,#v121Split,#v121Split *,#v121Set,#v121Set *';
 (async()=>{
  const browser=await chromium.launch({args:['--no-sandbox']});const out={errors:[]};
- const URL0='http://127.0.0.1:'+srv.address().port+'/?journal=hyperliquid';
+ const URL0='http://127.0.0.1:'+srv.address().port+'/?journal=hyperliquid&v168=0';/* v168: 단타 세션 묶음을 화면·판정에서 끔 → v121 기능 검사는 ?v168=0(v168 화면은 t168) */
  for(const W of [1440,390]){const w='w'+W,r={};out[w]=r;
   const ctx=await browser.newContext({viewport:{width:W,height:900},bypassCSP:true,locale:'ko-KR',timezoneId:'Asia/Seoul',...(W<500?{isMobile:true,hasTouch:true}:{})});await ctx.addInitScript(init);
   const A=await ctx.newPage();A.on('pageerror',e=>out.errors.push(w+' '+e.message));A.on('dialog',d=>{out.errors.push(w+' dialog '+d.message());d.dismiss();});

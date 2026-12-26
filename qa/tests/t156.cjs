@@ -50,7 +50,7 @@ const DET=()=>{const D=document.getElementById('detailTitle');const vis=el=>!!el
 (async()=>{
  const browser=await chromium.launch({args:['--no-sandbox']});const base='http://127.0.0.1:'+srv.address().port+'/';const R={errors:[]};
  const mk=async(W)=>{const c=await browser.newContext({viewport:{width:W,height:W<500?860:900},deviceScaleFactor:W<500?2:1,bypassCSP:true,locale:'ko-KR',timezoneId:'Asia/Seoul',...(W<500?{isMobile:true,hasTouch:true}:{})});await c.addInitScript(init,0);return c;};
- const open=async(c,q,name)=>{const p=await c.newPage();p.on('pageerror',e=>R.errors.push(name+' '+e.message));p.on('dialog',d=>d.accept());await p.goto(base+q);
+ const open=async(c,q,name)=>{const p=await c.newPage();p.on('pageerror',e=>R.errors.push(name+' '+e.message));p.on('dialog',d=>d.accept());await p.goto(base+q+'&v168=0');/* v168: 단타 판정·배지를 끔 → v156 의 '단타 칩 화면만 숨김' 검사는 ?v168=0(v168 화면은 t168) */
   await p.waitForFunction(()=>window.journalReady===true,null,{timeout:30000});await p.waitForTimeout(400);await p.evaluate(seed);await p.waitForTimeout(900);return p;};
  const shot=(p,n)=>p.screenshot({path:path.join(outDir,n+'.png'),fullPage:false}).catch(e=>R.shotErr=e.message);
  const detail=async(p,id)=>{await p.evaluate(id=>openTrade(id),id);await p.waitForTimeout(900);const r=await p.evaluate(DET);return r;};
