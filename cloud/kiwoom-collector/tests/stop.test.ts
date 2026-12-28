@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {normalizeOrder,stopOf,KiwoomJournal} from '../src/adapters/kiwoom-journal.ts';
 import {materialHash,VERSION} from '../src/collector.ts';
 const base={ord_no:'000000301',crnc_code:'USD',stk_cd:'NVDA',slby_tp_nm:'매도',ord_qty:'000000000010',cntr_qty:'000000000000',cntr_uv:'',ord_remnq:'000000000010',ord_stat_nm:'접수',cntr_time:'',ord_time:'23:41:07'};
-test('version 1.4.0',()=>{assert.equal(VERSION,'1.4.0');});
+test('version 1.4.1',()=>{assert.equal(VERSION,'1.4.1');});
 test('stop_pric > 0 → stopPrice + orderTime, other fields unchanged',()=>{
  const r=normalizeOrder({...base,stop_pric:'00000182.5000'},'2026-12-22');
  assert.equal(r.stopPrice,'182.5');assert.equal(r.orderTime,'23:41:07');

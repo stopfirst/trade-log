@@ -12,7 +12,7 @@ import {pathToFileURL,fileURLToPath} from 'node:url';
 import {KiwoomJournal,checkDate} from './adapters/kiwoom-journal.ts';
 import {ChartWorker} from './chart.ts';
 
-export const VERSION='1.4.0';
+export const VERSION='1.4.1';
 const MIN=60000;
 
 export type Config={supabaseUrl:string,supabaseKey:string,token:string};
@@ -39,6 +39,9 @@ export function kstDate(ms:number,offsetDays=0){return parts(ms+offsetDays*86400
 // US extended hours: weekdays 04:00-20:00 America/New_York (pre-market, regular, after-hours).
 // Exchange holidays are not modelled; on a holiday the collector just polls every minute.
 export type Phase='session'|'offhours'|'weekend';
+// 1.4.1: Korean date on which the current US session (ET 04:00) started = Kiwoom order date of orders/fills made in it.
+// After Korean midnight (00:00-10:00 KST in EST, 00:00-09:00 in EDT) the session still belongs to the previous Korean date.
+export function sessionDate(ms:number){const et=parts(ms,'America/New_York');const back=Math.max(0,et.minutes-4*60);return kstDate(ms-back*60000);}
 export function phase(ms:number):Phase{
  const et=parts(ms,'America/New_York');
  if(et.weekday==='Sat'||et.weekday==='Sun')return 'weekend';
@@ -148,7 +151,7 @@ const BACKOFF:Record<string,[number,number]>={ // [first, max] ms
 };
 export class Collector{
  env:NodeJS.ProcessEnv;cfg:Config;journal:KiwoomJournal;rpc:SupabaseRpc;now:()=>number;log:ReturnType<typeof makeLogger>;
- memo=new Map<string,Memo>();failures=0;blockedUntil=0;lastError:string|null=null;lastHeartbeat=0;lastQueryAt=0;round=0;lastYesterdayAt=0;
+ memo=new Map<string,Memo>();failures=0;blockedUntil=0;lastError:string|null=null;lastHeartbeat=0;lastQueryAt=0;round=0;lastYesterdayAt=0;checkNote=new Map<string,number>();
  fetcher:typeof fetch;cash:any=null;cashAt=0;cashTried=0;cashError:string|null=null;cashSpec:boolean|null=null;
  closeDoneEt:string|null=null;closeNote:string|null=null;closeLast:string|null=null;
  snaps=new Map<string,any>(); // v164: latest day snapshots (orders, holdings) for the chart worker
@@ -156,11 +159,14 @@ export class Collector{
   this.env={...env,DATA_PATH:':memory:'};this.cfg=readConfig(this.env);this.now=now;
   this.fetcher=fetcher;this.journal=new KiwoomJournal(this.env,fetcher,now);this.rpc=new SupabaseRpc(this.cfg,fetcher,sleep);this.log=log||makeLogger(this.env);
  }
- // Dates to query this round. The US session spans Korean midnight, so the previous Korean
- // date is re-checked too (every round off-hours, every 5 minutes during the session).
+ // Dates to query this round. The US session spans Korean midnight: during the session the session's own Korean date
+ // (sessionDate) and today are queried every round (1.4.1 - before, after Korean midnight the session date was only
+ // re-checked every 5 minutes as 'yesterday'); the previous Korean date is re-checked every 5 minutes; off-hours both every round.
  dates(t:number){const today=kstDate(t),yesterday=kstDate(t,-1),p=phase(t);
-  if(p!=='session'||t-this.lastYesterdayAt>=5*MIN){this.lastYesterdayAt=t;return [yesterday,today];}
-  return [today];}
+  if(p!=='session'){this.lastYesterdayAt=t;return [yesterday,today];}
+  const live=[...new Set([sessionDate(t),today])].sort();
+  if(t-this.lastYesterdayAt>=5*MIN){this.lastYesterdayAt=t;return [...new Set([yesterday,...live])].sort();}
+  return live;}
  shouldPush(s:any,t:number){const old=this.memo.get(s.orderDate),material=materialHash(s),full=fullHash(s),priceEvery=Math.max(1,Number(this.env.KW_PRICE_PUSH_MIN)||10)*MIN;
   if(!old||old.material!==material)return {push:true,reason:old?'변경':'첫 전송',material,full};
   if(old.full!==full&&t-old.pushedAt>=priceEvery)return {push:true,reason:'시세 갱신',material,full};
@@ -211,7 +217,10 @@ export class Collector{
     error=code;this.log(code==='KIWOOM_REVIEW_RATE_LIMIT'?'WARN':'ERROR',`키움 조회 실패 ${date} ${code}`+(d?` [${[d.apiId,d.httpStatus?('HTTP '+d.httpStatus):null,d.returnCode!==null&&d.returnCode!==undefined?('코드 '+d.returnCode):null,d.brokerMessage].filter(Boolean).join(' · ')}]`:''));
     if(BACKOFF[code])break;continue;}
    this.lastQueryAt=t;if(!latest)latest=s;this.snaps.set(date,s);while(this.snaps.size>4)this.snaps.delete([...this.snaps.keys()].sort()[0]);const decision=this.shouldPush(s,t);
-   if(!decision.push){results.push({date,pushed:false});continue;}
+   if(!decision.push){results.push({date,pushed:false});
+    // 1.4.1: during the session, say every 15 minutes that the session date was checked and had no change (diagnostics)
+    if(phase(t)==='session'&&date===sessionDate(t)&&t-(this.checkNote.get(date)||0)>=15*MIN){this.checkNote.set(date,t);this.log('INFO',`확인 ${date} · 변경 없음 · 주문 ${s.orders.length} · 보유 ${s.positions.length}종목`);}
+    continue;}
    try{const out=await this.rpc.call('kw_push',{p_token:this.cfg.token,p_snapshot:s});
     this.memo.set(date,{material:decision.material,full:decision.full,pushedAt:t});
     results.push({date,pushed:true,stored:out.stored});

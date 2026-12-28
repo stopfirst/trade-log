@@ -1,4 +1,4 @@
-# 키움 클라우드 수집기 (v17 · 수집기 1.4.0)
+# 키움 클라우드 수집기 (v17 · 수집기 1.4.1)
 
 내 서버(AWS Lightsail, 키움 App Key에 등록한 고정 IP)에서 키움 미국주식 **조회 전용** API
 (ust21150 주문, ust21070 잔고, ust21640 일별 실현손익, ust21160 USD 예수금)를 읽어 Supabase `kw_snapshots`에 올립니다.
@@ -65,6 +65,11 @@ sudo systemctl start kiwoom-collector
 - 1회 점검: `sudo -u kwcollector node --env-file=/opt/kiwoom-collector/.env /opt/kiwoom-collector/src/collector.ts --once`
 - 멈춤/해제: `sudo systemctl disable --now kiwoom-collector`
 - 테스트(개발): `node --test tests/*.test.ts` (Node 24, 차트 = tests/chart.test.ts 모의 키움 응답)
+
+## 미국 장중 한국 자정 넘김(1.4.1, 매매일지 v172)
+미국 장(동부 04:00–20:00)은 한국 자정을 넘어갑니다. 키움 주문일은 그 장이 시작한 한국 날짜(예: 12-28 밤 장 = 12-28)라,
+한국 자정 뒤(00:00–10:00 KST, 서머타임 09:00)에도 그 날짜에 체결·실현손익이 쌓입니다. 1.4.0까지는 자정 뒤 그 날짜를 '어제'로 5분마다만 다시 봤고,
+1.4.1부터 장중에는 '장 시작 한국 날짜'와 '오늘'을 매분 조회·전송합니다. 장중 그 날짜가 바뀌지 않으면 15분마다 '확인 날짜 · 변경 없음' 한 줄을 남깁니다.
 
 ## STOP 가격(1.4.0, 매매일지 v169)
 - ust21150 주문 행의 `stop_pric`(STOP가격, USD)이 있고 0보다 크면 그 주문 행에 `stopPrice`(+ 주문시간 원문 `orderTime`)를 붙여 기존 `kw_push` 스냅샷으로 올립니다(새 SQL 없음, 주문 행은 jsonb).
