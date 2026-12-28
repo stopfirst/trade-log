@@ -1284,6 +1284,27 @@ module.exports = {
     }
     A.eq('off.s.gaps', ['L31', 'REV', 'SBIG']); A.eq('off.s.v121on', true); A.eq('off.cal.card', true); A.eq('off.cal.txt', true); A.eq('off.dash.skip', true); A.eq('off.ana.split', true); A.eq('off.set.card', true); A.eq('off.dbg.on', false);
   } },
+  /* v171: 미국 주식 같은 종목·같은 날 '$0.00 · 보관 · 통계 제외' 키움 자동기록 줄 — KJ.apply 두 번(보유 중 조회 → 같은 날 전량 매도 뒤 조회)으로
+     잔고에서 사라진 LLY '현재 잔고' 거래가 '보관(retired)' 손익 0 으로 남는 것 재현(?v171=0 = 두 줄), 켜면 빈 보관 줄 숨김·메모 있는 보관(AAPL) 그대로,
+     목록 위 '보관 자동기록 1건 숨김 [보기]'(36px↑) → 보임·[숨기기] → 다시 숨김, '보유 중' 필터는 줄 없음, 데이터·새로고침 같음, HL 줄 없음, 360/390/412/1440 넘침 없음 */
+  t171: { env: { QA_NOW: '2026-12-28T15:20:00Z' }, check(A, o) {
+    A.eq('errors', []);
+    const seen = ['AAPL:retired', 'LLY:day', 'NVDA:holding'], all = ['AAPL:retired', 'LLY:day', 'LLY:retired', 'NVDA:holding'];
+    for (const k of ['us360', 'us390', 'us412', 'us1440', 'off']) {
+      A.eq(k + '.seed.after2', [['AAPL', 'retired', '2026-12-28', 0], ['LLY', 'day', '2026-12-28', 18.41], ['LLY', 'retired', '2026-12-28', 0], ['NVDA', 'holding', '2026-12-28', 0]]);
+      A.eq(k + '.same', true); A.eq(k + '.open.listed', ['NVDA:holding']); A.eq(k + '.open.bar', null);
+    }
+    for (const k of ['us360', 'us390', 'us412', 'us1440']) {
+      const x = o[k] || {};
+      A.eq(k + '.a.listed', seen); A.has(k + '.a.bar.txt', '1건 숨김'); A.eq(k + '.a.bar.btn', '보기');
+      A.eq(k + '.b.listed', all); A.eq(k + '.b.bar.btn', '숨기기'); A.eq(k + '.c.listed', seen); A.eq(k + '.c.bar.btn', '보기');
+      A.eq(k + '.reload.listed', seen); A.eq(k + '.a.over', false); A.eq(k + '.b.over', false);
+      for (const s of ['a', 'b']) if (!(x[s] && x[s].bar && x[s].bar.h >= 36 && x[s].bar.w >= 36)) A.fail(k + ' 보기 버튼 36px 미만 ' + JSON.stringify(x[s] && x[s].bar));
+      A.eq(k + '.dbg.hiddenInList', 1); A.eq(k + '.dbg.junk', 1);
+    }
+    A.eq('off.a.listed', all); A.eq('off.a.bar', null); A.eq('off.reload.listed', all);
+    A.eq('hl.a.bar', null); A.eq('hl.a.over', false); A.eq('hl.dbg.journal', 'hl');
+  } },
   /* v167: 새 출발 뒤 거래 기록 깜빡임 — 늦게 온 수집 반영으로 새 출발 전 거래가 활성 목록에 다시 들어온 뒤 거래 기록 탭을 눌러도 첫 프레임부터 OLD* 안 보임(MutationObserver),
      데이터 그대로(활성 3건·보관함 3건, v146Tidy 뒤 옮겨짐), 새로고침 첫 그림도 안 보임, 상태에 새 출발 칸 없으면 기억한 세대로 거름, 취소(on 아님)면 다 보임,
      HL 도 같은 결과, 390·1440 넘침 없음, ?v167=0 = 깜빡임 재현(v166) */
