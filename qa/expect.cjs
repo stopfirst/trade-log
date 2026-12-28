@@ -1305,6 +1305,20 @@ module.exports = {
     A.eq('off.a.listed', all); A.eq('off.a.bar', null); A.eq('off.reload.listed', all);
     A.eq('hl.a.bar', null); A.eq('hl.a.over', false); A.eq('hl.dbg.journal', 'hl');
   } },
+  /* v172: 미국 주식 키움 자동기록 1R·R(키움 보고 수량×(매입평균−최초 손절), 손 1R 유지·KJ.apply 다시 해도 유지), 키움 STOP 시작일 = 포지션 첫 매수일(QNT 12-24 첫 STOP 95),
+     미국 일지 오늘 = 미국 동부 날짜(12-29 00:50 KST = 12-28 장중), ?v172=0 = 예전(R 없음·QNT 97·오늘 12-29), HL 1R·R·오늘 그대로, 넘침 없음 */
+  t172: { env: { QA_NOW: '2026-12-28T15:50:00Z' }, check(A, o) {
+    A.eq('errors', []);
+    const on = { LLY: [100, 0.1841, 990], QNT: [50, -0.61, 95], NVDA: [100, null, 170], AAPL: [25, null, 245], MSFT: [30, 0.4, 380] };
+    for (const k of ['us360', 'us390', 'us1440']) for (const s of ['a', 'b', 'reload']) {
+      for (const [nm, [ir, R, s0]] of Object.entries(on)) { A.eq(k + '.' + s + '.' + nm + '.ir', ir); A.eq(k + '.' + s + '.' + nm + '.R', R); A.eq(k + '.' + s + '.' + nm + '.stop0', s0); }
+      A.eq(k + '.' + s + '.QNT.kw', '2026-12-24'); A.eq(k + '.' + s + '.today', '2026-12-28'); A.eq(k + '.' + s + '.hero1229', false);
+    }
+    for (const k of ['us360', 'us390', 'us1440']) { A.eq(k + '.a.over', false); A.eq(k + '.det.over', false); A.has(k + '.det.sum', '1R $100.00'); A.has(k + '.det.rr', '+0.18R'); A.eq(k + '.a.hero1228', true);
+      if (!(o[k] && o[k].a && Math.abs(o[k].a.limDay.sum - (-0.0874)) < 1e-6)) A.fail(k + ' 오늘 실현(LLY+QNT+MSFT) ' + JSON.stringify(o[k] && o[k].a && o[k].a.limDay)); }
+    A.eq('off.a.LLY.R', null); A.eq('off.a.LLY.ir', null); A.eq('off.a.QNT.stop0', 97); A.eq('off.a.today', '2026-12-29'); A.eq('off.b.MSFT.ir', null); A.has('off.det.sum', '1R 미확정');
+    A.eq('hl', { ir: 100, R: 0.498, today: '2026-12-28', over: false }); A.eq('hlOff', { ir: 100, R: 0.498, today: '2026-12-28', over: false });
+  } },
   /* v167: 새 출발 뒤 거래 기록 깜빡임 — 늦게 온 수집 반영으로 새 출발 전 거래가 활성 목록에 다시 들어온 뒤 거래 기록 탭을 눌러도 첫 프레임부터 OLD* 안 보임(MutationObserver),
      데이터 그대로(활성 3건·보관함 3건, v146Tidy 뒤 옮겨짐), 새로고침 첫 그림도 안 보임, 상태에 새 출발 칸 없으면 기억한 세대로 거름, 취소(on 아님)면 다 보임,
      HL 도 같은 결과, 390·1440 넘침 없음, ?v167=0 = 깜빡임 재현(v166) */

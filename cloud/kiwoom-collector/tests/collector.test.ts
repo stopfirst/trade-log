@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {Collector,readConfig,phase,intervalFor,kstDate,materialHash,fullHash,makeLogger,SupabaseRpc,normalizeCash,validateCashSpec,backfillDates,parseBackfillArgs,runBackfill,BACKFILL_MAX_DAYS,closeDue,closeBalance,VERSION} from '../src/collector.ts';
+import {Collector,readConfig,phase,sessionDate,intervalFor,kstDate,materialHash,fullHash,makeLogger,SupabaseRpc,normalizeCash,validateCashSpec,backfillDates,parseBackfillArgs,runBackfill,BACKFILL_MAX_DAYS,closeDue,closeBalance,VERSION} from '../src/collector.ts';
 
 const TOKEN='kwc_'+'A'.repeat(43);
 const ENV={SUPABASE_URL:'https://ktndayhrlhrlxtkirrvx.supabase.co',SUPABASE_KEY:'sb_publishable_testtesttesttest1234',KW_COLLECTOR_TOKEN:TOKEN,KIWOOM_APP_KEY:'app-key-secret-1',KIWOOM_SECRET:'kiwoom-secret-2',KIWOOM_ACCOUNT:'5512345678'};
@@ -245,4 +245,43 @@ test('close: waits for cash, retries transient errors, stops on SQL-not-installe
  assert.ok(k.lines.some(l=>/이미 저장된 마감값 유지/.test(l)));
  const off=make({t:Date.parse('2026-10-09T05:10:00+09:00')},{KW_CLOSE_DISABLED:'1'});await off.c.tick();assert.equal(off.st.balances.length,0);
  assert.ok(before>0);
+});
+
+// K('2026-12-28 18:00') = that wall clock in Korea (UTC+9)
+const K=(x:string)=>Date.parse(x.replace(' ','T')+':00+09:00');
+test('1.4.1 dates: US session past Korean midnight keeps querying the session order date every minute (EST and EDT)',async()=>{
+ assert.ok(Number.isFinite(K('2026-12-28 18:00')));
+ // sessionDate = Korean date of that session's ET 04:00
+ assert.equal(sessionDate(K('2026-12-28 18:00')),'2026-12-28');  // 04:00 EST pre-market start
+ assert.equal(sessionDate(K('2026-12-28 23:59')),'2026-12-28');  // 09:59 EST
+ assert.equal(sessionDate(K('2026-12-29 00:00')),'2026-12-28');  // 10:00 EST, Korean midnight passed
+ assert.equal(sessionDate(K('2026-12-29 00:40')),'2026-12-28');  // 10:40 EST (user report: QNT STOP fill)
+ assert.equal(sessionDate(K('2026-12-29 09:59')),'2026-12-28');  // 19:59 EST after-hours end
+ assert.equal(sessionDate(K('2026-10-08 17:00')),'2026-10-08');  // 04:00 EDT start
+ assert.equal(sessionDate(K('2026-10-09 01:00')),'2026-10-08');  // 12:00 EDT
+ assert.equal(sessionDate(K('2026-10-09 08:59')),'2026-10-08');  // 19:59 EDT
+ assert.equal(sessionDate(K('2026-10-10 08:30')),'2026-10-09');  // Fri 19:30 EDT after-hours (Korean Saturday)
+ assert.equal(phase(K('2026-12-29 00:40')),'session');
+ const mk=()=>new Collector(ENV,{fetcher:(async()=>{throw Error('x');}) as any,now:()=>0,log:makeLogger(ENV,()=>{}),sleep:async()=>{}}) as any;
+ const c=mk();
+ // before Korean midnight: today every minute, yesterday every 5 minutes (as before)
+ assert.deepEqual(c.dates(K('2026-12-28 23:00')),['2026-12-27','2026-12-28']);
+ assert.deepEqual(c.dates(K('2026-12-28 23:01')),['2026-12-28']);
+ // after Korean midnight (still the 12-28 US session): 12-28 AND 12-29 every minute
+ for(const x of ['2026-12-29 00:01','2026-12-29 00:02','2026-12-29 00:40','2026-12-29 00:41','2026-12-29 00:42']){
+  const d=c.dates(K(x));assert.ok(d.includes('2026-12-28')&&d.includes('2026-12-29'),x+' '+JSON.stringify(d));}
+ // EDT: same
+ const e=mk();e.dates(K('2026-10-09 00:59'));
+ for(const x of ['2026-10-09 01:00','2026-10-09 01:01','2026-10-09 08:59'])assert.deepEqual(e.dates(K(x)),['2026-10-08','2026-10-09'],x);
+ // off-hours (after 20:00 ET): yesterday + today every round
+ assert.deepEqual(c.dates(K('2026-12-29 10:30')),['2026-12-28','2026-12-29']);
+ assert.deepEqual(c.dates(K('2026-12-29 10:45')),['2026-12-28','2026-12-29']);
+});
+
+test('1.4.1 tick: a fill of the 12-28 session after Korean midnight is pushed within the minute',async()=>{
+ const now={t:K('2026-12-29 00:38')};const {c,st}=make(now);
+ await c.tick();assert.ok(st.orderDates.includes('20261228')&&st.orderDates.includes('20261229'));
+ const pushed=()=>st.pushes.filter((p:any)=>p.p_snapshot.orderDate==='2026-12-28').length;const n0=pushed();assert.ok(n0>=1);
+ now.t+=60000;st.orderDates.length=0;await c.tick();assert.ok(st.orderDates.includes('20261228'),'12-28 queried next minute too');assert.equal(pushed(),n0,'no change -> no push');
+ st.qty='0';st.pnl='-20.5';now.t+=60000;await c.tick();assert.equal(pushed(),n0+1,'position sold / PnL changed -> 12-28 pushed at once');
 });
