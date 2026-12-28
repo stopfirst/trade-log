@@ -1287,7 +1287,7 @@ module.exports = {
   /* v171: 미국 주식 같은 종목·같은 날 '$0.00 · 보관 · 통계 제외' 키움 자동기록 줄 — KJ.apply 두 번(보유 중 조회 → 같은 날 전량 매도 뒤 조회)으로
      잔고에서 사라진 LLY '현재 잔고' 거래가 '보관(retired)' 손익 0 으로 남는 것 재현(?v171=0 = 두 줄), 켜면 빈 보관 줄 숨김·메모 있는 보관(AAPL) 그대로,
      목록 위 '보관 자동기록 1건 숨김 [보기]'(36px↑) → 보임·[숨기기] → 다시 숨김, '보유 중' 필터는 줄 없음, 데이터·새로고침 같음, HL 줄 없음, 360/390/412/1440 넘침 없음 */
-  t171: { env: { QA_NOW: 'Tue 2026-12-29 12:20 AM KST (UTC+09:00)' }, check(A, o) {
+  t171: { env: { QA_NOW: '2026-12-28T15:20:00Z' }, check(A, o) {
     A.eq('errors', []);
     const seen = ['AAPL:retired', 'LLY:day', 'NVDA:holding'], all = ['AAPL:retired', 'LLY:day', 'LLY:retired', 'NVDA:holding'];
     for (const k of ['us360', 'us390', 'us412', 'us1440', 'off']) {
