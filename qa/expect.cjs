@@ -1525,4 +1525,13 @@ module.exports = {
       A.eq(k + '.vals.length', 2); A.eq(k + '.vals', (o[f] || {}).vals);
     }
   } },
+  t178: { check(A, o) {
+    const ON = ['123456=56', 'KODEX 200=KO', 'SK하이닉스=SK', '삼성 직접=삼성', '삼성전자=삼성', '카카오=카카'];
+    const OFF = ['123456=12', 'KODEX 200=06', 'SK하이닉스=00', '삼성 직접=삼성', '삼성전자=00', '카카오=03'];
+    A.eq('errors', []);
+    for (const k of ['namuh1440', 'namuh390']) { A.eq(k + '.rec', ON); A.eq(k + '.cal', ON); A.eq(k + '.dbg.on', true); A.eq(k + '.dbg.st.err', ''); A.eq(k + '.over', false); A.eq(k + '.calOver', false); A.eq(k + '.ver', ['v178', 'v178-badge']); }
+    A.eq('namuhOff1440.rec', OFF); A.eq('namuhOff1440.cal', OFF); A.eq('namuhOff1440.dbg.on', false); A.eq('namuhOff1440.dbg.kr', 0);
+    for (const k of ['hl1440', 'hl390', 'lighter390']) { A.eq(k + '.rec', ['BTC=BT', 'ETH=ET', 'hype=HY']); A.eq(k + '.cal', ['BTC=BT', 'ETH=ET', 'hype=HY']); A.eq(k + '.dbg.on', false); A.eq(k + '.dbg.kr', 0); A.eq(k + '.over', false); }
+    A.eq('us1440.rec', ['AAPL=AA', 'NVDA=NV']); A.eq('us1440.cal', ['AAPL=AA', 'NVDA=NV']); A.eq('us1440.dbg.on', false); A.eq('us1440.dbg.kr', 0);
+  } },
 };
