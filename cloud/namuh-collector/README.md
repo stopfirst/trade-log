@@ -1,0 +1,55 @@
+# 나무증권 클라우드 수집기 (매매일지 v173 '국내 주식' · 수집기 1.0.0)
+
+내 서버(AWS Lightsail)에서 나무증권(NH투자증권 Namuh) Open API **조회 전용** 경로만 읽어 Supabase `nh_snapshots`에 올립니다.
+매매일지 앱의 **국내 주식** 일지(`?journal=namuh`)는 로그인 상태에서 그 행을 읽어 미국 주식(키움) 일지와 같은 방식으로 반영합니다.
+
+쓰는 API (필드명은 nhplug `llms-full.txt`, API명세서 261218 기준)
+- `POST /oauth2/token` — 접근 토큰(24시간). **파일 캐시**(`/var/lib/namuh-collector/token.json`, 권한 600)해서 재사용하고,
+  새로 받는 경우는 캐시 없음·만료·**401** 뿐입니다(재발급마다 나무가 보안 알림을 보냄). 401 뒤 재발급은 10분에 한 번까지, **429**(유량)는 같은 토큰으로 기다렸다 다시.
+- `POST /n2/acctinfo` — 계좌 목록에서 `acct_type` **01**(운영 일반) 계좌 선택(여러 개면 `.env` `NAMUH_ACCOUNT` 끝자리).
+- `POST /krstock/inquiry/v1/dailyOrderExecution` — 주문일별 체결(HTS 8110, 과거 1년, 응답 헤더 `cts`·`cts_flag` 연속조회).
+- `POST /common/inquiry/v1/periodPnlDetail` — 주문일·종목별 실현손익·매매수수료·매매세금(HTS 8224, 국내 `fc_sec_trd_nat_cd=000`·`cur_cd=KRW`).
+- `POST /krstock/inquiry/v1/balance` — 잔고·예수금·순자산(HTS 8201, 통합시세 UNT·전체장).
+- 종목명: `https://www.nhplug.com/instruments/m_new_stock.mst`(CP949 고정 237바이트, 인증 없음) 하루 한 번.
+- **주문·정정·취소·예약 경로는 코드에 없습니다**(허용 목록 밖 경로는 호출 전에 예외).
+
+동작
+- 주기: 평일 07:50–20:10 KST(NXT 프리 08:00–08:50 · KRX 09:00–15:30 · NXT 애프터 15:30–20:00) 1분, 그 외 평일 15분, 주말 30분.
+  오늘(한국 날짜)을 매 회차, 어제를 5분마다 조회. 주문·실현·보유 수량이 바뀌면 즉시, 평가만 바뀌면 10분마다 전송.
+- 실현손익·수수료·세금 = 나무 기간손익 상세 **보고값**(나무 설명상 수수료율 가정 계산). 세금·수수료 칸이 비면 추정:
+  매도 증권거래세 코스피 0.05% + 농특세 0.15%, 코스닥 0.20%, ETF·ETN 0, 그 밖 0.10% · 수수료 0.01%(매수·매도 각각) — `.env`로 조정.
+- 체결 **시각**은 나무 주문체결 조회에 없어 비워 둡니다(거래는 날짜 단위, 같은 날 여러 왕복은 주문번호 순서로 나눔).
+- 계좌 기준액 = 잔고조회 **순자산금액**(`nas_amt`), 없으면 주식 평가금액 + D+2 예수금.
+- 장 마감 잔액: 평일 **20:10 KST** 이후 첫 회차에 `nh_push_balance` → `nh_days`(하루 첫 값만). 끄기 `NH_CLOSE_DISABLED=1`.
+- Supabase 쓰기: Publishable key + 수집기 토큰(`kwc_…` 형식, 국내 주식 일지 설정에서 만듦 — 키움 수집기 토큰과 **따로**)으로 `nh_push`·`nh_heartbeat`·`nh_push_balance` RPC만. service_role 키 거부.
+- 나무 앱키·시크릿·계좌번호는 이 서버 `/opt/namuh-collector/.env`에만(스냅샷에는 계좌번호 해시 16자리만).
+
+## 설치 (Lightsail 브라우저 SSH)
+먼저 Supabase SQL Editor에서 `cloud/namuh1.sql`을 실행하고, 앱 국내 주식 일지 → 설정 → 나무증권 클라우드 수집 → **수집기 토큰 만들기**로 3줄을 복사해 두세요.
+```
+curl -fsSL https://raw.githubusercontent.com/stopfirst/trade-log/main/cloud/namuh-collector/install.sh | sudo bash
+sudo nano /opt/namuh-collector/.env
+sudo systemctl restart namuh-collector
+sudo journalctl -u namuh-collector -n 30 --no-pager
+```
+같은 첫 줄을 다시 실행하면 코드만 업데이트합니다(.env·토큰 캐시 유지).
+
+## 과거 기록 채우기 (백필)
+```
+sudo systemctl stop namuh-collector
+sudo -u nhcollector env NAMUH_STATE_DIR=/var/lib/namuh-collector node --env-file=/opt/namuh-collector/.env /opt/namuh-collector/src/collector.mjs --backfill 2026-01-02
+sudo systemctl start namuh-collector
+```
+- `--backfill 시작일 [종료일]` — 종료일 기본 어제(한국 날짜). 평일만(주말 포함 `--include-weekends`), 주문·실현이 없는 날은 안 올림(`--push-empty`로 올림), 날짜 사이 1.5초(`--delay-ms`).
+- 나무 체결 조회가 1년분까지라 시작일은 364일 전까지. 서비스를 멈추는 이유: 같은 토큰 캐시·호출 한도를 백필이 혼자 쓰게.
+
+## 관리
+- 상태 `sudo systemctl status namuh-collector` · 로그 `sudo journalctl -u namuh-collector -f`
+- 1회 점검: `sudo systemctl stop namuh-collector && sudo -u nhcollector env NAMUH_STATE_DIR=/var/lib/namuh-collector node --env-file=/opt/namuh-collector/.env /opt/namuh-collector/src/collector.mjs --once ; sudo systemctl start namuh-collector`
+- 멈춤 `sudo systemctl disable --now namuh-collector`
+- 계좌 바꾸기: 앱 국내 주식 설정에서 토큰 해제 → (필요하면 SQL `select public.nh_clear_snapshots();` 로그인 상태에서) → 새 토큰.
+- 테스트(개발): `node --test tests/*.test.mjs` (모의 나무 API) · SQL `node tests/namuh1-sql.pglite.mjs ..` (@electric-sql/pglite 필요)
+
+## 확인 못 한 것(실제 계좌 호출 없이 문서·모의 데이터로만 만듦)
+- 응답이 0건일 때 `rsp_msg` 문구(‘조회할 내역이 없습니다’ 류로 판정), 매매구분명 값(‘현금매수’/‘매도’ 등 — ‘매수’·‘매도’ 글자로 판정).
+- 기간손익 상세가 매수 행·매도 행을 나눠 주는지(매도 행만 실현으로 합침). 첫 실행 로그의 `주문 n · 실현 n종목`과 HTS 8224 화면을 대조해 주세요.

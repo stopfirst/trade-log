@@ -1,0 +1,208 @@
+// 나무증권(NH투자증권 Namuh) Open API — 조회 전용 클라이언트 (매매일지 v173 '국내 주식' 일지).
+// 필드명은 https://www.nhplug.com/openapi-docs/common/llms-full.txt · krstock/llms-full.txt (API명세서 261218) 그대로.
+// 주문·정정·취소·예약 경로는 아예 부를 수 없게 막아 둠(허용 목록 READ_PATHS 밖은 예외).
+import {createHash} from 'node:crypto';
+import {readFile,writeFile,rename,mkdir,rm} from 'node:fs/promises';
+import {join} from 'node:path';
+
+export const VERSION='1.0.0';
+export const BASE='https://api.nhplug.com:8443';
+export const MASTER_URL='https://www.nhplug.com/instruments/m_new_stock.mst';
+export const MIN=60000,DAY=86400000;
+/* 조회 API만. 경로 문자열이 정확히 같아야 함 */
+export const READ_PATHS=Object.freeze(['/oauth2/token','/n2/acctinfo','/krstock/inquiry/v1/dailyOrderExecution','/krstock/inquiry/v1/balance','/common/inquiry/v1/periodPnlDetail']);
+
+export class NamuhError extends Error{constructor(code,msg,extra){super(code+(msg?' '+msg:''));this.code=code;this.detail=msg||'';Object.assign(this,extra||{});}}
+
+/* ---------- 숫자: 문자열·숫자 모두 받아 소수 문자열로(지수 표기·NaN 거부) ---------- */
+export function dec(v){
+ if(v===null||v===undefined)return null;
+ let s=typeof v==='number'?(Number.isFinite(v)?String(v):''):typeof v==='string'?v.trim().replace(/,/g,''):'';
+ if(s==='')return null;
+ if(typeof v==='number'&&/e/i.test(s)){s=v.toFixed(6);}
+ if(!/^[+-]?\d+(\.\d+)?$/.test(s))return null;
+ const neg=s.startsWith('-'),[w0,f0='']=s.replace(/^[+-]/,'').split('.');
+ const w=w0.replace(/^0+(?=\d)/,''),f=f0.slice(0,12).replace(/0+$/,'');
+ if(w==='0'&&!f)return '0';
+ return (neg?'-':'')+w+(f?'.'+f:'');
+}
+const U=1000000000000n;
+export function units(s){const neg=s.startsWith('-'),a=s.replace(/^[+-]/,'').split('.');return (BigInt(a[0])*U+BigInt((a[1]||'').padEnd(12,'0').slice(0,12)))*(neg?-1n:1n);}
+export function ustr(v){const neg=v<0n;if(neg)v=-v;const f=String(v%U).padStart(12,'0').replace(/0+$/,'');const s=String(v/U)+(f?'.'+f:'');return s==='0'?'0':(neg?'-':'')+s;}
+export const add=(...xs)=>ustr(xs.filter(x=>x!=null).reduce((a,x)=>a+units(x),0n));
+/* 원 단위 반올림(세금·수수료 추정) */
+export function wonRound(x){return String(Math.round(x));}
+
+export function kstDate(ms){return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(ms));}
+export function kstParts(ms){const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',weekday:'short',hourCycle:'h23'}).formatToParts(new Date(ms)).map(x=>[x.type,x.value]));
+ return {date:`${p.year}-${p.month}-${p.day}`,hm:Number(p.hour)*60+Number(p.minute),wd:p.weekday};}
+export function checkDate(d){if(typeof d!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(d)||new Date(d+'T00:00:00Z').toISOString().slice(0,10)!==d)throw new NamuhError('NAMUH_DATE_INVALID');return d;}
+export const ymd=d=>checkDate(d).replaceAll('-','');
+export function accountHash(acct){return createHash('sha256').update(String(acct)).digest('hex').slice(0,16);}
+/* 종목코드: 6자리(앞 'A' 붙은 형태도 받음). ETN 등 영숫자 6자리도 허용 */
+export function code(v){const s=String(v??'').trim().toUpperCase();const m=/^A?([0-9A-Z]{6})$/.exec(s);return m?m[1]:null;}
+const txt=(v,max=60)=>typeof v==='string'?v.replace(/[\u0000-\u001f]/g,' ').trim().slice(0,max):'';
+
+/* ---------- 종목 마스터(m_new_stock.mst · CP949 고정 길이 237바이트, m_new_stock.h) ---------- */
+export const MST_FIELDS=[['sCode',6],['sMarket',1],['sKorName',41],['sEngName',41],['sOldName',40],['eCapSize',1],['sUpCodeM',6],['sUpCodeS',6],['sGroup',2],['gManuf',1],['sParvalue',7],['sPrePrice',7],['eRights',1],['eUnder',1],['eStop',1],['eWarn',1],['eGongsi',1],['gTonghap',1],['gVenture',1],['gKrx300',1],['gKospi50',1],['eAccept',1],['gKospiIT',1],['gKospiBD',1],['gIT',1],['gKosdaq150',1],['gKospi100',1],['prdy_avls',12],['invt_epmd_issu_yn',1],['short_over_issu_cls_code',1],['alert_gb',1],['sltr_yn',1],['stck_sdpr',7],['nxt_yn',1],['eNXTStop',1],['sUpCodeL',6],['nxt_comp_deal_tr_code',2],['filler',29],['dummy',1]];
+export const MST_RECORD=MST_FIELDS.reduce((a,[,l])=>a+l,0); // 237
+export function parseMaster(buf){
+ const b=buf instanceof Uint8Array?buf:new Uint8Array(buf);
+ if(!b.length||b.length%MST_RECORD!==0)throw new NamuhError('NAMUH_MASTER_SIZE','파일 크기 '+b.length+' 가 레코드 '+MST_RECORD+' 의 배수가 아님');
+ const dec949=new TextDecoder('euc-kr'),off={};let o=0;for(const [n,l] of MST_FIELDS){off[n]=[o,l];o+=l;}
+ const f=(rec,n)=>{const [a,l]=off[n];return dec949.decode(rec.subarray(a,a+l)).replace(/ +$/,'');};
+ const map=new Map();
+ for(let i=0;i<b.length;i+=MST_RECORD){const rec=b.subarray(i,i+MST_RECORD);const c=code(f(rec,'sCode'));if(!c)continue;
+  const name=f(rec,'sKorName').replace(/^[*#]/,'').trim();const up=f(rec,'sUpCodeM');const mk=f(rec,'sMarket');
+  map.set(c,{name,market:mk==='1'?'KOSPI':mk==='4'?'KOSDAQ':mk==='A'?'ETN':'OTHER',etf:up==='000000',nxt:f(rec,'nxt_yn')==='Y'});}
+ return map;
+}
+
+/* ---------- 매도 세금·수수료 추정(브로커 값이 없을 때만) ----------
+   증권거래세: 코스피 0.05% + 농어촌특별세 0.15%, 코스닥 0.20%, ETF·ETN 0, 그 밖(코넥스 등) 0.10%. 수수료 기본 1bp(0.01%) 매수·매도 각각.
+   .env 로 바꿀 수 있음(bp = 0.01%). */
+export function taxRates(env={}){const bp=(k,d)=>{const n=Number(env[k]);return Number.isFinite(n)&&n>=0&&n<=100?n:d;};
+ return {kospi:bp('NAMUH_TAX_KOSPI_BP',5)+bp('NAMUH_TAX_KOSPI_RURAL_BP',15),kosdaq:bp('NAMUH_TAX_KOSDAQ_BP',20),other:bp('NAMUH_TAX_OTHER_BP',10),fee:bp('NAMUH_FEE_BP',1)};}
+export function marketOf(sym,master,hint){const m=master&&master.get(sym);if(m)return m.etf||m.market==='ETN'?'ETF':m.market;
+ const h=String(hint||'');if(/코스닥|KOSDAQ/i.test(h))return 'KOSDAQ';if(/거래소|코스피|KOSPI|유가/i.test(h))return 'KOSPI';return 'UNKNOWN';}
+export function sellTaxBp(mk,rates){return mk==='ETF'?0:mk==='KOSPI'?rates.kospi:mk==='KOSDAQ'?rates.kosdaq:mk==='UNKNOWN'?rates.kospi:rates.other;}
+
+/* ---------- 정규화: 응답 행 → 일지 스냅샷 행 ---------- */
+export function sideOf(nm){const s=String(nm||'');if(/매수/.test(s))return '매수';if(/매도/.test(s))return '매도';return null;}
+/* 주식일별주문체결조회 Output_0 행 → 주문 행(키움 수집기 주문 행과 같은 모양 + name·venue·market). 매수/매도 아니면 null(정정·취소 표시 행 등) */
+export function normalizeOrder(row,date,names){
+ checkDate(date);if(!row||typeof row!=='object'||Array.isArray(row))throw new NamuhError('NAMUH_SCHEMA_CHANGED','주문 행');
+ const sym=code(row.iem_cd),side=sideOf(row.sby_dit_cd_nm);if(!sym||!side)return null;
+ const no=dec(row.itg_orr_no);if(!no||!/^\d+$/.test(no)||no==='0')throw new NamuhError('NAMUH_SCHEMA_CHANGED','통합주문번호');
+ const q=dec(row.tot_cns_qty)||'0';if(q.startsWith('-'))throw new NamuhError('NAMUH_SCHEMA_CHANGED','체결수량');
+ const px=dec(row.cns_avg_uit_pr);if(q!=='0'&&!(Number(px)>0))throw new NamuhError('NAMUH_SCHEMA_CHANGED','체결평균단가');
+ const orderId=no.padStart(10,'0'),rej=txt(row.orr_rjt_rsn_cd_nm,40),ny=dec(row.ny_cns_qty),can=dec(row.can_qty);
+ const status=rej?'거부 '+rej:q==='0'?(Number(can)>0?'취소':'미체결'):(Number(ny)>0?'부분체결':'체결');
+ return {key:date+':'+sym+':'+orderId,orderDate:date,orderId,symbol:sym,name:names.get(sym)||txt(row.iem_nm)||sym,side,currency:'KRW',
+  orderQuantity:dec(row.orr_qty),reportedQuantity:q,reportedPrice:q==='0'?null:px,remaining:ny,status,reportedTime:null,granularity:'order_snapshot',fee:null,executionId:null,executionDate:null,timeZone:null,
+  venue:txt(row.rmt_mkt_cd,3)||null,market:txt(row.orr_mkt_cd_nm,20)||null,credit:txt(row.cfd_lon_cd,2)||null,originalOrderId:dec(row.org_itg_orr_no)&&dec(row.org_itg_orr_no)!=='0'?dec(row.org_itg_orr_no):null};
+}
+/* 기간손익 상세 Output_0(주문일·종목·매매구분별) → 종목별 일별 실현 행(매도 행만 합침).
+   reportedNet = 실현손익(rzt_pls_amt) 합, commission = 매매수수료(fc_sby_fee)+매입수수료(fc_phs_fee), tax = 매매세금(fc_sby_trd_tax).
+   브로커가 세금·수수료 칸을 안 주면 추정(taxEstimated·feeEstimated 표시). 실현손익 칸이 없으면 매도금액 − 매입금액 − 비용으로 계산. */
+export function normalizeRealized(rows,date,names,master,rates,orderHints={}){
+ checkDate(date);const by=new Map();
+ for(const r of rows){if(!r||typeof r!=='object')throw new NamuhError('NAMUH_SCHEMA_CHANGED','손익 행');
+  const sym=code(r.iem_cd);if(!sym)continue;if(sideOf(r.sby_dit_cd_nm)!=='매도')continue;
+  const q=dec(r.dcp_cns_qty)||'0';if(q==='0')continue;
+  const g=by.get(sym)||{sym,q:'0',sell:'0',buy:'0',net:'0',netKnown:true,fee:'0',feeKnown:true,tax:'0',taxKnown:true,name:txt(r.iem_nm)};
+  g.q=add(g.q,q);g.sell=add(g.sell,dec(r.fc_sby_cns_amt)||'0');g.buy=add(g.buy,dec(r.fc_phs_amt)||'0');
+  const net=dec(r.rzt_pls_amt);if(net==null)g.netKnown=false;else g.net=add(g.net,net);
+  const f1=dec(r.fc_sby_fee),f2=dec(r.fc_phs_fee);if(f1==null&&f2==null)g.feeKnown=false;else g.fee=add(g.fee,f1||'0',f2||'0');
+  const t=dec(r.fc_sby_trd_tax);if(t==null)g.taxKnown=false;else g.tax=add(g.tax,t);
+  by.set(sym,g);}
+ const out=[];const warnings=[];
+ for(const g of by.values()){
+  const mk=marketOf(g.sym,master,orderHints[g.sym]);const sell=Number(g.sell),buy=Number(g.buy);
+  let tax=g.tax,fee=g.fee;
+  if(!g.taxKnown){tax=wonRound(sell*sellTaxBp(mk,rates)/10000);warnings.push(g.sym+' 매도 세금 칸이 없어 추정('+(sellTaxBp(mk,rates)/100)+'%)');}
+  if(!g.feeKnown){fee=wonRound((sell+buy)*rates.fee/10000);warnings.push(g.sym+' 수수료 칸이 없어 추정('+(rates.fee/100)+'%)');}
+  const net=g.netKnown?g.net:ustr(units(g.sell)-units(g.buy)-units(fee)-units(tax));
+  const qn=Number(g.q);
+  out.push({date,symbol:g.sym,name:names.get(g.sym)||g.name||g.sym,currency:'KRW',quantity:g.q,averageBuyPrice:qn>0&&buy>0?dec((buy/qn).toFixed(4)):null,averageSellPrice:qn>0&&sell>0?dec((sell/qn).toFixed(4)):null,
+   reportedNet:net,commission:fee,tax,market:mk,taxEstimated:!g.taxKnown,feeEstimated:!g.feeKnown,netComputed:!g.netKnown});
+ }
+ out.sort((a,b)=>a.symbol.localeCompare(b.symbol));
+ return {rows:out,reportedTotal:add('0',...out.map(r=>r.reportedNet)),currency:'KRW',apiId:'periodPnlDetail',dateBasis:'broker_query_date',warnings};
+}
+/* 주식잔고조회 → 보유 행 + 요약 */
+export function normalizeBalance(summary,rows,names){
+ const pos=[],seen=new Set();
+ for(const r of rows){if(!r||typeof r!=='object')throw new NamuhError('NAMUH_SCHEMA_CHANGED','잔고 행');const sym=code(r.iem_cd);if(!sym)continue;
+  const q=dec(r.itg_bnc_qty)||'0';if(q==='0'||q.startsWith('-'))continue;
+  if(seen.has(sym)){/* 같은 종목 여러 잔고유형(신용 등) → 수량·평가 합침, 평균가는 매입금액 가중 */const p=pos.find(x=>x.symbol===sym);const tq=Number(p.quantity)+Number(q);
+   const avg=(Number(p.averagePrice||0)*Number(p.quantity)+Number(dec(r.phs_pr)||0)*Number(q))/tq;p.quantity=add(p.quantity,q);p.averagePrice=dec(avg.toFixed(4));p.reportedValue=add(p.reportedValue||'0',dec(r.eal_amt)||'0');p.reportedPnl=add(p.reportedPnl||'0',dec(r.eal_pls_amt)||'0');continue;}
+  seen.add(sym);pos.push({symbol:sym,name:names.get(sym)||txt(r.iem_nm)||sym,currency:'KRW',quantity:q,averagePrice:dec(r.phs_pr),currentPrice:dec(r.now_pr),reportedValue:dec(r.eal_amt),reportedPnl:dec(r.eal_pls_amt)});}
+ const s=summary||{};
+ const out={currency:'KRW',reportedSecuritiesValue:dec(s.tot_eal_amt),netAsset:dec(s.nas_amt),totalAsset:dec(s.tot_aet_amt),
+  cash:{apiId:'balance',currency:'KRW',d0:dec(s.dca),d1:dec(s.nxt_dd_dca),d2:dec(s.nxt2_dd_dca),withdrawable:dec(s.drn_pbl_amt),loan:dec(s.lon_amt),unpaid:dec(s.rba)}};
+ return {positions:pos,summary:out};
+}
+/* 계좌 기준액: 순자산(nas_amt)이 있으면 그것, 없으면 주식 평가 + D+2 예수금 */
+export function accountTotal(summary){const na=Number(summary?.netAsset);if(Number.isFinite(na)&&na>0)return na;
+ const sec=Number(summary?.reportedSecuritiesValue||0),d2=Number(summary?.cash?.d2??summary?.cash?.d0);const t=(Number.isFinite(sec)?sec:0)+(Number.isFinite(d2)?d2:0);return t>0?t:null;}
+
+/* ---------- 토큰 파일 캐시 ---------- */
+export class TokenStore{
+ constructor(dir){this.dir=dir;this.file=dir?join(dir,'token.json'):null;this.mem=null;}
+ async load(keyHash){if(this.mem&&this.mem.keyHash===keyHash)return this.mem;if(!this.file)return null;
+  try{const j=JSON.parse(await readFile(this.file,'utf8'));if(j&&j.keyHash===keyHash&&typeof j.token==='string'&&j.token&&Number.isFinite(j.expiresAt)){this.mem=j;return j;}}catch{}return null;}
+ async save(rec){this.mem=rec;if(!this.file)return;await mkdir(this.dir,{recursive:true,mode:0o700});const tmp=this.file+'.'+process.pid+'.tmp';
+  try{await writeFile(tmp,JSON.stringify(rec),{mode:0o600});await rename(tmp,this.file);}finally{await rm(tmp,{force:true}).catch(()=>{});}}
+ async clear(){this.mem=null;if(this.file)await rm(this.file,{force:true}).catch(()=>{});}
+}
+
+/* ---------- 클라이언트 ---------- */
+const EMPTY_RE=/(내역이|자료가|데이터가|조회할|조회된|해당).{0,12}없|없습니다|0건|조회.{0,6}(완료|되었|성공)|정상.{0,6}(처리|조회|완료)|처리.{0,4}(완료|되었)/;
+export class NamuhClient{
+ constructor({appkey,appsecret,base=BASE,fetcher=globalThis.fetch,now=Date.now,sleep=ms=>new Promise(r=>setTimeout(r,ms)),store=new TokenStore(null),log=()=>{}}){
+  this.appkey=appkey;this.appsecret=appsecret;this.base=base;this.fetcher=fetcher;this.now=now;this.sleep=sleep;this.store=store;this.log=log;
+  this.keyHash=createHash('sha256').update(String(appkey)).digest('hex').slice(0,16);this.last=0;this.count=0;this.issued=0;this.lastIssueAt=0;this.lastForceAt=0;this.lastFail=null;}
+ secrets(){return [this.appkey,this.appsecret,this.store.mem&&this.store.mem.token].filter(Boolean);}
+ safe(m){let s=String(m??'');for(const x of this.secrets())s=s.split(x).join('[비공개]');return s.replace(/[\u0000-\u001f]/g,' ').replace(/\d(?:[ -]?\d){7,}/g,'[번호 비공개]').slice(0,200);}
+ async pace(){const wait=Math.max(0,250-(this.now()-this.last));if(wait)await this.sleep(wait);this.last=this.now();this.count++;}
+ /* 토큰: 파일 캐시 재사용. 새로 받는 경우 = 캐시 없음·만료 시각 지남·401 뒤(force). 401 재발급은 10분에 한 번까지 */
+ async token(force=false){
+  if(!force){const c=await this.store.load(this.keyHash);if(c&&c.expiresAt-60000>this.now())return c.token;}
+  if(force&&this.lastForceAt&&this.now()-this.lastForceAt<10*MIN)throw new NamuhError('NAMUH_AUTH_ERROR','토큰이 거부됨(10분 안 다시 받지 않음)');
+  await this.pace();this.lastIssueAt=this.now();if(force)this.lastForceAt=this.now();
+  const q=new URLSearchParams({appkey:this.appkey,appsecretkey:this.appsecret,grant_type:'client_credentials',scope:'oob'});
+  let r;try{r=await this.fetcher(this.base+'/oauth2/token?'+q.toString(),{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'',redirect:'error',signal:AbortSignal.timeout(20000)});}
+  catch{throw new NamuhError('NAMUH_NETWORK_ERROR','토큰');}
+  if(r.status===429)throw new NamuhError('NAMUH_RATE_LIMIT','토큰');
+  const raw=await r.text();let j=null;try{j=JSON.parse(raw);}catch{}
+  if(!r.ok||!j||typeof j.access_token!=='string'||!j.access_token||j.access_token.length>8192){this.lastFail={path:'/oauth2/token',http:r.status,code:j&&j.rsp_cd||null,msg:this.safe(j&&(j.rsp_msg||j.error_description||j.message))};throw new NamuhError('NAMUH_AUTH_ERROR','토큰 발급 실패 HTTP '+r.status);}
+  const exp=Number(j.expires_in);const rec={token:j.access_token,expiresAt:this.now()+(Number.isFinite(exp)&&exp>0?Math.min(exp,86400):86400)*1000,keyHash:this.keyHash,issuedAt:this.now()};
+  await this.store.save(rec);this.issued++;this.log('INFO','나무 접근 토큰 새로 받음(24시간 재사용)');return rec.token;
+ }
+ /* POST 조회 한 페이지. 반환 {data, cts, more} */
+ async post(path,input,cts){
+  if(!READ_PATHS.includes(path)||path==='/oauth2/token')throw new NamuhError('NAMUH_PATH_NOT_ALLOWED',path);
+  for(let attempt=0;;attempt++){
+   const token=await this.token(attempt>0&&this._retry401);this._retry401=false;await this.pace();
+   const headers={'Content-Type':'application/json; charset=utf-8',Authorization:'Bearer '+token};if(cts){headers.cts=cts;headers.cts_flag='Y';}
+   let r;try{r=await this.fetcher(this.base+path,{method:'POST',headers,body:JSON.stringify({Input_0:input||{}}),redirect:'error',signal:AbortSignal.timeout(20000)});}
+   catch{throw new NamuhError('NAMUH_NETWORK_ERROR',path);}
+   if(r.status===401){if(attempt===0){this._retry401=true;await this.store.clear();continue;}throw new NamuhError('NAMUH_AUTH_ERROR',path);}
+   const raw=await r.text();if(raw.length>8_000_000)throw new NamuhError('NAMUH_RESPONSE_TOO_LARGE',path);let j=null;try{j=JSON.parse(raw);}catch{}
+   const msg=this.safe(j&&j.rsp_msg),cd=j&&j.rsp_cd!=null?String(j.rsp_cd).slice(0,12):null;
+   if(r.status===429||/초과|too many|rate/i.test(msg)&&!(j&&(j.Output_0||j.Output_1))){this.lastFail={path,http:r.status,code:cd,msg};
+    if(attempt<3){await this.sleep(1500*2**attempt);continue;} throw new NamuhError('NAMUH_RATE_LIMIT',path);} // 같은 토큰으로 다시
+   if(r.status===403){this.lastFail={path,http:r.status,code:cd,msg};throw new NamuhError('NAMUH_AUTH_ERROR',path+' 403');}
+   if(!r.ok){this.lastFail={path,http:r.status,code:cd,msg};throw new NamuhError(r.status>=500?'NAMUH_UNAVAILABLE':'NAMUH_GATEWAY_ERROR',path+' HTTP '+r.status);}
+   if(!j||typeof j!=='object'||Array.isArray(j))throw new NamuhError('NAMUH_SCHEMA_CHANGED',path);
+   const get=k=>{try{return r.headers.get(k);}catch{return null;}};
+   const nx=get('cts'),flag=get('cts_flag');
+   return {data:j,msg,code:cd,cts:nx||null,more:String(flag||'').toUpperCase()==='Y'&&!!nx};
+  }
+ }
+ /* 연속조회(cts)까지. block = 기대 배열 블록 이름. 블록이 없으면 rsp_msg 로 '0건'/'오류' 구분 */
+ async pages(path,input,block,{max=40}={}){
+  const rows=[],seen=new Set();let cts=null,first=null,last=null;
+  for(let p=0;p<max;p++){
+   const r=await this.post(path,input,cts);if(!first)first=r;last=r;
+   const arr=r.data[block];
+   if(arr==null){if(p===0&&!EMPTY_RE.test(r.msg||'')&&r.msg){this.lastFail={path,http:200,code:r.code,msg:r.msg};throw new NamuhError('NAMUH_API_ERROR',path+' · '+r.msg);}}
+   else if(Array.isArray(arr))rows.push(...arr);else if(typeof arr==='object')rows.push(arr);else throw new NamuhError('NAMUH_SCHEMA_CHANGED',path+' '+block);
+   if(rows.length>20000)throw new NamuhError('NAMUH_RESPONSE_TOO_LARGE',path);
+   if(!r.more)return {rows,first,last};
+   if(seen.has(r.cts)||r.cts===cts)return {rows,first,last,stalled:true}; // 같은 cts 면 중단
+   seen.add(r.cts);cts=r.cts;
+  }
+  throw new NamuhError('NAMUH_PAGINATION_LIMIT',path);
+ }
+ /* 계좌 목록 → acct_type 01(운영 일반) 계좌. want(끝자리 또는 전체)가 있으면 그것 */
+ async account(want){
+  const r=await this.post('/n2/acctinfo',{});const list=Array.isArray(r.data.Output_0)?r.data.Output_0:[];
+  const live=list.filter(x=>x&&String(x.acct_type)==='01'&&typeof x.acct_no==='string'&&/^\d{6,20}$/.test(x.acct_no.replace(/-/g,'')));
+  if(!live.length)throw new NamuhError('NAMUH_NO_ACCOUNT','acct_type 01 계좌 없음(목록 '+list.length+'개)');
+  const w=String(want||'').replace(/\D/g,'');let pick=live[0];
+  if(w){const m=live.filter(x=>x.acct_no.replace(/-/g,'').endsWith(w));if(m.length!==1)throw new NamuhError('NAMUH_ACCOUNT_PICK','NAMUH_ACCOUNT 와 맞는 01 계좌 '+m.length+'개');pick=m[0];}
+  return {acct:pick.acct_no.replace(/-/g,''),count:live.length};
+ }
+}
