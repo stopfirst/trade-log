@@ -1529,13 +1529,13 @@ module.exports = {
     const ON = ['123456=56', 'KODEX 200=KO', 'SK하이닉스=SK', '삼성 직접=삼성', '삼성전자=삼성', '카카오=카카'];
     const OFF = ['123456=12', 'KODEX 200=06', 'SK하이닉스=00', '삼성 직접=삼성', '삼성전자=00', '카카오=03'];
     A.eq('errors', []);
-    for (const k of ['namuh1440', 'namuh390']) { A.eq(k + '.rec', ON); A.eq(k + '.cal', ON); A.eq(k + '.dbg.on', true); A.eq(k + '.dbg.st.err', ''); A.eq(k + '.over', false); A.eq(k + '.calOver', false); A.eq(k + '.ver', ['v181', 'v181-nolighter']); }
+    for (const k of ['namuh1440', 'namuh390']) { A.eq(k + '.rec', ON); A.eq(k + '.cal', ON); A.eq(k + '.dbg.on', true); A.eq(k + '.dbg.st.err', ''); A.eq(k + '.over', false); A.eq(k + '.calOver', false); A.eq(k + '.ver', ['v182', 'v182-heatall']); }
     A.eq('namuhOff1440.rec', OFF); A.eq('namuhOff1440.cal', OFF); A.eq('namuhOff1440.dbg.on', false); A.eq('namuhOff1440.dbg.kr', 0);
     for (const k of ['hl1440', 'hl390', 'lighter390']) { A.eq(k + '.rec', ['BTC=BT', 'ETH=ET', 'hype=HY']); A.eq(k + '.cal', ['BTC=BT', 'ETH=ET', 'hype=HY']); A.eq(k + '.dbg.on', false); A.eq(k + '.dbg.kr', 0); A.eq(k + '.over', false); }
     A.eq('us1440.rec', ['AAPL=AA', 'NVDA=NV']); A.eq('us1440.cal', ['AAPL=AA', 'NVDA=NV']); A.eq('us1440.dbg.on', false); A.eq('us1440.dbg.kr', 0);
     } },
   t179: { check(A, o) {
-    A.eq('errors', []); A.eq('ver', ['v181', 'v181-nolighter']);
+    A.eq('errors', []); A.eq('ver', ['v182', 'v182-heatall']);
     A.eq('hl.scope', 'HL'); A.eq('hl.acct', 10000); A.eq('hl.r1.on', true); A.eq('hl.r1.lighter', false); A.eq('hl.r1.fx.rate', 1450.25);
     A.eq('hlPut.scope', 'HL'); A.eq('hlPut.r1.on', true); A.eq('hlPut.r1.fx.rate', 1450.25);
     A.eq('hl.keys', o.off.keys.filter(k => k !== 'r1'));
@@ -1548,7 +1548,7 @@ module.exports = {
     A.eq('off.r1', 'none'); A.eq('offDbg.on', false); A.eq('offDbg.save', 0); A.eq('offDbg.local', false);
   } },
   t180: { check(A, o) {
-    A.eq('errors', []); A.eq('full.ver', ['v181', 'v181-nolighter']);
+    A.eq('errors', []); A.eq('full.ver', ['v182', 'v182-heatall']);
     A.eq('full.acct', 1213369); A.eq('full.on', true); A.has('full.tile', '₩1,213,369'); A.eq('full.digest', 1213369);
     for (const k of ['close', 'close390']) { A.eq(k + '.acct', 500000); A.has(k + '.tile', '₩500,000'); A.has(k + '.tile', '나무 장 마감'); A.has(k + '.tile', '10/30 장 마감 잔액'); A.eq(k + '.digest', 500000); A.eq(k + '.dbg.used.nhClose', '2026-10-30'); A.eq(k + '.over', false); }
     A.eq('nodays.acct', 0); A.has('nodays.tile', '미설정'); A.eq('nodaysManual.acct', 4000000);
@@ -1556,7 +1556,7 @@ module.exports = {
     A.eq('us.on', false); A.eq('us.acct', 5000);
   } },
   t181: { check(A, o) {
-    A.eq('errors', []); A.eq('a1440.ver', ['v181', 'v181-nolighter']);
+    A.eq('errors', []); A.eq('a1440.ver', ['v182', 'v182-heatall']);
     for (const W of ['1440', '390']) { const a = 'a' + W, b = 'b' + W;
       A.eq(a + '.other', ['bybit']); A.eq(a + '.chk', false); A.eq(a + '.poolLighterRow', false); A.eq(a + '.pool.lighter', false); A.eq(a + '.r1.lighter', false); A.eq(a + '.key', null); A.eq(a + '.over', false);
       A.eq(b + '.other', ['lighter', 'bybit']); A.eq(b + '.chk', true); A.eq(b + '.poolLighterRow', true); A.eq(b + '.pool.lighter', true); A.eq(b + '.key', '1'); A.eq(b + '.over', false); }
@@ -1565,6 +1565,21 @@ module.exports = {
     for (const k of ['home', 'home390']) { A.eq(k + '.nav', ['전체', 'Hyperliquid', '미국 주식', '국내 주식']); A.eq(k + '.cards', ['hyperliquid', 'us', 'namuh']); A.eq(k + '.dbg', false); A.has(k + '.total', '−₩70,000'); A.eq(k + '.over', false); }
     for (const k of ['homeShow', 'homeOff']) { A.eq(k + '.nav', ['전체', 'Hyperliquid', '미국 주식', '국내 주식', 'Lighter']); A.eq(k + '.cards', ['hyperliquid', 'us', 'namuh', 'lighter']); A.eq(k + '.dbg', true); A.has(k + '.total', '−₩210,000'); }
     A.eq('f.other', ['lighter', 'bybit']); A.eq('f.chk', null); A.eq('f.poolLighterRow', true); A.eq('f.pool.lighter', true);
+  } },
+  t183: { check(A, o) {
+    A.eq('errors', []); A.eq('w1440.ver', ['v182', 'v182-heatall']);
+    for (const W of ['w1440', 'w390']) {
+      A.eq(W + '.acct', 10000); A.eq(W + '.d.shown', true); A.eq(W + '.d.den', 16000); A.eq(W + '.d.amount', 350); A.eq(W + '.d.used', 2.188); A.eq(W + '.d.hlOnly', 2); A.eq(W + '.d.excl', 1);
+      A.eq(W + '.d.accts', ['HL:200:2:hl', 'US:100:1:digest', 'NAMUH:70000:1:open']); A.eq(W + '.d.rows', ['HL:BTC:200', '미국:AAPL:100', '국내:삼성전자:50', 'HL:ETH:x']);
+      A.eq(W + '.d.big', '2.19% / 6%'); A.eq(W + '.d.amt', '합산 위험 $350.00'); A.has(W + '.d.hl', 'HL만: 2.00%'); A.eq(W + '.d.tick', '주의선 5%'); A.eq(W + '.d.badges', ['HL', '미국', '국내', 'HL']); A.eq(W + '.d.st.err', '');
+      A.has(W + '.basis', '1R 합산 기준과 같은 HL + 미국 + 국내 계좌 합 $16,000.00'); A.has(W + '.basis', '환율 1400.00원'); A.has(W + '.basis', '전부 스탑 시 6% 이내(주의선 5%)');
+      A.eq(W + '.old', false); A.eq(W + '.vis', true); A.eq(W + '.open', { used: 2.188, combined: true, excl: 1 });
+      A.eq(W + '.heat', { mode: 'hl', amount: 200, excl: 1, n: 2, rows: ['ETH:null:none', 'BTC:200:hl'] }); A.eq(W + '.over', false); A.eq(W + '.doc', false);
+    }
+    for (const k of ['off', 'pooloff', 'nodigest']) { A.eq(k + '.d.shown', false); A.eq(k + '.old', true); A.eq(k + '.oldBasis', true); A.eq(k + '.open', { used: 2, combined: false, excl: 1 }); A.eq(k + '.over', false); }
+    A.eq('off.d.on', false); A.eq('off.heat', null); A.eq('pooloff.d.reason', 'off'); A.eq('nodigest.heat.amount', 200);
+    for (const k of ['us', 'us390']) { A.eq(k + '.d.shown', true); A.eq(k + '.vis', true); A.eq(k + '.d.den', 16000); A.eq(k + '.d.amount', 250); A.eq(k + '.d.big', '1.56% / 6%'); A.eq(k + '.d.accts', ['HL:200:2:digest', 'US:0:0:journal', 'NAMUH:70000:1:open']);
+      A.eq(k + '.d.rows', ['HL:BTC:200', '국내:삼성전자:50', 'HL:ETH:x']); A.has(k + '.d.hl', 'HL만: 2.00%'); A.eq(k + '.open.combined', true); A.eq(k + '.over', false); A.eq(k + '.doc', false); }
   } },
   t182: { check(A, o) {
     A.eq('errors', []);
