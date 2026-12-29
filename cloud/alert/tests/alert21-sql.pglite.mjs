@@ -50,6 +50,6 @@ await db.query(`update public.journal_cloud set payload=jsonb_set(payload,'{sett
 const u=(await call(T1)).journal.HL.v126;ok(u.on===false&&u.undone==='emvabc123','취소 표시');ok(JSON.stringify(fr.parseFresh({journal:{HL:{v126:u}}}))==='{}','취소 = 서버 전체 체결로');
 // harden 뒤 다시 실행
 await db.exec(read('security/harden-2026-11.sql'));
-let hard=false;try{await call(T1);}catch(e){hard=/permission denied/.test(String(e.message));}ok(hard,'harden 뒤: anon 실행 막힘(allow-list 밖)');
-await db.exec(read('alert21.sql'));const h2=await call(T1);ok(h2.ok===true,'harden 뒤 alert21.sql 다시 실행 → anon 실행');
+ok((await call(T1)).ok===true,'harden 뒤: anon 실행 그대로(2026-12-29 harden 허용 목록)');
+await db.exec(read('alert21.sql'));const h2=await call(T1);ok(h2.ok===true,'harden 뒤 alert21.sql 다시 실행 → 그대로');
 console.log(`ALL OK (${passed})`);

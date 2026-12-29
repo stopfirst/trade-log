@@ -22,7 +22,8 @@ const T1=newToken(),T2=newToken();await as(U1,'select public.kw_register_token($
 const HLP={format:'trade-journal-hyperliquid',currency:'USDC',trades:[{id:'a'}],settings:{}},USP={format:'trade-journal-usd',currency:'USD',trades:[],settings:{}};
 const cas=(u,scope,rev,p)=>as(u,'select public.journal_cas($1,$2,$3::jsonb) r',[scope,rev,JSON.stringify(p)]).then(x=>x[0].r);
 ok(Number(await cas(U1,'HL',0,HLP))===1,'(전) HL 저장 됨');ok(Number(await cas(U1,'US',0,USP))===1,'(전) US 저장 됨');
-await rej(cas(U1,'BYBIT',0,{...HLP,v144j:'bybit'}),/invalid scope/,'(전) BYBIT 범위 없음');
+/* 2026-12-29: cloud.sql 도 공통 블록(다섯 범위)이라 bybit1.sql 전에도 BYBIT 범위는 있음 — 수집 테이블·함수만 없음 */
+await rej(as(null,'select public.bb_cursor($1)',['kwc_'+'A'.repeat(43)]),/bb_cursor|does not exist/,'(전) bb_cursor 없음');
 
 await db.exec(read('bybit1.sql'));await db.exec(read('bybit1.sql'));ok(true,'bybit1.sql 두 번 실행해도 됨');
 const rows=await db.query(`select scope,revision,payload->>'format' f from public.journal_cloud where user_id=$1 order by scope`,[U1]);ok(rows.rows.length===2&&rows.rows.every(r=>Number(r.revision)===1),'기존 HL·US 행 그대로');
@@ -104,7 +105,7 @@ const ap=JS.applySnapshot({trades:[],graveyard:[],sync:{}},snap);ok(ap.added===3
 
 /* harden 뒤 다시 실행 */
 await db.exec(read('security/harden-2026-11.sql'));
-let hard=false;try{await as(null,'select public.bb_cursor($1)',[T1]);}catch(e){hard=/permission denied/.test(String(e.message));}ok(hard,'harden 뒤: anon 실행 막힘(allow-list 밖) → bybit1.sql 다시 실행 필요');
-await db.exec(read('bybit1.sql'));ok((await as(null,'select public.bb_cursor($1) r',[T1]))[0].r.ok===true,'harden 뒤 bybit1.sql 다시 실행 → 수집기 됨');
+ok((await as(null,'select public.bb_cursor($1) r',[T1]))[0].r.ok===true,'harden 뒤: 수집기 그대로(2026-12-29 harden 허용 목록에 bb_cursor)');
+await db.exec(read('bybit1.sql'));ok((await as(null,'select public.bb_cursor($1) r',[T1]))[0].r.ok===true,'harden 뒤 bybit1.sql 다시 실행 → 수집기 그대로');
 ok(Number(await cas(U1,'BYBIT',3,{...HLP,v144j:'bybit'}))===4,'harden 뒤 BYBIT 저장 됨');
 console.log(`ALL OK (${passed})`);

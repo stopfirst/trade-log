@@ -36,6 +36,6 @@ for(const [v,want] of [['"2"',null],['150',null],['-1',null],['0',0],['2.25',2.2
  ok((await call(T1)).journal.HL.v149Pct===want,'v149Pct '+v+' → '+want);}
 ok(JSON.stringify(rv.parseNewloss(await call(T1)))==='{"HL":2.25}','서버 파서와 맞음');
 await db.exec(read('security/harden-2026-11.sql'));
-let hard=false;try{await call(T1);}catch(e){hard=/permission denied/.test(String(e.message));}ok(hard,'harden 뒤: anon 실행 막힘(allow-list 밖)');
-await db.exec(read('alert24.sql'));ok((await call(T1)).ok===true,'harden 뒤 alert24.sql 다시 실행 → anon 실행');
+ok((await call(T1)).ok===true,'harden 뒤: anon 실행 그대로(2026-12-29 harden 허용 목록)');
+await db.exec(read('alert24.sql'));ok((await call(T1)).ok===true,'harden 뒤 alert24.sql 다시 실행 → 그대로');
 console.log(`ALL OK (${passed})`);

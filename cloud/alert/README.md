@@ -1,4 +1,17 @@
-# 매매일지 손실한도 판정 v1.6 (trade-alert 2.17.0 · alert21)
+# 매매일지 손실한도 판정 v1.6 (trade-alert 2.22.0 · alert25)
+
+## 2.22.0 — 텔레그램 즉시 복기 R 의 1R 기준 = 앱 '1R 합산 기준'(앱 v175-pool · v179-r1sync) (손실 한도·복수매매·탄창·새 출발·백업·존 변경 없음 · 앱에서 켰을 때만 · SQL alert25.sql)
+- 서버가 1R 금액(기준액 × 기본 위험 %)을 쓰는 곳 = 즉시 복기 메시지의 R(`📝 BTC 롱 청산 · −$246.91 (−0.8R)`)뿐. 앱 v175는 1R 금액 분모를 HL + 미국 주식 + 국내 주식(Lighter 선택) 합계로 바꿨으므로 서버도 같게.
+- 계산 = 앱 `v175Pool`(HL 일지 기준)과 같음: HL = 서버가 보는 HL 계좌 가치(예전 값), 미국 주식·국내 주식(·Lighter) = 앱이 `journal_digest`에 써 둔 계좌 기준액(acct), 원화로 합친 뒤 환율로 USDC. 1R = 합산 × 기본 위험 %.
+  `tests/pool.test.mjs`가 앱 index.html 의 `v175Pool`을 그대로 떼어 와 같은 모의 데이터로 값이 같은지 검사.
+- 앱 설정(합산 켬·Lighter 포함)·환율 = 앱 v179가 각 일지 요약에 덧붙이는 `r1` 칸(가장 새 요약의 설정 · 가장 새 환율). Supabase **alert25.sql** `r1_status(토큰)`로 5분마다(acct·at·r1만 나감, 손익·포지션·종목은 안 나감).
+- 대체(앱과 같음): 앱에서 끔 · 설정 모름(alert25.sql·home1.sql 없음, 앱 v179 전) → 예전(HL 잔고만, 메시지 글자도 2.21.0 그대로). 켰는데 다른 일지 값 없음 · 환율 없음 → HL 잔고만 + 메시지에 `— 1R 합산 켜짐이지만 환율 없음 → HL만`.
+  24시간 넘은 요약·환율은 앱처럼 쓰되 `합산 기준 오래됨` 표시.
+- 메시지 꼬리: `※ R = 기본 위험 1% × 1R 합산 $30,689 기준(1R $306.89) = HL 12,345.67 USDC + 미국 주식 $8,000.00 + 국내 주식 ₩15,000,000 · 환율 1450.25원 · 앱의 초기 1R과 다를 수 있음`.
+- 일지별 손실 한도(하루·주·월)·연속 손실·복수매매(신규 진입 중지 분모 포함)·탄창 목표(2%)는 그대로 각 일지 계좌 기준. 앱도 손실 한도는 일지별(합산 한도는 '전체' 화면).
+- `.env COMBINED_1R=0` = 앱 설정과 상관없이 HL 잔고만(2.21.0과 같음). 기본 `auto`. 시작 로그·`--test`에 `즉시 복기 1R 기준: …` 한 줄, 기준이 바뀌면 로그 한 줄.
+- 새 파일 `src/pool.mjs`(설치 FILES·SHA256SUMS에 추가). security/harden-2026-11.sql 허용 목록에 `r1_status`가 있어 harden 과 순서 상관없음.
+- 한계: HL 값은 서버의 HL 계좌 가치(앱은 HL 일지의 계좌 기준액 — 보통 같은 실시간 잔고). 앱 설정은 기기별이라 가장 최근에 요약을 쓴 기기의 설정을 따름.
 
 ## 2.21.0 — 복수매매 '오늘은 여기까지'(같은 날 연속 손실 3회) → '오늘 신규 진입 중지'(그날 신규 거래 실현손실 −1%) = 앱 v149-newloss (손실 한도·백업·존·쿨다운·갈아타기·위험 증가·방향 전환·탄창·새 출발 변경 없음 · 기본 켜짐 · 선택 SQL alert24.sql)
 - 신규 거래 = 그날(HL UTC 00:00 = 09:00 KST · US 16:00 ET 경계, 손실 한도와 같은 하루) 0에서 새로 연 포지션. 전날 이전에 연(이월) 포지션의 청산 손익은 뺌.
@@ -289,6 +302,7 @@ alert1의 `LOSS_STREAK_N`, `INCLUDE_UNREALIZED`, `US_LIMITS_PCT`, `CHECK_ACTIVE_
 앱 설정의 손실 한도(하루·주·달 %)는 앱 자체 표시용이고, 서버 판정은 `.env`(기본 3/6/10)를 씁니다. 앱 설정 → 계좌·위험에 서버 값이 그대로 보입니다.
 
 ## 테스트(개발)
+2.22.0: `node --test tests/*.test.mjs` 261개 (pool.test.mjs 11 · alert9.test.mjs 통합 1 — 앱 v175Pool 과 같은 값) · SQL `node tests/alert25-sql.pglite.mjs <cloud 폴더>` 20개(alert25.sql r1_status + harden 순서) · `node ../namuh-collector/tests/journal-rerun.pglite.mjs <cloud 폴더>`(SQL 재실행 순서·harden 권한).
 2.17.0: `node --test tests/*.test.mjs` 220개 (fresh.test.mjs 5) · SQL `node tests/alert21-sql.pglite.mjs <cloud 폴더>` 19개(alert21.sql fresh_status + harden 순서).
 2.16.0: `node --test tests/*.test.mjs` 215개 (mag.test.mjs 15) · SQL `node tests/alert20-sql.pglite.mjs <cloud 폴더>` 44개(alert20.sql 탄창 수집기 + mag_status + harden 순서).
 2.13.0: `node --test tests/*.test.mjs` (flip.test.mjs) · SQL `node tests/alert17-sql.pglite.mjs <cloud 폴더>`(alert17.sql + harden 순서).

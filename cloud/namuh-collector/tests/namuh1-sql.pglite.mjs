@@ -21,7 +21,8 @@ const as=(user,q,params=[])=>db.transaction(async tx=>{await tx.exec(user?`set l
 const HLP={format:'trade-journal-hyperliquid',currency:'USDC',trades:[{id:'a'}],settings:{}},USP={format:'trade-journal-usd',currency:'USD',trades:[],settings:{}};
 const cas=(u,scope,rev,p)=>as(u,'select public.journal_cas($1,$2,$3::jsonb) r',[scope,rev,JSON.stringify(p)]).then(x=>x[0].r);
 ok(Number(await cas(U1,'HL',0,HLP))===1,'(전) HL 저장');ok(Number(await cas(U1,'US',0,USP))===1,'(전) US 저장');ok(Number(await cas(U1,'LIGHTER',0,{...HLP,v144j:'lighter'}))===1,'(전) LIGHTER 저장');
-await rej(cas(U1,'NAMUH',0,{...USP,v144j:'namuh'}),/invalid scope/,'(전) NAMUH 범위 없음');
+/* 2026-12-29: lighter1.sql 도 공통 블록(다섯 범위)이라 namuh1.sql 전에도 NAMUH 범위는 있음 — 수집기 표·함수만 없음 */
+await rej(as(U1,'select public.nh_status()'),/nh_status|does not exist/,'(전) nh_status 없음');
 
 await db.exec(read('namuh1.sql'));await db.exec(read('namuh1.sql'));ok(true,'namuh1.sql 두 번 실행해도 됨');
 await db.exec(read('home1.sql'));await db.exec(read('home1.sql'));ok(true,'home1.sql 두 번 실행해도 됨');

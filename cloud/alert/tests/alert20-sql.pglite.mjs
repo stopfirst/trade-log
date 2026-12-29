@@ -131,7 +131,8 @@ const setJournal=(sys,user,settings)=>sys(`insert into public.journal_cloud(user
  const anonExec=async()=>(await db.query(`select has_function_privilege('anon','public.mag_status(text, text, bigint)','execute') x`)).rows[0].x;
  ok(await anonExec(),'harden → alert20: anon 이 mag_status 실행 가능(서버 호출 됨)');
  ok(!(await db.query(`select has_function_privilege('anon','public.hl_sub_tick()','execute') x`)).rows[0].x,'hl_sub_tick 은 anon 실행 불가');
- await db.exec(H);ok(!(await anonExec()),'alert20 → harden: mag_status anon 권한 빠짐(시연)');
- await db.exec(A);ok(await anonExec(),'alert20 다시 실행 → 복구');
+ await db.exec(H);ok(await anonExec(),'alert20 → harden: mag_status anon 권한 유지(2026-12-29 harden 허용 목록)');
+ ok(!(await db.query(`select has_function_privilege('anon','public.hl_sub_tick()','execute') x`)).rows[0].x,'alert20 → harden: hl_sub_tick 은 여전히 anon 실행 불가');
+ await db.exec(A);ok(await anonExec(),'alert20 다시 실행 → 그대로');
 }
 console.log(`\nalert20 SQL: ${passed} passed`);

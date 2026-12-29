@@ -8,6 +8,8 @@
 --  2. public 시퀀스(identity 포함)의 anon/authenticated 권한 회수 — 앱은 시퀀스를 직접 쓰지 않음(모든 쓰기는 security definer 함수).
 --  3. 앱 테이블 RLS 다시 확인(꺼져 있으면 켬). 정책은 건드리지 않음.
 --  4. security definer 함수 허용 목록 밖의 함수가 anon/authenticated 에게 열려 있으면 회수, 로그인 전용 함수가 anon 에게 열려 있으면 anon 만 회수.
+--     (2026-12-29) 허용 목록에 그 뒤 기능 SQL(bybit1·namuh1·home1·kiwoom-chart1·alert15~25)의 함수도 넣음 → 이 파일을 기능 SQL 뒤에 다시 돌려도
+--     수집기·알림 서버·앱 함수 권한이 빠지지 않음(예전엔 그 파일들을 다시 실행해야 했음). 권한을 새로 주는 곳은 없음(넓히지 않음).
 --  5. pg_net(net 스키마) 함수를 anon/authenticated 가 직접 못 부르게 회수 (cron 작업은 postgres 로 돌아서 영향 없음).
 --  6. 마지막에 점검표(SELECT) 출력: RLS 꺼진 테이블, search_path 없는 security definer, anon 이 실행 가능한 security definer.
 begin;
@@ -33,10 +35,16 @@ alter default privileges for role postgres in schema public revoke all on tables
 
 do $$
 declare r record; v_role text; v_priv text;
+ -- 허용 목록 = 저장소 SQL 파일이 스스로 그 역할에 GRANT 하는 함수 전부(2026-12-29 갱신: 그 뒤 파일들의 함수 추가).
+ -- 목록에 넣어도 권한을 주지 않음 — 이 파일은 여기 있는 함수를 회수하지 않을 뿐(c_auth 는 anon 만 회수). 그래서 기능 SQL 과 순서 상관없음.
  c_anon text[] := array['kw_push','kw_heartbeat','kw_push_balance','risk_status','risk_push','risk_day_data',
-                        'quick_review_push','review_gaps','alert_status','backup_dump'];
+                        'quick_review_push','review_gaps','alert_status','backup_dump',
+                        'kw_chart_pull','kw_chart_push','bb_cursor','bb_push','nh_push','nh_heartbeat','nh_push_balance',
+                        'revenge_push','revenge_data','flip_push','mag_status','fresh_status','newloss_status','r1_status'];
  c_auth text[] := array['kw_status','kw_register_token','kw_revoke_token','kw_clear_snapshots','hl_status','hl_set_address',
-                        'hl_clear_address','acct_hl_backfill','acct_balance_status','journal_cas','journal_restore'];
+                        'hl_clear_address','acct_hl_backfill','acct_balance_status','journal_cas','journal_restore',
+                        'kw_chart_request','kw_chart_status','bb_status','nh_status','nh_register_token','nh_revoke_token',
+                        'nh_clear_snapshots','journal_digest_put'];
  c_tables text[] := array['journal_cloud','journal_cloud_history','kw_collector','kw_snapshots','risk_state','risk_days','risk_events',
                           'risk_flows','quick_reviews','hl_watch','hl_fills','hl_funding','hl_pending','acct_snapshots','acct_hl_state',
                           'acct_hl_batch','acct_hl_pending','backup_log'];

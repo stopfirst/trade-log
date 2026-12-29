@@ -1,4 +1,7 @@
-// trade-alert 2.20.0 (alert23): 매일 복기 알림이 앱을 열기 전(일지 동기화 전)에 '거래 없음'으로 끝나던 문제 — 어제 서버가 실제 체결(HL 주계정 무기한 · 키움 주문)을 봤는데
+// trade-alert 2.22.0 (alert25, 앱 v175-pool · v179-r1sync): 텔레그램 즉시 복기의 R(청산 손익 ÷ 1R 금액)의 1R 기준액 = 앱 '1R 합산 기준'(HL + 미국 주식 + 국내 주식, Lighter 선택)과 같게.
+//   앱 설정·다른 일지 계좌 기준액·환율 = 앱이 journal_digest 에 써 둔 요약(r1_status, alert25.sql, 5분마다). 앱에서 끄거나 설정을 모르면 예전(HL 잔고만).
+//   켜졌는데 다른 일지 값·환율이 없으면 HL만 + 메시지에 이유 한 줄(pool.mjs). 손실 한도·복수매매·탄창 등 일지별 판정은 그대로. .env COMBINED_1R=0 = 2.21.0과 같음.
+// (이전) 2.20.0 (alert23): 매일 복기 알림이 앱을 열기 전(일지 동기화 전)에 '거래 없음'으로 끝나던 문제 — 어제 서버가 실제 체결(HL 주계정 무기한 · 키움 주문)을 봤는데
 //   일지(review_gaps)에 그날 거래 0건이면 '보냄' 표시 없이 REMIND_RECHECK_MIN(기본 15분)마다 다시 확인(23:00 KST까지), 일지가 차면 보냄 · REVIEW_NUDGE_AT(기본 12:00)에 안내 1번(remind.mjs).
 //   체결 확인 실패면 예전 동작 + WARN. REMIND_WAIT_JOURNAL=0 = 2.19.0과 같음. --remind-dry에 '체결 n건 / 일지 n건 / 기다림' 한 줄. SQL 변경 없음.
 // (이전) 2.19.0 (alert22): 매일 복기 알림 '일지 빈 칸'을 앱 v132-lukjournal과 같게 — 진입 코멘트 없음 · (끝난 거래) 청산 코멘트 없음(옛 칸에 글이 있으면 채움).
@@ -65,10 +68,11 @@ import * as fl from './flip.mjs';
 import * as mg from './mag.mjs';
 import * as fr from './fresh.mjs';
 import * as rk from './riskcmd.mjs';
+import * as r1 from './pool.mjs';
 const require=createRequire(import.meta.url);
 const {fetchAccountBalance}=require('./hl-balance.cjs');
 
-export const VERSION='2.21.0';
+export const VERSION='2.22.0';
 export const RULES='손실한도 판정 v1.6';
 const MIN=60000;
 const MK={US:'us',HL:'hl'};
@@ -117,7 +121,7 @@ export function readConfig(env,{needSupabase=true,needTelegram=true}={}){
    checkSec:numIn(env,'RISK_CHECK_SEC',60,60,300,{int:true}),idleSec:numIn(env,'RISK_IDLE_SEC',300,60,1800,{int:true}),pushMin:numIn(env,'RISK_PUSH_MIN',5,1,30,{int:true}),
    usFlowMin:numIn(env,'US_FLOW_MIN_USD',50,1,1e7),usStaleMin:numIn(env,'US_STALE_MIN',20,5,240,{int:true}),anchorMaxGapMin:numIn(env,'ANCHOR_MAX_GAP_MIN',20,2,120,{int:true}),
    usExtraHolidays:extra,dayBasis,riskStartDate:rsd||null,hlAddress:hlAddr?hlAddr.toLowerCase():null,
-   dailySummary:bool(env,'DAILY_SUMMARY',true),quickReview:qr.qrConfig(env).enabled,remind:rm.remindConfig(env),remindWait:rm.waitConfig(env),journal:rm.journalConfig(env),scalp:scm.scalpConfig(env),spotInBasis:bool(env,'SPOT_IN_BASIS',true),telegramHtml:bool(env,'TELEGRAM_HTML',true),zones:zoneCfg,revenge:revCfg,flip:flipCfg,mag:magCfg,fresh:fr.freshConfig(env),riskCmd:rk.readRiskCmdConfig(env),summaryTime:sm?[Number(sm[1]),Number(sm[2])]:[16,15],
+   dailySummary:bool(env,'DAILY_SUMMARY',true),quickReview:qr.qrConfig(env).enabled,r1:r1.r1Config(env),remind:rm.remindConfig(env),remindWait:rm.waitConfig(env),journal:rm.journalConfig(env),scalp:scm.scalpConfig(env),spotInBasis:bool(env,'SPOT_IN_BASIS',true),telegramHtml:bool(env,'TELEGRAM_HTML',true),zones:zoneCfg,revenge:revCfg,flip:flipCfg,mag:magCfg,fresh:fr.freshConfig(env),riskCmd:rk.readRiskCmdConfig(env),summaryTime:sm?[Number(sm[1]),Number(sm[2])]:[16,15],
    stateDir:String(env.STATE_DIRECTORY||env.ALERT_STATE_DIR||'/var/lib/trade-alert').split(':')[0]};
  }catch(e){if(e.fields)problems.push(...e.fields);else throw e;}
  if(problems.length){const e=Error('CONFIG_INCOMPLETE');e.fields=problems;throw e;}
@@ -187,7 +191,7 @@ export class SupabaseRpc{
    if(r.status===429||r.status>=500){if(attempt<2){await this.sleep(2000*2**attempt);continue;}throw Error('SUPABASE_UNAVAILABLE_'+r.status);}
    const text=await r.text();let data=null;try{data=JSON.parse(text);}catch{}
    if(r.status===401||r.status===403||/invalid collector token/.test(String(data?.message||'')))throw Error('SUPABASE_TOKEN_REJECTED');
-   if(r.status===404||/risk_status|risk_push|risk_day_data|quick_review_push|revenge_push|revenge_data|flip_push|mag_status|fresh_status|newloss_status|could not find the function/i.test(String(data?.message||'')))throw Error(name==='risk_day_data'?'SUPABASE_ALERT3_SQL_NOT_INSTALLED':name==='quick_review_push'?'SUPABASE_ALERT9_SQL_NOT_INSTALLED':/^revenge_/.test(name)?'SUPABASE_ALERT15_SQL_NOT_INSTALLED':name==='flip_push'?'SUPABASE_ALERT17_SQL_NOT_INSTALLED':name==='mag_status'?'SUPABASE_ALERT20_SQL_NOT_INSTALLED':name==='fresh_status'?'SUPABASE_ALERT21_SQL_NOT_INSTALLED':name==='newloss_status'?'SUPABASE_ALERT24_SQL_NOT_INSTALLED':'SUPABASE_SQL_NOT_INSTALLED');
+   if(r.status===404||/risk_status|risk_push|risk_day_data|quick_review_push|revenge_push|revenge_data|flip_push|mag_status|fresh_status|newloss_status|r1_status|could not find the function/i.test(String(data?.message||'')))throw Error(name==='risk_day_data'?'SUPABASE_ALERT3_SQL_NOT_INSTALLED':name==='quick_review_push'?'SUPABASE_ALERT9_SQL_NOT_INSTALLED':/^revenge_/.test(name)?'SUPABASE_ALERT15_SQL_NOT_INSTALLED':name==='flip_push'?'SUPABASE_ALERT17_SQL_NOT_INSTALLED':name==='mag_status'?'SUPABASE_ALERT20_SQL_NOT_INSTALLED':name==='fresh_status'?'SUPABASE_ALERT21_SQL_NOT_INSTALLED':name==='newloss_status'?'SUPABASE_ALERT24_SQL_NOT_INSTALLED':name==='r1_status'?'SUPABASE_ALERT25_SQL_NOT_INSTALLED':'SUPABASE_SQL_NOT_INSTALLED');
    if(!r.ok)throw Error('SUPABASE_HTTP_'+r.status);
    if(!data||typeof data!=='object')throw Error('SUPABASE_BAD_RESPONSE');
    if(data.ok===false)throw Error('SUPABASE_REJECTED_'+String(data.error||'unknown').replace(/[^a-z_]/g,'').slice(0,40));
@@ -318,6 +322,15 @@ export class Alerter{
     else this.log('WARN','신규 거래 손실 기준 조회 실패(직전 값으로): '+code.slice(0,80));}
    const sig=JSON.stringify(N.data);if(sig!==N.seen){N.seen=sig;this.log('INFO','신규 진입 중지 기준: '+['HL','US'].map(m=>m+' −'+rv.newlossPctFor(m,N.data,rc)+'%'+(Number.isFinite(N.data?.[m])?'(앱)':'(.env)')).join(' · '));}}
   return N.data;}
+ /** 2.22.0 앱 1R 합산 설정·다른 일지 계좌 기준액·환율 — 5분마다 r1_status(alert25.sql). 반환 parseR1 결과 | null(미설치·실패 → HL 잔고만) */
+ async r1Data(t){if(!this.cfg.r1||!this.cfg.r1.enabled)return null;const R=this.r1S||(this.r1S={at:0,data:null,missing:false,seen:null});
+  if(t-R.at>=5*MIN){R.at=t;try{R.data=r1.parseR1(await this.rpc.call('r1_status',{p_token:this.cfg.token}));if(R.missing)this.log('INFO','alert25.sql 확인 → 앱 1R 합산 기준을 읽습니다.');R.missing=false;}
+   catch(e){const code=String(e.message||e);if(code==='SUPABASE_ALERT25_SQL_NOT_INSTALLED'){if(!R.missing)this.log('WARN','alert25.sql이 아직 없습니다 → 즉시 복기 R은 예전처럼 HL 잔고 기준. 앱 1R 합산 기준을 따르려면 Supabase SQL Editor에서 alert25.sql을 실행하세요.');R.missing=true;R.data=null;}
+    else this.log('WARN','r1_status 실패(다음에 다시, 그동안 마지막 값): '+code.slice(0,80));}}
+  return R.data;}
+ /** 2.22.0 즉시 복기 1R 기준액(필요할 때만 부름) */
+ async r1Pool(hl,t){const P=r1.poolBasis({hl,st:await this.r1Data(t),cfg:this.cfg.r1,now:t});const sig=r1.statusText(P,this.cfg.r1);
+  if(sig!==this.r1Seen){this.r1Seen=sig;this.log(P.mode==='fallback'?'WARN':'INFO','즉시 복기 1R 기준: '+sig);}return P;}
  /** 2.21.0 복수매매 입력에 붙일 newloss 설정: {pct, denomFor(day) = 하루 한도와 같은 분모(직전 마감 → 현재 → 앱 기준액)} */
  nlFor(m,nlData,denomFor){const rc=this.cfg.revenge;if(!rc||!rc.newloss)return null;return {pct:rv.newlossPctFor(m,nlData||{},rc),denomFor};}
  async check(){
@@ -427,7 +440,7 @@ export class Alerter{
     if(subs)res.status.mag={subs:m.subs.map(x=>({name:x.name,addr:x.addr,bal:x.bal})),balSum:m.balSum,target:m.target,pct:m.pct,state:m.state,source:m.source,denomPending:m.denomPending};}
    if(FH)res.status.fresh={epoch:FH.epoch,cutoff:FH.cutoff,eq:FH.eq};
    results.push({m:'HL',res,newFlows});
-   this.qrSeen={rawFills:h.rawFills,rawFunding:h.rawFunding,equity:h.equity?.value,defaultRisk:S.journal.HL?.defaultRisk,subs:subs||[]}; // 2.6.0 즉시 복기용(판정과 무관) · 2.16.0 탄창도
+   {const eqv=h.equity?.value;this.qrSeen={rawFills:h.rawFills,rawFunding:h.rawFunding,equity:eqv,defaultRisk:S.journal.HL?.defaultRisk,subs:subs||[],pool:()=>this.r1Pool(eqv,this.now())};} // 2.6.0 즉시 복기용(판정과 무관) · 2.16.0 탄창도 · 2.22.0 1R 합산(새 청산 있을 때만)
    if(this.flip)this.flipIn={rawFills:h.rawFills,client:h.client,subs:subs||[]}; // 2.13.0 방향 전환(판정과 무관) · 2.16.0 탄창도(계정별로 판정)
    if(this.revenge){try{this.rvIn.HL=await this.hlRevengeInput(h,t,subs||[]);
      const kH=day.utcDate(t),denH=d=>{if(d===kH&&dayRealized?.denom?.value>0)return dayRealized.denom.value;try{return day.dayDenom({acct:acctH,k0:d,market:'HL',current:curH,manual:S.journal.HL?.account})?.value||null;}catch{return null;}};
@@ -461,7 +474,7 @@ export class Alerter{
   for(const msg of S.outbox){if(t-msg.at>2*3600000)continue;try{await this.deliver(msg.text);sent++;}catch(e){keep.push(msg);this.log('ERROR','텔레그램 전송 실패: '+(e.message||e)+' (다음 확인 때 다시 시도)');}}
   S.outbox=this.dryRun?[]:keep;
   for(const [k,v] of Object.entries(S.sent))if(v<t-45*86400000)delete S.sent[k];
-  if(this.qr){try{await this.qr.afterCheck(this.qrSeen,t);for(const x of this.qrSeen?.subs||[])await this.qr.afterCheck({rawFills:x.rawFills,rawFunding:x.rawFunding,equity:this.qrSeen.equity,defaultRisk:this.qrSeen.defaultRisk},t);}catch(e){this.log('WARN','즉시 복기 처리 실패(손실 한도 알림과 무관): '+String(e.message||e).slice(0,80));}}
+  if(this.qr){try{await this.qr.afterCheck(this.qrSeen,t);for(const x of this.qrSeen?.subs||[])await this.qr.afterCheck({rawFills:x.rawFills,rawFunding:x.rawFunding,equity:this.qrSeen.equity,defaultRisk:this.qrSeen.defaultRisk,pool:this.qrSeen.pool},t);}catch(e){this.log('WARN','즉시 복기 처리 실패(손실 한도 알림과 무관): '+String(e.message||e).slice(0,80));}}
   if(this.revenge){try{await this.revenge.afterCheck(this.rvIn,t);}catch(e){this.log('WARN','복수매매 알림 처리 실패(손실 한도 알림과 무관): '+String(e.message||e).slice(0,80));}}
   if(this.flip){try{await this.flip.afterCheck(this.flipIn?.rawFills||null,this.flipIn?.client||null,t);for(const x of this.flipIn?.subs||[])await this.flip.afterCheck(x.rawFills,x.client,t);}catch(e){this.log('WARN','방향 전환 알림 처리 실패(손실 한도 알림과 무관): '+String(e.message||e).slice(0,80));}}
   if(this.magAlert){try{await this.magAlert.afterCheck(this.magLast?.model||null,t);}catch(e){this.log('WARN','탄창 알림 처리 실패(손실 한도 알림과 무관): '+String(e.message||e).slice(0,80));}}
@@ -549,6 +562,7 @@ export class Alerter{
   this.log('INFO',`trade-alert ${VERSION} 시작 · ${RULES} · 하루 한도 ${c.dayBasis==='realized'?'실현손익÷전일 마감(HL UTC 00:00) · 주·월(÷ 기간 시작 직전 마감)·연속 실현손익(alert5.sql 있으면)':'자산 변화(v1.2)'} · US ${fmtL(c.limits.US)} · HL ${fmtL(c.limits.HL)} · 연속 손실 ${c.streakDays}일(≤−${c.streakLossPct}%)→${c.streakStopDays}거래일 · 재시작 위험 ×${c.restartFactor} · ${c.checkSec}초마다`+(c.riskStartDate?` · 한도 기준일 ${c.riskStartDate}(HL UTC 00:00 · US 그 날짜 거래일)부터`:'')+` · 텔레그램 즉시 복기 ${c.quickReview?'켜짐(HL 청산, alert9.sql 필요)':'꺼짐(QUICK_REVIEW=0)'}`+` · 매일 복기 알림 ${c.remind.enabled?c.remind.atText+' KST(alert11.sql 필요)':'꺼짐(REVIEW_REMIND=0)'}`);
   const rc=c.revenge;
   this.log('INFO',`복수매매 차단 알림 ${rc.enabled?'켜짐':'꺼짐(REVENGE_ALERT=0)'}`+(rc.enabled?` · 쿨다운 ${rc.cooldownMin||'끔'}분 · ${rc.newloss?`신규 진입 중지 신규 거래 −${rc.newlossPct}%(.env 기본 · 앱 v149Pct 있으면 그 값, alert24.sql)`:`오늘은 여기까지 ${rc.streakMax?rv.streakWord(rc.streakMode)+' '+rc.streakMax+'회'+(rc.streakMode==='count'?'(횟수, DAILY_LOSS_STREAK_MODE=count)':'(이익 청산이면 리셋)'):'끔'}(NEWLOSS_V149=0)`} · US 갈아타기 ${rc.usSwitch?'켬':'끔'} · 위험 증가 ${rc.riskUp?'켬':'끔'} · 기록 alert15.sql`:''));
+  {const q=c.r1;this.log(q.bad?'WARN':'INFO',`즉시 복기 1R 기준 ${q.enabled?'앱 설정 따름(앱 1R 합산 켬 → HL + 미국 주식 + 국내 주식, alert25.sql 필요 · 끔/모름 → HL 잔고만)':'HL 잔고만(COMBINED_1R=0)'}`+(q.bad?` · COMBINED_1R='${q.raw}' 형식 오류 → auto`:''));}
   this.log('INFO',`매일 복기 알림 일지 빈 칸 기준 ${c.journal.v132?'앱 v132(진입 코멘트 · 끝난 거래 청산 코멘트, 옛 칸 글 있으면 채움) · alert22.sql 필요(없으면 예전 기준)':'예전(진입 근거·스탑 이유·손익비·가격 반응·TF — JOURNAL_V132=0)'}`);
   {const w=c.remindWait,bad=[w.nudgeBad?`REVIEW_NUDGE_AT='${w.nudgeRaw}' 형식 오류 → 12:00`:'',w.recheckBad?`REMIND_RECHECK_MIN='${w.recheckRaw}' (10~60) 오류 → 15분`:''].filter(Boolean).join(' · ');
    this.log(bad?'WARN':'INFO',`매일 복기 알림 일지 동기화 기다림 ${c.remind.enabled?(w.enabled?`켜짐 · 어제 체결이 있는데 일지에 그날 거래가 없으면 ${w.recheckMin}분마다 다시 확인(23:00 KST까지) · 안내 ${w.nudge?w.nudgeText+' KST 1번':'끔(REVIEW_NUDGE_AT=0)'}`:'꺼짐(REMIND_WAIT_JOURNAL=0 — 2.19.0과 같음)'):'(복기 알림 꺼짐)'}${bad?' · '+bad:''}`);}
@@ -712,12 +726,16 @@ export async function main(argv=process.argv.slice(2),env=process.env){
  const dryRun=argv.includes('--dry-run');
  if(argv.includes('--test')){
   let cfg;try{cfg=readConfig(env,{needSupabase:false});}catch(e){explainConfig(e,log);return 2;}
-  let text='';const T=`✅ trade-alert ${VERSION} 테스트 · ${RULES}`;
-  try{const a=new Alerter(env,{dryRun:true,log,out:()=>{}});await a.init();const r=await a.check();text=r.statuses.length?a.testText(r.statuses):fmt.card(T,['판정할 시장 없음: 키움 수집 스냅샷·HL 주소가 없습니다']);}
+  let text='',hlEqTest=null;const T=`✅ trade-alert ${VERSION} 테스트 · ${RULES}`;
+  try{const a=new Alerter(env,{dryRun:true,log,out:()=>{}});await a.init();const r=await a.check();hlEqTest=Number(a.qrSeen?.equity)>0?Number(a.qrSeen.equity):null;text=r.statuses.length?a.testText(r.statuses):fmt.card(T,['판정할 시장 없음: 키움 수집 스냅샷·HL 주소가 없습니다']);}
   catch(e){text=fmt.card(T,['Supabase 확인 실패: '+(e.fields?'.env 미입력 '+e.fields.join(', '):String(e.message||e))]);}
   try{await new Telegram(cfg.bot,cfg.chat,fetch,undefined,{html:cfg.telegramHtml}).send(text);console.log('테스트 메시지를 보냈습니다.\n'+text);
    if(cfg.quickReview){let q='꺼짐';try{const p=new qr.QuickReview({tg:null,rpc:new SupabaseRpc(cfg),token:cfg.token,chat:cfg.chat,log:()=>{},now:Date.now,state:()=>({}),save:async()=>{}});q=(await p.probe())?'켜짐 · alert9.sql 확인됨':'켜짐 · alert9.sql 없음(실행하면 다음 청산부터 질문)';}catch{q='켜짐 · 확인 실패';}console.log('텔레그램 즉시 복기: '+q);}
    else console.log('텔레그램 즉시 복기: 꺼짐 (QUICK_REVIEW=0)');
+   if(cfg.quickReview){let q;if(!cfg.r1.enabled)q=r1.statusText(null,cfg.r1);else{try{const st=r1.parseR1(await new SupabaseRpc(cfg).call('r1_status',{p_token:cfg.token}));const hl=hlEqTest;
+     q='alert25.sql 확인됨 · '+(hl>0?r1.statusText(r1.poolBasis({hl,st,cfg:cfg.r1,now:Date.now()}),cfg.r1):'앱 '+(st.app?(st.app.on?'켜짐':'꺼짐'):'설정 모름')+` · 요약 ${Object.keys(st.digests).join('·')||'없음'} · 환율 ${st.fx?st.fx.rate.toFixed(2)+'원':'없음'}`);}
+    catch(e){q=/ALERT25/.test(String(e.message))?'alert25.sql 없음 → HL 잔고만':'확인 실패: '+String(e.message||e).slice(0,60);}}
+    console.log('즉시 복기 1R 기준: '+q);}
    if(cfg.remind.enabled){let q;try{const dy=rm.prevDate(rm.kstParts(Date.now()).date),d=await new SupabaseRpc(cfg).call('review_gaps',{p_token:cfg.token,p_since:dy});let ns=0;const rows=rm.pick(d.journal,dy,{scalp:cfg.scalp,onScalp:()=>ns++});
     const sq=!cfg.scalp.enabled?' · 단타 제외 꺼짐(SCALP_MIN=0)':scm.hasScalpData(d.journal)?` · alert18.sql 확인됨 · 단타 제외 켜짐(앱 기준, 없으면 ${cfg.scalp.min}분)${ns?` · 어제 단타 ${ns}건 제외`:''}`:' · alert18.sql 없음(단타 제외 안 됨 — 예전처럼 알림)';
     const jq=!cfg.journal.v132?' · 일지 빈 칸 예전 기준(JOURNAL_V132=0)':rm.hasV132Data(d.journal)?' · alert22.sql 확인됨(앱 v132 기준)':' · alert22.sql 없음(일지 빈 칸 예전 기준)';
