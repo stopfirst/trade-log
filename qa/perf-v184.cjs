@@ -96,7 +96,11 @@ const scroll=(p,sel)=>p.evaluate(async sel=>{const el=sel?document.querySelector
   r.tabDash=await tab('dashboard');await page.waitForTimeout(800);
   Object.assign(r,await page.evaluate(()=>{const t=performance.now();renderAll();return {renderAll:Math.round(performance.now()-t)};}));
   const i0=await page.evaluate(()=>({f:__inst.fires,req:Object.values(__req).reduce((a,b)=>a+b,0),lt:__lt.length,ls:__lt.reduce((a,x)=>a+x[1],0)}));
+  if(process.env.PROF==='idle'){await cdp.send('Profiler.enable');await cdp.send('Profiler.setSamplingInterval',{interval:300});await cdp.send('Profiler.start');}
   await page.waitForTimeout(20000);
+  if(process.env.PROF==='idle'){const pr=(await cdp.send('Profiler.stop')).profile;const dt={};pr.samples.forEach((id,i)=>{dt[id]=(dt[id]||0)+(pr.timeDeltas[i]||0);});const self={};pr.nodes.forEach(n=>{const kk=(n.callFrame.functionName||'(anon)')+':'+n.callFrame.lineNumber;self[kk]=(self[kk]||0)+(dt[n.id]||0)/1000;});
+   const incl={};const nodeBy={};pr.nodes.forEach(n=>nodeBy[n.id]=n);const tot=id=>{const n=nodeBy[id];let t=dt[id]||0;for(const c of n.children||[])t+=tot(c);const kk=(n.callFrame.functionName||'(anon)')+':'+n.callFrame.lineNumber;incl[kk]=(incl[kk]||0)+t/1000;return t;};tot(pr.nodes[0].id);
+   console.log(JSON.stringify({self:Object.entries(self).filter(e=>!/idle|program|garbage/.test(e[0])).sort((a,b)=>b[1]-a[1]).slice(0,50).map(([kk,v])=>kk+' '+v.toFixed(0)),incl:Object.entries(incl).filter(e=>!/idle|program|garbage|root/.test(e[0])).sort((a,b)=>b[1]-a[1]).slice(0,150).map(([kk,v])=>kk+' '+v.toFixed(0))},null,1));process.exit(0);}
   Object.assign(r,await page.evaluate(i0=>({fires20:__inst.fires-i0.f,req20:Object.values(__req).reduce((a,b)=>a+b,0)-i0.req,lt20:__lt.length-i0.lt,ltSum20:__lt.reduce((a,x)=>a+x[1],0)-i0.ls,reqHosts:{...__req}}),i0));
   await cdp.send('Emulation.setCPUThrottlingRate',{rate:1});
   runs.push(r);console.error(label,k,JSON.stringify(r));

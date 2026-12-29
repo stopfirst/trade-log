@@ -1626,4 +1626,11 @@ module.exports = {
     A.eq('pick.pick', { old: { src: '이 기기', m: -120 }, same: { src: '클라우드', m: -127 } });
     A.eq('app', { had: false, r1: 'v184wait', n1: 0, adopted: 'eNewQA', r2: 'put', putFresh: 'eNewQA', hold: 1 });
   } },
+  /* v184 성능 예산(느슨): 거래 850건 폰 화면 renderAll 중앙값 < 3000ms · 거래 기록 탭 < 4000ms · 변경 없는 동기화 건너뛰기(저장·revision·편집·강제면 안 건너뜀) */
+  t187: { check(A, o) {
+    A.eq('errors', []);
+    for (const k of ['on', 'off']) { A.eq(k + '.n', 850); if (!(o[k] && o[k].render < 3000)) A.eq(k + '.render', '< 3000ms'); if (!(o[k] && o[k].tab < 4000)) A.eq(k + '.tab', '< 4000ms'); }
+    A.eq('on.skip', { ready: true, fn: true, s1: true, s2: false, s3: false, s4: false, s5: false, st: 'ok', perf: true });
+    A.eq('off.skip.s1', false); A.eq('off.skip.perf', false);
+  } },
 };
