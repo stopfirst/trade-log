@@ -1515,4 +1515,14 @@ module.exports = {
     }
     A.eq('off.calc', { amount: 367.75, pct: 2.024, rows: 4 }); A.eq('off.dbg.applied', false); A.eq('off.vis.old', true); A.eq('off.vis.big', false);
   } },
+  t177: { check(A, o) {
+    const ON = ['최대 일손실', '거래일 평균 실현손익'], ALL = ['가장 좋았던 셋업', '가장 부진한 셋업', ...ON];
+    for (const j of ['hl', 'us', 'namuh', 'lighter']) for (const W of ['1440', '390']) {
+      const k = j + W, f = j + 'Off' + W;
+      A.eq(k + '.d.on', true); A.eq(k + '.d.rows', ALL); A.eq(k + '.d.shown', ON); A.eq(k + '.d.hidden', 2); A.eq(k + '.d.st.err', ''); A.eq(k + '.over', false);
+      A.eq(f + '.d.on', false); A.eq(f + '.d.shown', ALL); A.eq(f + '.d.hidden', 0); A.eq(f + '.over', false);
+      A.eq(k + '.calc', ['돌파:0.6', '키움 자동기록:-0.2']); A.eq(f + '.calc', ['돌파:0.6', '키움 자동기록:-0.2']);
+      A.eq(k + '.vals.length', 2); A.eq(k + '.vals', (o[f] || {}).vals);
+    }
+  } },
 };
