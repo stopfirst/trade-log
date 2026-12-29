@@ -1,8 +1,8 @@
-// 나무증권 클라우드 수집기 (매매일지 v173 '국내 주식' 일지). Lightsail 에서 systemd 로 돌며
+// 나무증권 클라우드 수집기 1.0.2 (매매일지 v173 '국내 주식' 일지). Lightsail 에서 systemd 로 돌며
 // 나무 Open API 조회 전용 경로(주문체결 조회·잔고·기간손익 상세·계좌 목록)만 읽어 Supabase nh_push RPC 로 올립니다.
 // 주문·정정·취소 API 는 코드에 없음(namuh.mjs READ_PATHS 허용 목록). 앱키·시크릿은 이 서버 .env 에만.
 // Supabase 쪽은 publishable(anon) 키 + 수집기 토큰(kwc_… 형식, 앱 '국내 주식' 일지 설정에서 만듦)만. service_role 키는 거부.
-import {VERSION,MIN,DAY,MASTER_URL,NamuhClient,NamuhError,TokenStore,accountHash,checkDate,ymd,kstDate,kstParts,parseMaster,normalizeOrder,normalizeRealized,normalizeBalance,accountTotal,fillSummary,taxRates,code} from './namuh.mjs';
+import {VERSION,MIN,DAY,MASTER_URL,NamuhClient,NamuhError,TokenStore,accountHash,checkDate,dec,ymd,kstDate,kstParts,parseMaster,normalizeOrder,normalizeRealized,normalizeBalance,accountTotal,fillSummary,taxRates,code} from './namuh.mjs';
 import {readFile,writeFile,mkdir,rename,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
@@ -65,6 +65,9 @@ export class Collector{
   this.sent=new Map();this.lastError=null;this.ticks=0;this.closeDone=null;this.lastBalance=null;
  }
  async account(){if(this.acct&&this.now()-this.acctAt<6*3600000)return this.acct;const a=await this.api.account(this.cfg.account);
+  if(!this.pickLogged){this.pickLogged=true;this.log(a.note?'WARN':'INFO',`나무 계좌 **${a.picked} 사용 (acct_type ${a.type||'빈 값'} · ${a.how}${a.note?' · '+a.note:''})`);}
+  /* 1.0.2: 운영 계좌가 여럿인데 NAMUH_ACCOUNT 가 비었으면 한 번만 경고(끝 2자리만) */
+  if(!this.cfg.account&&a.count>1&&!this.multiWarned){this.multiWarned=true;this.log('WARN',`나무 운영 계좌 ${a.count}개(${a.list.filter(x=>x.type==='01'||x.type==='02').map(x=>'**'+x.tail+' '+x.type).join(', ')}) · NAMUH_ACCOUNT 비어 있어 **${a.picked}(${a.type}) 사용 · 다른 계좌면 .env 에 NAMUH_ACCOUNT=끝자리 넣고 재시작`);}
   if(this.acctHash&&this.acctHash!==accountHash(a.acct))throw new NamuhError('NAMUH_ACCOUNT_CHANGED');this.acct=a.acct;this.acctHash=accountHash(a.acct);this.acctAt=this.now();this.acctCount=a.count;return this.acct;}
  /* 종목 마스터: 하루 한 번(파일 캐시). 실패해도 수집은 계속(응답의 종목명 사용) */
  async loadMaster(){
@@ -133,6 +136,23 @@ export class Collector{
   this.lastError=null;return out;
  }
  interval(ph){return ph==='session'?this.cfg.sessionSec:ph==='weekend'?this.cfg.weekendSec:this.cfg.offSec;}
+ /* 1.0.2: 진단(--diag) — 조회 전용 경로만 한 번씩. 계좌는 끝 2자리·구분만, 요약(Output_0)은 숫자 칸 이름=값만(계좌번호·이름·코드 칸 뺌). Supabase 전송 없음 */
+ async diag(){const out=[],TYPE={'01':'운영 일반','02':'운영 주문대리인','03':'모의투자'};
+  out.push(`나무 수집기 v${VERSION} 진단 · 조회 전용 · NAMUH_ACCOUNT ${this.cfg.account?'끝자리 '+this.cfg.account.slice(-2)+' 지정':'비어 있음'}`);
+  let a=null;try{a=await this.api.account(this.cfg.account);}catch(e){out.push('계좌 선택 실패 · '+(e.code||e.message)+(e.detail?' · '+e.detail:''));if(e.list)a={list:e.list,failed:true};else{const l=this.api.lastFail;if(l)out.push(`  ${l.path} HTTP ${l.http}${l.code?' '+l.code:''}${l.msg?' '+l.msg:''}`);return out;}}
+  out.push(`acctinfo 계좌 ${a.list.length}개:`);for(const [i,x] of a.list.entries())out.push(`  #${i+1} **${x.tail} · acct_type ${x.type||'?'} (${TYPE[x.type]||'알 수 없음'}) · 모양 ${x.shape||'-'} (${x.len}자리)${x.prod?' · '+x.prod:''}${x.keys&&x.keys.length?' · 다른 칸 '+x.keys.join(','):''}${!a.failed&&i===a.index?'  ← 선택':''}`);
+  if(a.failed)return out;
+  out.push(`선택: **${a.picked} (acct_type ${a.type||'빈 값'} ${TYPE[a.type]||''} · ${a.how})${a.note?' · '+a.note:''}`);this.acct=a.acct;this.acctHash=accountHash(a.acct);this.acctAt=this.now();
+  const acct=a.acct,BAD_KEY=/(^|_)(act|acct|cust)(_|$)|^act|_no$|_nm$|name|_cd$|_dt$/i;
+  const nums=o=>{const r=[];if(!o||typeof o!=='object'||Array.isArray(o))return r;for(const [k,v] of Object.entries(o)){if(BAD_KEY.test(k))continue;const d=dec(v);if(d==null)continue;if(d.replace(/^-/,'').length>=8&&acct.includes(d.replace(/^-/,'')))continue;r.push(`${k}=${d}`);}return r;};
+  const show=async(label,path,input,block)=>{try{const p=await this.api.pages(path,input,block);
+    const o0=[p.last,p.first].map(x=>x&&x.data&&x.data.Output_0).find(x=>x&&typeof x==='object'&&!Array.isArray(x));
+    out.push(`${label} (${path}) · rsp_cd ${p.last&&p.last.code||'-'} · ${block} ${p.rows.length}행 · Output_0 ${o0?'있음':'없음'}`);
+    const n=nums(o0);for(let i=0;i<n.length;i+=6)out.push('  '+n.slice(i,i+6).join('  '));}
+   catch(e){const l=this.api.lastFail;out.push(`${label} 실패 · ${e.code||e.message}${l?` · ${l.path} HTTP ${l.http}${l.code?' '+l.code:''}${l.msg?' '+l.msg:''}`:''}`);}};
+  await show('잔고조회','/krstock/inquiry/v1/balance',{act_no:acct,bnc_bse_cd:'1',ltg_aot_dit_cd:'9',aet_bse:'1',qut_dit_cd:'UNT',aly_qut_cd:'2'},'Output_1');
+  await show('자산현황조회','/krstock/inquiry/v1/assetStatus',{act_no:acct,eal_aly_cd:'2',aet_bse:'1',qut_dit_cd:'UNT',aly_qut_cd:'2'},'Output_1');
+  out.push(`토큰 새로 받음 ${this.api.issued}번 · 요청 ${this.api.count}건`);return out;}
  /* 과거 채우기: 평일만, 오래된 날짜부터. 주문·실현 둘 다 없으면 안 올림(pushEmpty 면 올림) */
  async backfill(from,to,{pushEmpty=false,delayMs=1500,includeWeekends=false}={}){
   checkDate(from);checkDate(to);if(from>to)throw Error('BACKFILL_RANGE');const minD=kstDate(this.now()-364*DAY);if(from<minD)throw Error('BACKFILL_TOO_OLD '+minD);
@@ -150,8 +170,11 @@ export class Collector{
 const BACKOFF={NAMUH_AUTH_ERROR:[30*MIN,60*MIN],NAMUH_RATE_LIMIT:[2*MIN,15*MIN],NAMUH_NETWORK_ERROR:[MIN,10*MIN],NAMUH_UNAVAILABLE:[2*MIN,15*MIN],NAMUH_GATEWAY_ERROR:[5*MIN,30*MIN],
  SUPABASE_TOKEN_REJECTED:[10*MIN,30*MIN],SUPABASE_SQL_NOT_INSTALLED:[10*MIN,30*MIN],NAMUH_ACCOUNT_CHANGED:[60*MIN,60*MIN],NAMUH_NO_ACCOUNT:[60*MIN,60*MIN],NAMUH_ACCOUNT_PICK:[60*MIN,60*MIN]};
 export function backoffFor(code,failures){const [a,b]=BACKOFF[code]||[MIN,10*MIN];return Math.min(b,a*2**Math.max(0,failures-1));}
-export const HELP={NAMUH_AUTH_ERROR:'나무 앱키·시크릿이 틀렸거나 만료/해지되었습니다(.env NAMUH_APPKEY·NAMUH_APPSECRET 확인). 토큰은 30분 뒤에 다시 받습니다(재발급마다 보안 알림이 가므로 자주 받지 않음).',
- NAMUH_RATE_LIMIT:'나무 호출 한도(초당 5건)에 걸렸습니다. 같은 토큰으로 잠시 뒤 다시 합니다.',NAMUH_NO_ACCOUNT:'계좌 목록에 운영 일반 계좌(acct_type 01)가 없습니다.',NAMUH_ACCOUNT_PICK:'.env NAMUH_ACCOUNT(계좌 끝자리)와 맞는 01 계좌가 하나가 아닙니다.',
+export const HELP={NAMUH_AUTH_ERROR:'나무가 접근 토큰을 거부했습니다(새로 받은 토큰도 거부되면 앱키·시크릿이 틀렸거나 만료/해지 — .env NAMUH_APPKEY·NAMUH_APPSECRET 확인). 토큰은 30분 뒤에 다시 받습니다(재발급마다 보안 알림이 가므로 자주 받지 않음).',
+ NAMUH_ACCOUNT_TYPE:'.env NAMUH_ACCOUNT 계좌가 운영(acct_type 01·02) 계좌가 아닙니다(03 = 모의투자). --diag 로 계좌 목록을 확인하세요.',
+ SUPABASE_REJECTED_account_mismatch:'이 수집기 토큰은 다른 계좌로 이미 연결돼 있습니다(NAMUH_ACCOUNT 를 바꿨다면 README 의 계좌 바꾸기: 앱에서 토큰 해제 → 새 토큰 → .env NH_COLLECTOR_TOKEN).',
+ SUPABASE_REJECTED_account_mismatch_existing_rows:'예전 계좌의 스냅샷이 남아 있습니다(README 의 계좌 바꾸기: nh_clear_snapshots 후 새 토큰).',
+ NAMUH_RATE_LIMIT:'나무 호출 한도(초당 5건)에 걸렸습니다. 같은 토큰으로 잠시 뒤 다시 합니다.',NAMUH_NO_ACCOUNT:'계좌 목록에 운영 계좌(acct_type 01·02)가 없습니다.',NAMUH_ACCOUNT_PICK:'.env NAMUH_ACCOUNT(계좌 끝자리)와 맞는 운영(01·02) 계좌가 하나가 아닙니다(--diag 로 목록 확인).',
  NAMUH_ACCOUNT_CHANGED:'처음 연결한 계좌와 다른 계좌가 잡혔습니다. 계좌를 바꾸려면 README 의 계좌 바꾸기를 보세요.',SUPABASE_SQL_NOT_INSTALLED:'Supabase SQL Editor 에서 namuh1.sql 을 먼저 실행하세요.',
  SUPABASE_TOKEN_REJECTED:'수집기 토큰이 거부되었습니다(앱 국내 주식 일지에서 토큰을 새로 만들었다면 .env NH_COLLECTOR_TOKEN 도 바꾸세요).',NAMUH_API_ERROR:'나무가 조회를 거절했습니다(로그의 사유 확인).'};
 
@@ -160,6 +183,7 @@ async function main(){
  let c;try{c=new Collector(process.env,{log});}catch(e){
   const m={CONFIG_SECRET_KEY_REFUSED:'SUPABASE_KEY 에 secret/service_role 키는 쓸 수 없습니다. Publishable key 를 넣으세요.',CONFIG_NAMUH_KEY:'.env 에 NAMUH_APPKEY / NAMUH_APPSECRET 를 넣으세요(sudo nano /opt/namuh-collector/.env).',CONFIG_COLLECTOR_TOKEN:'.env 의 NH_COLLECTOR_TOKEN 이 비었거나 형식이 틀렸습니다(앱 국내 주식 일지 → 설정 → 수집 · 토큰 만들기).',CONFIG_NAMUH_BASE:'NAMUH_BASE 는 운영 주소(https://api.nhplug.com:8443)만 됩니다.'}[e.message];
   log('ERROR','설정 오류 '+e.message+(m?' · '+m:''));process.exit(78);}
+ if(argv.includes('--diag')){try{for(const l of await c.diag())log('INFO',l);process.exit(0);}catch(e){log('ERROR','진단 실패 '+(e.code||e.message));process.exit(1);}}
  const bi=argv.indexOf('--backfill');
  if(bi>=0){const from=argv[bi+1],to=argv[bi+2]&&!argv[bi+2].startsWith('--')?argv[bi+2]:kstDate(Date.now()-DAY);const di=argv.indexOf('--delay-ms');
   try{const r=await c.backfill(from,to,{pushEmpty:argv.includes('--push-empty'),includeWeekends:argv.includes('--include-weekends'),delayMs:di>=0?Math.max(300,Number(argv[di+1])||1500):1500});
