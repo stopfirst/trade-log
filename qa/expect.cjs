@@ -1529,9 +1529,22 @@ module.exports = {
     const ON = ['123456=56', 'KODEX 200=KO', 'SK하이닉스=SK', '삼성 직접=삼성', '삼성전자=삼성', '카카오=카카'];
     const OFF = ['123456=12', 'KODEX 200=06', 'SK하이닉스=00', '삼성 직접=삼성', '삼성전자=00', '카카오=03'];
     A.eq('errors', []);
-    for (const k of ['namuh1440', 'namuh390']) { A.eq(k + '.rec', ON); A.eq(k + '.cal', ON); A.eq(k + '.dbg.on', true); A.eq(k + '.dbg.st.err', ''); A.eq(k + '.over', false); A.eq(k + '.calOver', false); A.eq(k + '.ver', ['v178', 'v178-badge']); }
+    for (const k of ['namuh1440', 'namuh390']) { A.eq(k + '.rec', ON); A.eq(k + '.cal', ON); A.eq(k + '.dbg.on', true); A.eq(k + '.dbg.st.err', ''); A.eq(k + '.over', false); A.eq(k + '.calOver', false); A.eq(k + '.ver', ['v179', 'v179-r1sync']); }
     A.eq('namuhOff1440.rec', OFF); A.eq('namuhOff1440.cal', OFF); A.eq('namuhOff1440.dbg.on', false); A.eq('namuhOff1440.dbg.kr', 0);
     for (const k of ['hl1440', 'hl390', 'lighter390']) { A.eq(k + '.rec', ['BTC=BT', 'ETH=ET', 'hype=HY']); A.eq(k + '.cal', ['BTC=BT', 'ETH=ET', 'hype=HY']); A.eq(k + '.dbg.on', false); A.eq(k + '.dbg.kr', 0); A.eq(k + '.over', false); }
     A.eq('us1440.rec', ['AAPL=AA', 'NVDA=NV']); A.eq('us1440.cal', ['AAPL=AA', 'NVDA=NV']); A.eq('us1440.dbg.on', false); A.eq('us1440.dbg.kr', 0);
+    } },
+  t179: { check(A, o) {
+    A.eq('errors', []); A.eq('ver', ['v179', 'v179-r1sync']);
+    A.eq('hl.scope', 'HL'); A.eq('hl.acct', 10000); A.eq('hl.r1.on', true); A.eq('hl.r1.lighter', false); A.eq('hl.r1.fx.rate', 1450.25);
+    A.eq('hlPut.scope', 'HL'); A.eq('hlPut.r1.on', true); A.eq('hlPut.r1.fx.rate', 1450.25);
+    A.eq('hl.keys', o.off.keys.filter(k => k !== 'r1'));
+    A.eq('box', true);
+    A.eq('clickOff.local.on', false); A.eq('clickOff.put.on', false); A.eq('clickOff.save', 1);
+    A.eq('clickOn.local.on', true); A.eq('clickOn.put.on', true); A.eq('clickOn.save', 2);
+    A.eq('clickLighter.local.lighter', true); A.eq('clickLighter.put.lighter', true); A.eq('clickLighter.local.on', true);
+    A.eq('dbg.on', true); A.eq('dbg.err', ''); A.eq('dbg.add', true); A.eq('hlOver', false);
+    A.eq('namuh.scope', 'NAMUH'); A.eq('namuh.r1.on', true); A.eq('namuh.r1.fx', null); A.eq('namuhPut.scope', 'NAMUH'); A.eq('namuhPut.r1.on', true);
+    A.eq('off.r1', 'none'); A.eq('offDbg.on', false); A.eq('offDbg.save', 0); A.eq('offDbg.local', false);
   } },
 };

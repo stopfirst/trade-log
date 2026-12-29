@@ -6,6 +6,7 @@
 //  거래 키: ref = 'hl:<청산 체결 tid>' — 앱 거래의 청산 체결(fills[].fillId)에 같은 tid가 있음(core.cjs project()가 청산 체결을 기존 거래 fills에 기록).
 //  버튼 응답 = getUpdates 롱폴링(서비스 안 별도 루프), TELEGRAM_CHAT_ID 대화방에서 온 것만 받음.
 //  alert9.sql이 없으면 로그 1회 후 질문하지 않음(손실 한도 알림은 그대로). .env QUICK_REVIEW=0이면 전부 끔.
+import {footText} from './pool.mjs';
 export const VIOLATIONS=['추격','계획 외 진입','과도한 위험 배정','손절 지연','청산 규칙 미준수']; // = 앱 index.html OPTIONS.violations (v37 스모크가 대조)
 export const ALLOWED_UPDATES=['message','channel_post','my_chat_member','callback_query']; // message 계열도 유지 → 서비스를 멈추면 --find-chat 그대로 동작
 const MIN=60000,HOUR=3600000,DAY=86400000;
@@ -54,7 +55,8 @@ export const DIR_KO={long:'롱',short:'숏'};
 export function rText(r){return Number.isFinite(r)?(r>0?'+':r<0?'−':'')+Math.abs(r).toFixed(1)+'R':null;}
 export function headLine(it,emoji='📝'){const r=rText(it.r);return `${emoji} ${it.coin} ${DIR_KO[it.direction]} 청산 · ${usd(it.pnl)}${r?' ('+r+')':''}${emoji==='📝'?' · 복기':''}`;}
 function detailLines(it){const L=[`청산: ${kst(it.time)} KST${it.openTime?' · 진입 '+kst(it.openTime)+' KST':''}`];if(it.partial)L.push('손익: 조회 범위 안 체결만 합산(앱 값과 다를 수 있음)');return L;}
-function rFoot(it){return it.rUnit?`※ R = 기본 위험 ${it.riskPct}% × 잔고 $${Math.round(it.equity).toLocaleString('en-US')} 기준(1R $${it.rUnit.toFixed(2)}) · 앱의 초기 1R과 다를 수 있음`:null;}
+// 2.22.0: 꼬리 줄은 pool.mjs footText(앱 1R 합산을 썼으면 합산 내역, 켜졌는데 못 썼으면 그 이유, 아니면 예전 글 그대로)
+function rFoot(it){return footText(it);}
 /** 메시지 화면(text + inline keyboard). screen: ask | later | pick | done */
 export function view(it){
  const id=it.tid,kb=[];let rows;
@@ -90,7 +92,8 @@ export class QuickReview{
    else this.log('WARN','즉시 복기 저장소 확인 실패(다음 청산 때 다시): '+c.slice(0,80));}
   this.sqlAt=t;return this.sql==='ok';
  }
- /** check() 끝에서 호출. h = {rawFills, rawFunding, equity, defaultRisk}. 판정에는 관여하지 않음. */
+ /** check() 끝에서 호출. h = {rawFills, rawFunding, equity, defaultRisk, pool?}. 판정에는 관여하지 않음.
+  *  2.22.0: pool = async () => pool.mjs poolBasis 결과(앱 1R 합산). 새 청산이 있을 때만 부름. 합산을 쓰면 1R 금액 = 합산 × 위험 %. */
  async afterCheck(h,t=this.now()){
   const Q=this.S;
   for(const [k,it] of Object.entries(Q.items))if(t-(it.time||0)>14*DAY)delete Q.items[k];
@@ -100,9 +103,13 @@ export class QuickReview{
   if(!fresh.length)return 0;
   if(!(await this.probe()))return 0;
   let n=0;const eq=Number(h.equity),rp=Number(h.defaultRisk);
+  let P=null;if(typeof h.pool==='function'){try{P=await h.pool();}catch(e){P=null;this.log('WARN','1R 합산 기준 계산 실패 → HL 잔고만: '+String(e.message||e).slice(0,80));}}
+  const pv=P&&P.mode==='pool'&&Number(P.value)>0?Number(P.value):null,base=pv||eq;
+  const pool=P&&(P.mode==='pool'||P.mode==='fallback')?{mode:P.mode,value:P.value,reason:P.reason,stale:P.stale,missing:[...(P.missing||[])],fx:P.fx?{rate:P.fx.rate,at:P.fx.at}:null,
+   parts:(P.parts||[]).map(x=>({scope:x.scope,label:x.label,cur:x.cur,acct:x.acct,stale:x.stale}))}:null;
   for(const c of fresh){
-   const rUnit=eq>0&&rp>0?eq*rp/100:null;
-   const it={...c,r:rUnit?c.pnl/rUnit:null,rUnit,riskPct:rp>0?rp:null,equity:eq>0?eq:null,screen:'ask',sel:[],decision:null,saved:false,askedAt:t};
+   const rUnit=base>0&&rp>0?base*rp/100:null;
+   const it={...c,r:rUnit?c.pnl/rUnit:null,rUnit,riskPct:rp>0?rp:null,equity:eq>0?eq:null,...(pool?{pool}:{}),screen:'ask',sel:[],decision:null,saved:false,askedAt:t};
    try{const m=await this.tg.api('sendMessage',{chat_id:this.chat,...view(it),disable_web_page_preview:true});it.msgId=m?.message_id??null;Q.items[c.tid]=it;n++;
     this.log('INFO',`즉시 복기 질문: ${c.coin} ${DIR_KO[c.direction]} 청산 tid ${c.tid}`);}
    catch(e){this.log('ERROR','즉시 복기 질문 전송 실패(다음 확인 때 다시): '+String(e.message||e).slice(0,80));break;}

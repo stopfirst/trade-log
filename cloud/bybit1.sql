@@ -1,9 +1,10 @@
 -- Trade Journal v144 (bybit1): 세 번째 일지 'Bybit 일지' + Bybit USDT 무기한 선물 체결 자동 수집 (Lightsail 수집기 → Supabase).
 -- Supabase SQL Editor 에 통째로 붙여넣고 Run. cloud.sql · kiwoom-collector.sql 뒤에 실행. 다시 실행해도 안전(멱등).
--- security/harden-2026-11.sql 을 이 파일 뒤에 다시 돌렸다면 이 파일을 한 번 더 실행하세요(새 함수 실행 권한 다시 부여).
+-- security/harden-2026-11.sql 은 이 파일과 순서 상관없음(2026-12-29 harden 허용 목록에 bb_cursor·bb_push·bb_status 추가). 예전 harden 뒤라면 이 파일을 한 번 더 실행.
 --
 -- 하는 일
 --  1. journal_cloud / journal_cloud_history 의 scope 에 'BYBIT' 추가(기존 행·값은 그대로, 제약 조건만 넓힘).
+--     (2026-12-29) 공통 블록 = 다섯 범위 US·HL·BYBIT·LIGHTER·NAMUH 전부 — lighter1·namuh1 뒤에 이 파일을 다시 돌려도 Lighter·국내 주식 저장이 그대로 됨.
 --     journal_cas / journal_restore 가 'BYBIT' 를 받음. Bybit 일지 저장본 = 앱 내부 형식(trade-journal-hyperliquid · USDC 단위 표기)
 --     + 표식 payload.v144j = 'bybit'. HL·미국 주식 저장본에는 이 표식이 있으면 거부(일지가 섞이지 않게).
 --  2. Bybit 수집 테이블(앱은 자기 행만 읽기 · RLS): bybit_fills(체결 + 거래 로그 size·cashFlow), bybit_funding(펀딩 정산),
@@ -12,25 +13,33 @@
 --     토큰 = 키움 수집기와 같은 'kwc_…'(kw_collector 의 sha256 으로 사용자 확인). 쓰기 한도는 키움과 따로(분당 120).
 --     Bybit API 키·비밀키는 Supabase 로 오지 않음(Lightsail .env 에만). UID 는 sha256('bybit:'+uid) 앞 16자만 저장.
 --  4. 앱 함수(로그인): bb_status().
--- 지우는 것 없음: 기존 테이블·행·함수(키움·HL·알림)는 건드리지 않음(journal_cas/journal_restore 만 같은 동작 + BYBIT 로 교체).
+-- 지우는 것 없음: 기존 테이블·행·함수(키움·HL·알림)는 건드리지 않음(journal_cas/journal_restore 만 같은 동작 + 다섯 범위 공통 블록으로 교체).
 begin;
 
--- 1. journal_cloud scope 에 BYBIT ------------------------------------------------------
+-- >>> journal-scope 공통 블록 (2026-12-29 · 이 블록은 cloud.sql · bybit1.sql · lighter1.sql · namuh1.sql 에 글자 하나까지 같음)
+-- 일지 클라우드 저장 범위(scope) = US · HL · BYBIT · LIGHTER · NAMUH 전부. 어느 파일을 어떤 순서로 다시 실행해도 이 상태로 끝남(멱등).
+--  · scope 제약은 넓히기만: 이미 다섯 범위를 다 받는 scope 제약이 있으면 그대로 두고(앞으로 범위가 더 넓어진 제약도 보존),
+--    아니면 좁은 scope 제약을 지우고 journal_cloud_scope_v173 / journal_cloud_history_scope_v173 (다섯 범위)을 만듦. 행은 지우지도 바꾸지도 않음.
+--  · journal_cas / journal_restore = 다섯 범위 + 일지 표식 규칙(payload.v144j: BYBIT 'bybit' · LIGHTER 'lighter' · NAMUH 'namuh' · US·HL 은 표식 없음).
+--  · 권한은 예전과 같음: anon·public 회수, authenticated 만 실행.
+-- 새 범위를 더할 때는 네 파일의 이 블록을 똑같이 고치세요(namuh-collector/tests/journal-rerun.pglite.mjs 가 같은지 검사).
 do $$
-declare r record;
+declare t text; c record; v_keep boolean;
 begin
- for r in select c.conname, c.conrelid::regclass::text as tbl from pg_constraint c
-          where c.conrelid in ('public.journal_cloud'::regclass, 'public.journal_cloud_history'::regclass)
-            and c.contype = 'c' and pg_get_constraintdef(c.oid) ilike '%scope%'
-            and c.conname not in ('journal_cloud_scope_v144', 'journal_cloud_history_scope_v144') loop
-  execute format('alter table %s drop constraint %I', r.tbl, r.conname);
+ foreach t in array array['journal_cloud', 'journal_cloud_history'] loop
+  v_keep := false;
+  for c in select k.conname, pg_get_constraintdef(k.oid) as def from pg_constraint k
+           where k.conrelid = ('public.' || t)::regclass and k.contype = 'c' and pg_get_constraintdef(k.oid) ilike '%scope%' loop
+   if c.def like '%''US''%' and c.def like '%''HL''%' and c.def like '%''BYBIT''%' and c.def like '%''LIGHTER''%' and c.def like '%''NAMUH''%' then
+    v_keep := true;                                   -- 이미 다섯 범위를 다 받음 → 그대로
+   else
+    execute format('alter table public.%I drop constraint %I', t, c.conname);   -- 좁은 제약만 지움(행은 그대로)
+   end if;
+  end loop;
+  if not v_keep then
+   execute format('alter table public.%I add constraint %I check (scope in (''US'',''HL'',''BYBIT'',''LIGHTER'',''NAMUH''))', t, t || '_scope_v173');
+  end if;
  end loop;
- if not exists (select 1 from pg_constraint where conname = 'journal_cloud_scope_v144' and conrelid = 'public.journal_cloud'::regclass) then
-  alter table public.journal_cloud add constraint journal_cloud_scope_v144 check (scope in ('US','HL','BYBIT'));
- end if;
- if not exists (select 1 from pg_constraint where conname = 'journal_cloud_history_scope_v144' and conrelid = 'public.journal_cloud_history'::regclass) then
-  alter table public.journal_cloud_history add constraint journal_cloud_history_scope_v144 check (scope in ('US','HL','BYBIT'));
- end if;
 end $$;
 
 create or replace function public.journal_cas(p_scope text,p_expected_revision bigint,p_payload jsonb)
@@ -38,12 +47,12 @@ returns bigint language plpgsql security definer set search_path='' as $$
 declare v_user uuid:=auth.uid(); v_revision bigint; v_cur record;
 begin
  if v_user is null then raise exception 'login required' using errcode='28000'; end if;
- if p_scope is null or p_scope not in ('US','HL','BYBIT') then raise exception 'invalid scope'; end if;
+ if p_scope is null or p_scope not in ('US','HL','BYBIT','LIGHTER','NAMUH') then raise exception 'invalid scope'; end if;
  if p_expected_revision is null or p_expected_revision<0 or p_expected_revision>=9007199254740991 then raise exception 'invalid revision'; end if;
  if jsonb_typeof(p_payload) is distinct from 'object' then raise exception 'invalid payload'; end if;
- if (p_payload->>'format') is distinct from (case when p_scope in ('HL','BYBIT') then 'trade-journal-hyperliquid' else 'trade-journal-usd' end)
- or (p_payload->>'currency') is distinct from (case when p_scope in ('HL','BYBIT') then 'USDC' else 'USD' end)
- or (p_payload->>'v144j') is distinct from (case when p_scope='BYBIT' then 'bybit' else null end)
+ if (p_payload->>'format') is distinct from (case when p_scope in ('HL','BYBIT','LIGHTER') then 'trade-journal-hyperliquid' else 'trade-journal-usd' end)
+ or (p_payload->>'currency') is distinct from (case when p_scope in ('HL','BYBIT','LIGHTER') then 'USDC' else 'USD' end)
+ or (p_payload->>'v144j') is distinct from (case when p_scope='BYBIT' then 'bybit' when p_scope='LIGHTER' then 'lighter' when p_scope='NAMUH' then 'namuh' else null end)
  or jsonb_typeof(p_payload->'trades') is distinct from 'array'
  or jsonb_typeof(p_payload->'settings') is distinct from 'object'
  then raise exception 'scope and payload mismatch'; end if;
@@ -67,7 +76,7 @@ returns bigint language plpgsql security definer set search_path='' as $$
 declare v_user uuid:=auth.uid(); v_old record; v_cur record;
 begin
  if v_user is null then raise exception 'login required' using errcode='28000'; end if;
- if p_scope is null or p_scope not in ('US','HL','BYBIT') then raise exception 'invalid scope'; end if;
+ if p_scope is null or p_scope not in ('US','HL','BYBIT','LIGHTER','NAMUH') then raise exception 'invalid scope'; end if;
  select payload into v_old from public.journal_cloud_history
   where id=p_history_id and user_id=v_user and scope=p_scope;
  if not found then raise exception 'history version not found'; end if;
@@ -78,6 +87,7 @@ begin
 end $$;
 revoke all on function public.journal_restore(text,bigint) from public,anon;
 grant execute on function public.journal_restore(text,bigint) to authenticated;
+-- <<< journal-scope 공통 블록 끝
 
 -- 2. 수집 테이블 -------------------------------------------------------------------------
 create table if not exists public.bb_state (

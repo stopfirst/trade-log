@@ -18,7 +18,7 @@ const NOW0=kstWall('2026-10-24',1); // 토 01:00 KST
 const F=(tid,time,side,sz,start,o={})=>({coin:'BTC',side,sz:String(sz),px:'60000',startPosition:String(start),feeToken:'USDC',tid,time,closedPnl:'0',fee:'0',hash:'0x'+tid,dir:'x',...o});
 
 test('버전 2.6.0 · QUICK_REVIEW 기본 켜짐, 0이면 끔',()=>{
- assert.equal(VERSION,'2.21.0');
+ assert.equal(VERSION,'2.22.0');
  assert.equal(readConfig(env('/tmp')).quickReview,true);assert.equal(readConfig(env('/tmp',{QUICK_REVIEW:'1'})).quickReview,true);
  assert.equal(readConfig(env('/tmp',{QUICK_REVIEW:'0'})).quickReview,false);assert.equal(readConfig(env('/tmp',{QUICK_REVIEW:'off'})).quickReview,false);
 });
@@ -159,4 +159,24 @@ test('롱폴링 실패(409) → 경고 1회 후 대기·재시도, 6시간 넘�
  a.tg.fetcher=w.fetcher;let stopAt=3;await a.qr.loop(()=>n>=stopAt);
  assert.equal(logs.filter(l=>/409/.test(l)).length,1);assert.equal(a.qr.pollFails,3);
  a.tg.fetcher=real;w.now+=7*3600000;w.fills.push(F(50,w.now-6.5*3600000,'B',1,0),F(51,w.now-6.2*3600000,'A',1,1));await a.check();assert.equal(w.tg.length,0);
+});
+
+// ---- 2.22.0: 즉시 복기 1R 기준 = 앱 '1R 합산 기준'(r1_status, alert25.sql) — 서비스 통합 ----
+test('2.22.0 check(): 앱 1R 합산 켬 → R = 청산 손익 ÷ (HL + 미국 + 국내 합산 × 1%) · 끔/COMBINED_1R=0/alert25 없음 → 예전 R',async()=>{
+ const run=async(r1,x={})=>{const w=world(),logs=[];const base=w.fetcher;let calls=0;
+  w.fetcher=async(url,opts)=>{if(url.endsWith('/rpc/r1_status')){calls++;if(r1==='missing')return new Response(JSON.stringify({code:'PGRST202',message:'Could not find the function public.r1_status(p_token) in the schema cache'}),{status:404,headers:{'content-type':'application/json'}});
+   return new Response(JSON.stringify(r1),{status:200,headers:{'content-type':'application/json'}});}return base(url,opts);};
+  const a=await mk(w,x,logs);await a.check();w.now+=60000;
+  w.fills.push(F(3,w.now-50000,'A',1,0,{closedPnl:'0',fee:'1'}),F(4,w.now-10000,'B',1,-1,{closedPnl:'201',fee:'1'}));await a.check();
+  return {head:w.tg[0]&&w.tg[0].split('\n')[0],text:w.tg[0]||'',calls,logs,item:a.state.qr.items['4']};};
+ const at=NOW0,FX={rate:1450,at};
+ const dig=on=>({ok:true,version:1,digests:{US:{acct:8000,at,r1:{on,lighter:false,fx:FX}},NAMUH:{acct:15000000,at,r1:null},LIGHTER:{acct:999,at,r1:null}}});
+ const on=await run(dig(true));const pool=Math.round((20000*1450+8000*1450+15000000)/1450*100)/100;
+ assert.equal(on.item.rUnit,pool/100);assert.equal(on.head,'📝 BTC 숏 청산 · +$199.00 (+0.5R) · 복기');
+ assert.match(on.text,/1R 합산 \$38,345 기준\(1R \$383\.45\) = HL 20,000\.00 USDC \+ 미국 주식 \$8,000\.00 \+ 국내 주식 ₩15,000,000 · 환율 1450\.00원/);assert.doesNotMatch(on.text,/Lighter/);
+ assert.ok(on.logs.some(l=>/즉시 복기 1R 기준: 앱에서 켜짐 · 합산/.test(l)));assert.equal(on.calls,1,'새 청산 있을 때 1번만 읽음');
+ const off=await run(dig(false));assert.equal(off.head,'📝 BTC 숏 청산 · +$199.00 (+1.0R) · 복기');assert.match(off.text,/잔고 \$20,000 기준\(1R \$200\.00\) · 앱의 초기 1R과 다를 수 있음$/);
+ const env0=await run(dig(true),{COMBINED_1R:'0'});assert.equal(env0.head,'📝 BTC 숏 청산 · +$199.00 (+1.0R) · 복기');assert.equal(env0.calls,0,'COMBINED_1R=0 → r1_status 안 부름');
+ const miss=await run('missing');assert.equal(miss.head,'📝 BTC 숏 청산 · +$199.00 (+1.0R) · 복기');assert.equal(miss.logs.filter(l=>/alert25\.sql이 아직 없습니다/.test(l)).length,1);
+ const nofx=await run({ok:true,version:1,digests:{US:{acct:8000,at,r1:{on:true,lighter:false,fx:null}}}});assert.equal(nofx.head,'📝 BTC 숏 청산 · +$199.00 (+1.0R) · 복기');assert.match(nofx.text,/1R 합산 켜짐이지만 환율 없음 → HL만/);
 });

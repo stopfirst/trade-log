@@ -80,9 +80,9 @@ async function setup(){const db=new PGlite();await db.exec(PRE);await db.exec(re
  const T=newToken();await as(U1,'select public.kw_register_token($1)',[hash(T)]);
  ok((await as(null,'select public.flip_push($1,$2::jsonb) r',[T,'{"items":[]}']))[0].r.ok===true,'harden → alert17: 토큰으로 probe 성공');
  await db.exec(H);
- ok(!(await anonExec()),'alert17 → harden(다시): harden 허용 목록에 없어 anon 실행권 회수됨(기록 막힘) — 그래서 harden 먼저');
+ ok(await anonExec(),'alert17 → harden(다시): harden 허용 목록(2026-12-29)에 flip_push 있음 → anon 실행권 유지(순서 상관없음)');
  await db.exec(A);
- ok(await anonExec(),'그 뒤 alert17.sql 한 번 더 → 복구');
+ ok(await anonExec(),'그 뒤 alert17.sql 한 번 더 → 그대로');
  ok(!(await db.query(`select has_table_privilege('anon','public.flip_alerts','select') x`)).rows[0].x,'flip_alerts 는 anon 에 안 열림(Supabase 기본 권한이 있어도)');
 }
 console.log('ALL OK '+passed);
