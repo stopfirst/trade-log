@@ -1,4 +1,4 @@
-// 모의 나무 Open API(토큰·계좌·주문체결·잔고·기간손익 상세, cts 연속조회, 401·429 한 번씩) + 모의 종목 마스터. 외부 연결 없음.
+// 모의 나무 Open API(토큰·계좌·주문체결·잔고·기간손익 상세, cts 연속조회, 401·400 IGW40043·429) + 모의 종목 마스터. 외부 연결 없음.
 // 응답 모양·필드명은 nhplug llms-full(API명세서 261218) 표기 그대로. 실제 값은 가짜.
 export const APPKEY='TESTAPPKEY1234567890',APPSECRET='TESTAPPSECRET1234567890abcdef';
 export const ACCT='20123456789',MOCK_ACCT='30987654321';
@@ -7,7 +7,7 @@ export function master(){const rec=(code,mk,name,up)=>{const b=new Uint8Array(23
   put(0,[...code].map(c=>c.charCodeAt(0)));put(6,[mk.charCodeAt(0)]);put(7,enc949(name));put(130,[...up].map(c=>c.charCodeAt(0)));b[236]=0x0A;return b;};
  const parts=[rec('005930','1','*삼성전자','K00013'),rec('035720','4','#카카오','Q00001'),rec('069500','1','KODEX 200','000000')];const out=new Uint8Array(parts.length*237);parts.forEach((p,i)=>out.set(p,i*237));return out;}
 export function server({now,fail={}}={}){
- const st={token:0,calls:[],auth401:fail.auth401||0,rate429:fail.rate429||0,issued:[],paths:new Set()};
+ const st={token:0,calls:[],auth401:fail.auth401||0,rate429:fail.rate429||0,tok400:fail.tok400||0,issued:[],paths:new Set()};
  const J=(o,s=200,h={})=>({status:s,ok:s>=200&&s<300,headers:{get:k=>h[k.toLowerCase()]??null},text:async()=>JSON.stringify(o),arrayBuffer:async()=>new ArrayBuffer(0)});
  const day=d=>d; // YYYYMMDD
  const orders={
@@ -29,7 +29,10 @@ export function server({now,fail={}}={}){
    if(u.searchParams.get('appkey')!==APPKEY||u.searchParams.get('appsecretkey')!==APPSECRET||u.searchParams.get('grant_type')!=='client_credentials'||u.searchParams.get('scope')!=='oob')return J({error:'invalid_client'},401);
    st.token++;const t='tok'+st.token+'_'+'x'.repeat(40);st.issued.push(t);return J({access_token:t,token_type:'Bearer',expires_in:86400,scope:'oob'});}
   const auth=(init.headers||{}).Authorization||'';const tok=auth.replace(/^Bearer /,'');
-  if(!st.issued.includes(tok))return J({rsp_cd:'IGW00001',rsp_msg:'토큰 오류'},401);
+  /* 1.0.2: 실제 나무 게이트웨이처럼 무효·만료 토큰에 HTTP 400 IGW40043 (fail.stale400 = 모르는 토큰도 400, fail.tok400 = n번 400 후 정상 · 받은 토큰 무효화) */
+  const T400=()=>J({rsp_cd:'IGW40043',rsp_msg:'The access token is invalid or has expired. (token)'},400);
+  if(!st.issued.includes(tok))return fail.stale400?T400():J({rsp_cd:'IGW00001',rsp_msg:'토큰 오류'},401);
+  if(st.tok400>0){st.tok400--;st.issued=st.issued.filter(x=>x!==tok);return T400();}
   if(st.auth401>0){st.auth401--;st.issued=st.issued.filter(x=>x!==tok);return J({rsp_cd:'IGW00002',rsp_msg:'유효하지 않은 토큰'},401);}
   if(st.rate429>0){st.rate429--;return J({rsp_cd:'IGW00201',rsp_msg:'초당 거래건수를 초과하였습니다.'},429);}
   const body=JSON.parse(init.body||'{}'),I=body.Input_0||{};const cts=(init.headers||{}).cts||null;

@@ -1,7 +1,7 @@
 // node --test tests/*.test.mjs — 모의 나무 API·모의 Supabase(메모리), 외부 연결 없음.
 import test from 'node:test';import assert from 'node:assert/strict';
-import fs from 'node:fs';import os from 'node:os';import path from 'node:path';
-import {dec,units,ustr,add,parseMaster,normalizeOrder,normalizeRealized,normalizeBalance,accountTotal,taxRates,sellTaxBp,marketOf,NamuhClient,TokenStore,READ_PATHS,code,accountHash} from '../src/namuh.mjs';
+import fs from 'node:fs';import crypto from 'node:crypto';import os from 'node:os';import path from 'node:path';
+import {dec,units,ustr,add,parseMaster,normalizeOrder,normalizeRealized,normalizeBalance,accountTotal,taxRates,sellTaxBp,marketOf,NamuhClient,TokenStore,READ_PATHS,code,accountHash,tokenRejected,VERSION} from '../src/namuh.mjs';
 import {loadConfig,makeLogger,Collector,backoffFor,phase} from '../src/collector.mjs';
 import {APPKEY,APPSECRET,ACCT,server,master} from './mock.mjs';
 
@@ -106,3 +106,28 @@ test('1.0.1 잔고 요약 있으면 자산현황조회 안 부름 · 로그 줄�
 test('1.0.1 자산현황조회도 실패 → 수집은 계속 · 계좌 금액 없음 로그 · 경고 한 번',async()=>{const r=rig({fail:{emptyBalance:true,assetError:true}});const out=await r.c.tick();
  assert.match(out.balance,/^계좌 금액 없음\(나무 잔고 요약 안 옴\)$/);assert.ok(r.sb.S.snaps.get('2026-12-28'));r.adv(60000);await r.c.tick();
  assert.equal(r.lines.filter(l=>/자산현황 조회 실패/.test(l)).length,1);});
+
+test('1.0.2 토큰 거부 판정: 401 · 400/403 IGW 토큰 코드 · 토큰 무효/만료 메시지만(일반 400·IGW 유량 코드는 아님)',()=>{
+ assert.equal(VERSION,'1.0.2');
+ assert.equal(tokenRejected(401,null,''),true);assert.equal(tokenRejected(400,'IGW40043',''),true);assert.equal(tokenRejected(400,'igw00002',''),true);assert.equal(tokenRejected(403,'IGW00001',''),true);
+ assert.equal(tokenRejected(400,'IGW49999','접근 토큰이 만료되었습니다'),true);assert.equal(tokenRejected(400,null,'Invalid access token'),true);
+ assert.equal(tokenRejected(400,'40001','계좌번호를 확인하세요.'),false);assert.equal(tokenRejected(400,'IGW00201','초당 거래건수를 초과하였습니다.'),false);assert.equal(tokenRejected(500,'IGW40043',''),false);assert.equal(tokenRejected(429,null,'token rate'),false);
+});
+test('1.0.2 HTTP 400 IGW40043 → 캐시 지우고 한 번만 재발급 · 다시 해서 성공',async()=>{const r=rig({fail:{tok400:1}});await r.c.tick();
+ assert.equal(r.nh.st.token,2,'400 뒤 1번 재발급');assert.ok(r.sb.S.snaps.get('2026-12-28'),'수집 계속');
+ const f=JSON.parse(fs.readFileSync(path.join(r.dir,'token.json'),'utf8'));assert.equal(f.token,r.nh.st.issued.at(-1),'새 토큰 캐시');
+ assert.ok(r.lines.some(l=>/토큰 거부\(HTTP 400 IGW40043\)/.test(l)));assert.ok(!r.lines.join('\n').includes('tok1_')&&!r.lines.join('\n').includes('tok2_'),'로그에 토큰 없음');
+ r.adv(60000);await r.c.tick();assert.equal(r.nh.st.token,2,'다음 회차는 재사용');});
+test('1.0.2 재시작 뒤 캐시에 남은 죽은 토큰(400 IGW40043) → 한 번 재발급하고 계속(영원히 막히지 않음)',async()=>{const d=tmp();
+ const kh=crypto.createHash('sha256').update(APPKEY).digest('hex').slice(0,16);
+ fs.writeFileSync(path.join(d,'token.json'),JSON.stringify({token:'deadtoken_'+'z'.repeat(40),expiresAt:Date.parse('2026-12-29T00:00:00Z'),keyHash:kh,issuedAt:0}),{mode:0o600});
+ const r=rig({dir:d,fail:{stale400:true}});await r.c.tick();assert.equal(r.nh.st.token,1,'한 번만 새로 받음');assert.ok(r.sb.S.snaps.get('2026-12-28'));
+ assert.equal(JSON.parse(fs.readFileSync(path.join(d,'token.json'),'utf8')).token,r.nh.st.issued[0]);assert.ok(!r.lines.join('\n').includes('deadtoken'));});
+test('1.0.2 계속 400 IGW40043 → NAMUH_AUTH_ERROR · 재발급 반복 없음(10분 안 다시 안 받음 · 계좌번호·토큰 로그 없음)',async()=>{const r=rig({fail:{tok400:99}});
+ await assert.rejects(r.c.tick(),/NAMUH_AUTH_ERROR/);assert.equal(r.nh.st.token,2,'처음 1 + 재발급 1');
+ assert.equal(r.c.api.lastFail.http,400);assert.equal(r.c.api.lastFail.code,'IGW40043');assert.ok(!JSON.stringify(r.c.api.lastFail).includes('tok'+'2_'));
+ r.adv(60000);await assert.rejects(r.c.tick(),/NAMUH_AUTH_ERROR/);assert.equal(r.nh.st.token,2,'10분 안: 재발급 안 함');
+ assert.ok(fs.existsSync(path.join(r.dir,'token.json')),'10분 안엔 캐시도 안 지움(다음 회차가 몰래 새로 받지 않게)');
+ r.adv(60000);await assert.rejects(r.c.tick(),/NAMUH_AUTH_ERROR/);assert.equal(r.nh.st.token,2);
+ r.adv(11*60000);await assert.rejects(r.c.tick(),/NAMUH_AUTH_ERROR/);assert.equal(r.nh.st.token,3,'10분 지나면 딱 1번 더');
+ const all=r.lines.join('\n');assert.ok(!all.includes(ACCT)&&!/tok\d+_x/.test(all));});

@@ -1,11 +1,11 @@
-// 나무증권(NH투자증권 Namuh) Open API — 조회 전용 클라이언트 (매매일지 v173 '국내 주식' 일지).
+// 나무증권(NH투자증권 Namuh) Open API — 조회 전용 클라이언트 1.0.2 (매매일지 v173 '국내 주식' 일지).
 // 필드명은 https://www.nhplug.com/openapi-docs/common/llms-full.txt · krstock/llms-full.txt (API명세서 261218) 그대로.
 // 주문·정정·취소·예약 경로는 아예 부를 수 없게 막아 둠(허용 목록 READ_PATHS 밖은 예외).
 import {createHash} from 'node:crypto';
 import {readFile,writeFile,rename,mkdir,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 
-export const VERSION='1.0.1';
+export const VERSION='1.0.2';
 export const BASE='https://api.nhplug.com:8443';
 export const MASTER_URL='https://www.nhplug.com/instruments/m_new_stock.mst';
 export const MIN=60000,DAY=86400000;
@@ -144,16 +144,23 @@ export class TokenStore{
  async clear(){this.mem=null;if(this.file)await rm(this.file,{force:true}).catch(()=>{});}
 }
 
+/* 1.0.2: 나무 게이트웨이(IGW)가 토큰 무효·만료를 401 말고 400(IGW40043)으로도 줌 → 같은 '토큰 거부'로 봄 */
+export const TOKEN_CODES=Object.freeze(['IGW40043','IGW00001','IGW00002']);
+const TOKEN_WORD=/토큰|token/i,TOKEN_BAD=/만료|유효하지|무효|잘못|오류|없|틀|인증|폐기|invalid|expired|expire|not valid|unauthori[sz]ed|revoked|malformed|missing|bad/i;
+export function tokenRejected(status,cd,msg){if(status===401)return true;if(status!==400&&status!==403)return false;
+ const c=String(cd||'').trim().toUpperCase();if(TOKEN_CODES.includes(c))return true;
+ const m=String(msg||'');return TOKEN_WORD.test(m)&&TOKEN_BAD.test(m);}
+
 /* ---------- 클라이언트 ---------- */
 const EMPTY_RE=/(내역이|자료가|데이터가|조회할|조회된|해당).{0,12}없|없습니다|0건|조회.{0,6}(완료|되었|성공)|정상.{0,6}(처리|조회|완료)|처리.{0,4}(완료|되었)/;
 export class NamuhClient{
  constructor({appkey,appsecret,base=BASE,fetcher=globalThis.fetch,now=Date.now,sleep=ms=>new Promise(r=>setTimeout(r,ms)),store=new TokenStore(null),log=()=>{}}){
   this.appkey=appkey;this.appsecret=appsecret;this.base=base;this.fetcher=fetcher;this.now=now;this.sleep=sleep;this.store=store;this.log=log;
-  this.keyHash=createHash('sha256').update(String(appkey)).digest('hex').slice(0,16);this.last=0;this.count=0;this.issued=0;this.lastIssueAt=0;this.lastForceAt=0;this.lastFail=null;}
- secrets(){return [this.appkey,this.appsecret,this.store.mem&&this.store.mem.token].filter(Boolean);}
- safe(m){let s=String(m??'');for(const x of this.secrets())s=s.split(x).join('[비공개]');return s.replace(/[\u0000-\u001f]/g,' ').replace(/\d(?:[ -]?\d){7,}/g,'[번호 비공개]').slice(0,200);}
+  this.keyHash=createHash('sha256').update(String(appkey)).digest('hex').slice(0,16);this.last=0;this.count=0;this.issued=0;this.lastIssueAt=0;this.lastForceAt=0;this.lastFail=null;this.retired=[];}
+ secrets(){return [this.appkey,this.appsecret,this.store.mem&&this.store.mem.token,...(this.retired||[])].filter(Boolean);}
+ safe(m){let s=String(m??'');for(const x of this.secrets())s=s.split(x).join('[비공개]');return s.replace(/[\u0000-\u001f]/g,' ').replace(/\d(?:[ -]?\d){7,}/g,'[번호 비공개]').replace(/(?:Bearer\s+)?[A-Za-z0-9._~+\/=-]{32,}/g,'[비공개]').slice(0,200);}
  async pace(){const wait=Math.max(0,250-(this.now()-this.last));if(wait)await this.sleep(wait);this.last=this.now();this.count++;}
- /* 토큰: 파일 캐시 재사용. 새로 받는 경우 = 캐시 없음·만료 시각 지남·401 뒤(force). 401 재발급은 10분에 한 번까지 */
+ /* 토큰: 파일 캐시 재사용. 새로 받는 경우 = 캐시 없음·만료 시각 지남·토큰 거부 뒤(force: 401, 또는 400/403 IGW 토큰 코드). 강제 재발급은 10분에 한 번까지 */
  async token(force=false){
   if(!force){const c=await this.store.load(this.keyHash);if(c&&c.expiresAt-60000>this.now())return c.token;}
   if(force&&this.lastForceAt&&this.now()-this.lastForceAt<10*MIN)throw new NamuhError('NAMUH_AUTH_ERROR','토큰이 거부됨(10분 안 다시 받지 않음)');
@@ -167,19 +174,29 @@ export class NamuhClient{
   const exp=Number(j.expires_in);const rec={token:j.access_token,expiresAt:this.now()+(Number.isFinite(exp)&&exp>0?Math.min(exp,86400):86400)*1000,keyHash:this.keyHash,issuedAt:this.now()};
   await this.store.save(rec);this.issued++;this.log('INFO','나무 접근 토큰 새로 받음(24시간 재사용)');return rec.token;
  }
- /* POST 조회 한 페이지. 반환 {data, cts, more} */
+ /* POST 조회 한 페이지. 반환 {data, cts, more}
+    1.0.2: 토큰 거부 = HTTP 401, 또는 HTTP 400·403 인데 rsp_cd 가 IGW 토큰 코드(IGW40043·IGW00001·IGW00002 등)이거나 메시지가 토큰 무효/만료를 말할 때.
+    → 캐시(token.json) 지우고 한 번만 재발급·한 번만 다시. 또 거부되면 NAMUH_AUTH_ERROR. 강제 재발급은 10분에 한 번까지(그 안이면 캐시 안 지우고 바로 오류) */
  async post(path,input,cts){
   if(!READ_PATHS.includes(path)||path==='/oauth2/token')throw new NamuhError('NAMUH_PATH_NOT_ALLOWED',path);
+  let reauthed=false,force=false;
   for(let attempt=0;;attempt++){
-   const token=await this.token(attempt>0&&this._retry401);this._retry401=false;await this.pace();
+   const token=await this.token(force);force=false;await this.pace();
    const headers={'Content-Type':'application/json; charset=utf-8',Authorization:'Bearer '+token};if(cts){headers.cts=cts;headers.cts_flag='Y';}
    let r;try{r=await this.fetcher(this.base+path,{method:'POST',headers,body:JSON.stringify({Input_0:input||{}}),redirect:'error',signal:AbortSignal.timeout(20000)});}
    catch{throw new NamuhError('NAMUH_NETWORK_ERROR',path);}
-   if(r.status===401){if(attempt===0){this._retry401=true;await this.store.clear();continue;}throw new NamuhError('NAMUH_AUTH_ERROR',path);}
-   const raw=await r.text();if(raw.length>8_000_000)throw new NamuhError('NAMUH_RESPONSE_TOO_LARGE',path);let j=null;try{j=JSON.parse(raw);}catch{}
-   const msg=this.safe(j&&j.rsp_msg),cd=j&&j.rsp_cd!=null?String(j.rsp_cd).slice(0,12):null;
+   let raw='';try{raw=await r.text();}catch{raw='';}if(raw.length>8_000_000)throw new NamuhError('NAMUH_RESPONSE_TOO_LARGE',path);let j=null;try{j=JSON.parse(raw);}catch{}
+   const rawMsg=j&&typeof j==='object'?(j.rsp_msg??j.message??j.error_description??j.msg??''):'';
+   const msg=this.safe(rawMsg),cd=j&&typeof j==='object'&&j.rsp_cd!=null?String(j.rsp_cd).slice(0,12):null;
+   if(tokenRejected(r.status,cd,rawMsg)){
+    this.lastFail={path,http:r.status,code:cd,msg};
+    if(reauthed)throw new NamuhError('NAMUH_AUTH_ERROR',path+' 토큰 거부 HTTP '+r.status+(cd?' '+cd:'')+'(재발급 뒤에도)');
+    if(this.lastForceAt&&this.now()-this.lastForceAt<10*MIN)throw new NamuhError('NAMUH_AUTH_ERROR',path+' 토큰 거부 HTTP '+r.status+(cd?' '+cd:'')+'(10분 안 다시 받지 않음)');
+    this.retired.push(token);if(this.retired.length>4)this.retired.shift();
+    await this.store.clear();this.log('WARN','나무 접근 토큰 거부(HTTP '+r.status+(cd?' '+cd:'')+') → 캐시 지우고 한 번 새로 받음');
+    reauthed=true;force=true;continue;}
    if(r.status===429||/초과|too many|rate/i.test(msg)&&!(j&&(j.Output_0||j.Output_1))){this.lastFail={path,http:r.status,code:cd,msg};
-    if(attempt<3){await this.sleep(1500*2**attempt);continue;} throw new NamuhError('NAMUH_RATE_LIMIT',path);} // 같은 토큰으로 다시
+    if(attempt<3+(reauthed?1:0)){await this.sleep(1500*2**Math.min(attempt,3));continue;} throw new NamuhError('NAMUH_RATE_LIMIT',path);} // 같은 토큰으로 다시
    if(r.status===403){this.lastFail={path,http:r.status,code:cd,msg};throw new NamuhError('NAMUH_AUTH_ERROR',path+' 403');}
    if(!r.ok){this.lastFail={path,http:r.status,code:cd,msg};throw new NamuhError(r.status>=500?'NAMUH_UNAVAILABLE':'NAMUH_GATEWAY_ERROR',path+' HTTP '+r.status);}
    if(!j||typeof j!=='object'||Array.isArray(j))throw new NamuhError('NAMUH_SCHEMA_CHANGED',path);

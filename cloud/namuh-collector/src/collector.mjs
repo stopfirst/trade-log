@@ -1,4 +1,4 @@
-// 나무증권 클라우드 수집기 (매매일지 v173 '국내 주식' 일지). Lightsail 에서 systemd 로 돌며
+// 나무증권 클라우드 수집기 1.0.2 (매매일지 v173 '국내 주식' 일지). Lightsail 에서 systemd 로 돌며
 // 나무 Open API 조회 전용 경로(주문체결 조회·잔고·기간손익 상세·계좌 목록)만 읽어 Supabase nh_push RPC 로 올립니다.
 // 주문·정정·취소 API 는 코드에 없음(namuh.mjs READ_PATHS 허용 목록). 앱키·시크릿은 이 서버 .env 에만.
 // Supabase 쪽은 publishable(anon) 키 + 수집기 토큰(kwc_… 형식, 앱 '국내 주식' 일지 설정에서 만듦)만. service_role 키는 거부.
@@ -150,7 +150,7 @@ export class Collector{
 const BACKOFF={NAMUH_AUTH_ERROR:[30*MIN,60*MIN],NAMUH_RATE_LIMIT:[2*MIN,15*MIN],NAMUH_NETWORK_ERROR:[MIN,10*MIN],NAMUH_UNAVAILABLE:[2*MIN,15*MIN],NAMUH_GATEWAY_ERROR:[5*MIN,30*MIN],
  SUPABASE_TOKEN_REJECTED:[10*MIN,30*MIN],SUPABASE_SQL_NOT_INSTALLED:[10*MIN,30*MIN],NAMUH_ACCOUNT_CHANGED:[60*MIN,60*MIN],NAMUH_NO_ACCOUNT:[60*MIN,60*MIN],NAMUH_ACCOUNT_PICK:[60*MIN,60*MIN]};
 export function backoffFor(code,failures){const [a,b]=BACKOFF[code]||[MIN,10*MIN];return Math.min(b,a*2**Math.max(0,failures-1));}
-export const HELP={NAMUH_AUTH_ERROR:'나무 앱키·시크릿이 틀렸거나 만료/해지되었습니다(.env NAMUH_APPKEY·NAMUH_APPSECRET 확인). 토큰은 30분 뒤에 다시 받습니다(재발급마다 보안 알림이 가므로 자주 받지 않음).',
+export const HELP={NAMUH_AUTH_ERROR:'나무가 접근 토큰을 거부했습니다(새로 받은 토큰도 거부되면 앱키·시크릿이 틀렸거나 만료/해지 — .env NAMUH_APPKEY·NAMUH_APPSECRET 확인). 토큰은 30분 뒤에 다시 받습니다(재발급마다 보안 알림이 가므로 자주 받지 않음).',
  NAMUH_RATE_LIMIT:'나무 호출 한도(초당 5건)에 걸렸습니다. 같은 토큰으로 잠시 뒤 다시 합니다.',NAMUH_NO_ACCOUNT:'계좌 목록에 운영 일반 계좌(acct_type 01)가 없습니다.',NAMUH_ACCOUNT_PICK:'.env NAMUH_ACCOUNT(계좌 끝자리)와 맞는 01 계좌가 하나가 아닙니다.',
  NAMUH_ACCOUNT_CHANGED:'처음 연결한 계좌와 다른 계좌가 잡혔습니다. 계좌를 바꾸려면 README 의 계좌 바꾸기를 보세요.',SUPABASE_SQL_NOT_INSTALLED:'Supabase SQL Editor 에서 namuh1.sql 을 먼저 실행하세요.',
  SUPABASE_TOKEN_REJECTED:'수집기 토큰이 거부되었습니다(앱 국내 주식 일지에서 토큰을 새로 만들었다면 .env NH_COLLECTOR_TOKEN 도 바꾸세요).',NAMUH_API_ERROR:'나무가 조회를 거절했습니다(로그의 사유 확인).'};
