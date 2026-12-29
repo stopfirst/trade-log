@@ -143,7 +143,7 @@ test('1.0.2 운영 계좌 여럿 · NAMUH_ACCOUNT 비어 있음 → 첫 01 · �
 test('1.0.2 NAMUH_ACCOUNT 가 모의투자(03) 계좌만 맞음 → NAMUH_ACCOUNT_TYPE',async()=>{const r=rig({env:{NAMUH_ACCOUNT:'21'}});await assert.rejects(r.c.tick(),/NAMUH_ACCOUNT_TYPE/);});
 test('1.0.2 --diag: 계좌 끝 2자리·구분·선택, 잔고·자산현황 Output_0 숫자 칸만(계좌번호·이름·코드 칸 없음), 조회 경로만 · Supabase 전송 없음',async()=>{
  const r=rig({env:{NAMUH_ACCOUNT:'39'},fail:{acct:A39,accounts:[{acct_no:ACCT,acct_type:'01'},{acct_no:A39,acct_type:'02'}]}});const out=(await r.c.diag()).join('\n');
- assert.match(out,/acctinfo 계좌 2개/);assert.match(out,/#1 \*\*89 · acct_type 01 \(운영 일반\)\n/);assert.match(out,/#2 \*\*39 · acct_type 02 \(운영 주문대리인\)  ← 선택/);assert.match(out,/선택: \*\*39 \(acct_type 02/);
+ assert.match(out,/acctinfo 계좌 2개/);assert.match(out,/#1 \*\*89 · acct_type 01 \(운영 일반\) · 모양 #########89 \(11자리\)\n/);assert.match(out,/#2 \*\*39 · acct_type 02 \(운영 주문대리인\) · 모양 #########39 \(11자리\)  ← 선택/);assert.match(out,/선택: \*\*39 \(acct_type 02/);
  assert.match(out,/잔고조회 \(\/krstock\/inquiry\/v1\/balance\) · rsp_cd 00000 · Output_1 1행 · Output_0 있음/);assert.match(out,/nas_amt=1213369/);assert.match(out,/nxt2_dd_dca=1008369/);assert.match(out,/mgg_rt=0/);
  assert.match(out,/자산현황조회 \(\/krstock\/inquiry\/v1\/assetStatus\).*Output_0 있음/);assert.match(out,/dca=500000/);
  assert.ok(!out.includes(ACCT)&&!out.includes(A39)&&!/act_atv|cfd_pdt|일반/.test(out.replace(/운영 일반/g,'')),out);
@@ -152,3 +152,14 @@ test('1.0.2 --diag: 계좌 선택 실패여도 목록은 보여 줌',async()=>{c
  assert.match(out,/계좌 선택 실패 · NAMUH_ACCOUNT_PICK/);assert.match(out,/#2 \*\*39 · acct_type 01/);assert.ok(!out.includes(A39));});
 test('1.0.2 잔고조회가 0 으로 준 요약 칸은 자산현황 값(0 아님)으로',()=>{const f=fillSummary({netAsset:'0',reportedSecuritiesValue:'0',cash:{d2:'0',d0:'0'}},{nas_amt:300000,dca:300000,nxt2_dd_dca:300000,tot_eal_amt:0});
  assert.equal(f.netAsset,'300000');assert.equal(f.cash.d2,'300000');assert.equal(f.reportedSecuritiesValue,'0');assert.equal(accountTotal(f),300000);});
+
+test('1.0.2 NAMUH_ACCOUNT=39 · acct_no 뒤에 상품코드(01) 붙은 모양 → 본번호 끝자리로 찾음 · act_no 는 acct_no 그대로',async()=>{const AP='2011111113901';
+ const r=rig({env:{NAMUH_ACCOUNT:'39'},fail:{acct:AP,accounts:[{acct_no:ACCT,acct_type:'01'},{acct_no:AP,acct_type:'01'}]}});await r.c.tick();
+ assert.equal(r.sb.S.snaps.get('2026-12-28').account,accountHash(AP));assert.ok(r.lines.some(l=>/계좌 \*\*01 사용 \(acct_type 01 · 상품코드 2자리 뗀 본번호 끝자리\)/.test(l)));assert.ok(!r.lines.join('\n').includes(AP));});
+test('1.0.2 NAMUH_ACCOUNT 맞는 계좌가 01·02 아닌 구분(예: 05·빈 값)이어도 사용 + WARN 으로 구분 알림 · diag 는 모든 행·상품명',async()=>{
+ const accts=[{acct_no:ACCT,acct_type:'01',prd_nm:'종합매매'},{acct_no:A39,acct_type:'05',prd_nm:'CMA'},{acct_no:'30987654321',acct_type:'03'},{acct_no:'abc',acct_type:''}];
+ const r=rig({env:{NAMUH_ACCOUNT:'39'},fail:{acct:A39,accounts:accts}});await r.c.tick();assert.equal(r.sb.S.snaps.get('2026-12-28').account,accountHash(A39));
+ assert.ok(r.lines.some(l=>/WARN 나무 계좌 \*\*39 사용 \(acct_type 05 · 끝자리 · acct_type 05 계좌/.test(l)));
+ const r2=rig({env:{NAMUH_ACCOUNT:'39'},fail:{acct:A39,accounts:accts}});const out=(await r2.c.diag()).join('\n');
+ assert.match(out,/acctinfo 계좌 4개/);assert.match(out,/#2 \*\*39 · acct_type 05 \(알 수 없음\) · 모양 #########39 \(11자리\) · prd_nm=CMA · 다른 칸 prd_nm  ← 선택/);assert.match(out,/#1 .*prd_nm=종합매매/);assert.match(out,/#3 \*\*21 · acct_type 03 \(모의투자\)/);assert.match(out,/#4 \*\* · acct_type \?/);
+ assert.match(out,/nas_amt=1213369/);assert.ok(!out.includes(A39)&&!out.includes(ACCT));});

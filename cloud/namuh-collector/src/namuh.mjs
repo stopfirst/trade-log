@@ -220,21 +220,28 @@ export class NamuhClient{
   }
   throw new NamuhError('NAMUH_PAGINATION_LIMIT',path);
  }
- /* 계좌 목록 → 운영 계좌(acct_type 01 일반 · 02 주문대리인, 나무 문서: 01·02 = api.nhplug.com 운영). 03 = 모의투자(이 수집기 대상 아님).
-    want(끝자리 또는 전체, .env NAMUH_ACCOUNT)가 있으면 그것 하나. 없으면 첫 01(없으면 첫 02).
-    1.0.2: 02 도 허용 · list = 끝 2자리·구분만(전체 번호 없음) */
+ /* 계좌 목록(나무 문서: acct_type 01 운영 일반 · 02 운영 주문대리인 · 03 모의투자 = moapi 전용, act_no = acct_no 그대로).
+    want(.env NAMUH_ACCOUNT, 끝자리 또는 전체)가 있으면 모든 행에서 찾음: 숫자 끝자리 → 없으면 뒤 상품코드(2·3자리) 뗀 본번호 끝자리.
+    01·02 우선, 그 밖의 구분(빈 값 등)도 쓰되 note 로 알림. 03 뿐이면 NAMUH_ACCOUNT_TYPE(운영 주소로 조회 불가).
+    want 없으면 첫 01(없으면 첫 02). list = 끝 2자리·구분·모양·상품명 칸만(전체 번호 없음) */
  async account(want){
-  const r=await this.post('/n2/acctinfo',{});const raw=Array.isArray(r.data.Output_0)?r.data.Output_0:r.data.Output_0&&typeof r.data.Output_0==='object'?[r.data.Output_0]:[];
-  const all=raw.filter(x=>x&&(typeof x.acct_no==='string'||typeof x.acct_no==='number')&&/^\d{6,20}$/.test(String(x.acct_no).replace(/-/g,''))).map(x=>({acct:String(x.acct_no).replace(/-/g,''),type:String(x.acct_type??'').trim()}));
-  const LIVE=['01','02'],live=all.filter(x=>LIVE.includes(x.type));
-  const list=all.map(x=>({tail:x.acct.slice(-2),type:x.type}));
-  const w=String(want||'').replace(/\D/g,'');let pick;
-  if(w){const m=live.filter(x=>x.acct.endsWith(w));
-   if(m.length!==1){const other=all.filter(x=>!LIVE.includes(x.type)&&x.acct.endsWith(w));
-    if(!m.length&&other.length)throw new NamuhError('NAMUH_ACCOUNT_TYPE','NAMUH_ACCOUNT 와 맞는 계좌가 acct_type '+other.map(x=>x.type||'?').join('·')+'(운영 01·02 아님)',{list});
-    throw new NamuhError('NAMUH_ACCOUNT_PICK','NAMUH_ACCOUNT 와 맞는 운영(01·02) 계좌 '+m.length+'개 · 목록 '+list.map(x=>'**'+x.tail+' '+(x.type||'?')).join(', '),{list});}
-   pick=m[0];}
-  else{pick=live.find(x=>x.type==='01')||live[0];if(!pick)throw new NamuhError('NAMUH_NO_ACCOUNT','운영(acct_type 01·02) 계좌 없음(목록 '+all.length+'개)',{list});}
-  return {acct:pick.acct,type:pick.type,count:live.length,list,picked:pick.acct.slice(-2)};
+  const r=await this.post('/n2/acctinfo',{});const o=r.data.Output_0;const raw=Array.isArray(o)?o:o&&typeof o==='object'?[o]:[];
+  const PROD=/(prd|pdt|prdt|product|goods|gds|acct_tp|act_tp|acnt_tp|type).*(nm|name)$|^(prd|pdt|prdt)_?nm$/i;
+  const rows=raw.filter(x=>x&&typeof x==='object').map(x=>{const send=String(x.acct_no??'').trim().replace(/[\s-]/g,'');const digits=send.replace(/\D/g,'');
+   const prod=Object.entries(x).filter(([k,v])=>PROD.test(k)&&typeof v==='string'&&v.trim()).map(([k,v])=>k+'='+txt(v,30)).join(' ');
+   return {send,digits,type:String(x.acct_type??'').trim(),tail:digits.slice(-2),len:digits.length,shape:String(x.acct_no??'').trim().replace(/\d(?=(?:\D*\d){2})/g,'#').slice(0,30),prod,keys:Object.keys(x).filter(k=>k!=='acct_no'&&k!=='acct_type').slice(0,12)};});
+  const list=rows.map(({tail,type,len,shape,prod,keys})=>({tail,type,len,shape,prod,keys}));
+  const ok=rows.filter(x=>x.digits.length>=6&&x.digits.length<=20&&/^[0-9A-Za-z]+$/.test(x.send));
+  const LIVE=['01','02'];const w=String(want||'').replace(/\D/g,'');let pick,how='';
+  if(w){let m=[];
+   for(const [label,f] of [['전체',x=>x.digits===w],['끝자리',x=>x.digits.endsWith(w)],['상품코드 2자리 뗀 본번호 끝자리',x=>x.digits.length>8&&x.digits.slice(0,-2).endsWith(w)],['상품코드 3자리 뗀 본번호 끝자리',x=>x.digits.length>8&&x.digits.slice(0,-3).endsWith(w)]]){m=ok.filter(f);if(m.length){how=label;break;}}
+   const usable=m.filter(x=>x.type!=='03'),live=usable.filter(x=>LIVE.includes(x.type));
+   if(!m.length)throw new NamuhError('NAMUH_ACCOUNT_PICK','NAMUH_ACCOUNT 와 맞는 계좌 없음 · 목록 '+list.map(x=>'**'+x.tail+' '+(x.type||'?')).join(', '),{list});
+   if(!usable.length)throw new NamuhError('NAMUH_ACCOUNT_TYPE','NAMUH_ACCOUNT 와 맞는 계좌가 acct_type 03(모의투자, 운영 주소로 조회 불가)',{list});
+   const pool=live.length?live:usable;if(pool.length!==1)throw new NamuhError('NAMUH_ACCOUNT_PICK','NAMUH_ACCOUNT 와 맞는 계좌 '+pool.length+'개 · 끝자리를 더 길게 · 목록 '+list.map(x=>'**'+x.tail+' '+(x.type||'?')).join(', '),{list});
+   pick=pool[0];}
+  else{pick=ok.find(x=>x.type==='01')||ok.find(x=>x.type==='02');if(!pick)throw new NamuhError('NAMUH_NO_ACCOUNT','운영(acct_type 01·02) 계좌 없음(목록 '+rows.length+'개 · NAMUH_ACCOUNT 로 지정 가능)',{list});how='첫 '+pick.type;}
+  const note=LIVE.includes(pick.type)?null:'acct_type '+(pick.type||'빈 값')+' 계좌(문서상 운영은 01·02) — 조회가 거절되면 --diag 결과를 확인';
+  return {acct:pick.send,type:pick.type,count:ok.filter(x=>LIVE.includes(x.type)).length,list,picked:pick.tail,how,note,index:rows.indexOf(pick)};
  }
 }
