@@ -58,7 +58,7 @@ const SEED=[fill('BTC',T('2026-10-29T10:00:00Z'),'B',1,100,0,'Open Long',0),fill
 
 const K=s=>Date.parse(s),tt=(d,h)=>K(d+'T'+h+':00+09:00');
 (async()=>{
- const browser=await chromium.launch({args:['--no-sandbox']});const R={tag,errors:[]};const base='http://127.0.0.1:'+srv.address().port+'/';const URL0=base+'?journal=hyperliquid';
+ const browser=await chromium.launch({args:['--no-sandbox']});const R={tag,errors:[]};const base='http://127.0.0.1:'+srv.address().port+'/';const URL0=base+'?journal=hyperliquid&v184s=0';/* v184s=0: 충돌을 보관함으로 옮기는 v146·v147 동작 검사(v184 는 충돌을 PC 값으로 자동 정리) */
  const mkCtx=async(W,dev)=>{const ctx=await browser.newContext({viewport:{width:W,height:900},bypassCSP:true,locale:'ko-KR',timezoneId:'Asia/Seoul',acceptDownloads:true,...(W<500?{isMobile:true,hasTouch:true}:{})});
   await ctx.exposeBinding('__cloud',(src,req)=>cloud({...req,dev}));await ctx.addInitScript(init,[A]);return ctx;};
  const open=async(ctx,name,url)=>{const p=await ctx.newPage();p.on('pageerror',e=>R.errors.push(name+' '+e.message));p.on('dialog',d=>{R.errors.push(name+' 대화상자 '+d.type());d.accept();});
@@ -73,7 +73,7 @@ const K=s=>Date.parse(s),tt=(d,h)=>K(d+'T'+h+':00+09:00');
    solRev:Ar?((Ar.state.trades.find(t=>t.name==='SOL')||{}).review||''):null};});
  const over=()=>document.documentElement.scrollWidth>document.documentElement.clientWidth+1;
  const ctxP=await mkCtx(1440,'pc'),ctxM=await mkCtx(390,'mob'),ctxQ=await mkCtx(390,'mob2'),ctxQ2=await mkCtx(390,'mob3');
- const P=await open(ctxP,'PC'),M=await open(ctxM,'MOB'),Q=await open(ctxQ,'MOB2'),Q2=await open(ctxQ2,'MOB3',URL0+'&v146=0');
+ const P=await open(ctxP,'PC'),M=await open(ctxM,'MOB'),Q=await open(ctxQ,'MOB2'),Q2=await open(ctxQ2,'MOB3',URL0+'&v146=0&v184f=0');
  const all=[P,M,Q,Q2];for(const p of all)await login(p);
  /* (1) */
  push([fill('BTC',K('2026-10-27T19:00:00+09:00'),'B',1,100,0,'Open Long',0),fill('BTC',K('2026-10-27T21:00:00+09:00'),'A',1,98,1,'Close Long',-2)]);

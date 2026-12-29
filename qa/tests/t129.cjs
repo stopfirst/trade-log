@@ -38,7 +38,7 @@ const OLD_TXT='감정·컨디션: 잠 부족, 손실 뒤 조급함\n\n잘한 점
 const LINE1='오늘은 손절을 잘 지켰다. 진입 근거가 약한 자리는 넘겼다.',LINE2='내일은 진입 전에 체크리스트를 먼저 보고, 손실 뒤에는 쉰다!';
 (async()=>{
  const browser=await chromium.launch({args:['--no-sandbox']});const out={errors:[]};
- const URL0='http://127.0.0.1:'+srv.address().port+'/?journal=hyperliquid';
+ const URL0='http://127.0.0.1:'+srv.address().port+'/?journal=hyperliquid&v184s=0';
  const ready=async p=>{await p.waitForFunction(()=>window.journalReady===true,null,{timeout:30000});await p.waitForTimeout(600);};
  const openDay=(p,day)=>p.evaluate(async d=>{setPage('weekly');await new Promise(r=>setTimeout(r,300));if(v21dSel!==d)v21dPick(d,{scroll:false});else v21dRenderWrite(true);await new Promise(r=>setTimeout(r,200));const ta=document.querySelector('#v21dWrite textarea');if(ta)ta.scrollIntoView({block:'center'});return v21dSel;},day);
  const rec=(p,day)=>p.evaluate(d=>{const r=((state.dailyReviews||{}).hl||{})[d];return r?JSON.parse(JSON.stringify(r)):null;},day);

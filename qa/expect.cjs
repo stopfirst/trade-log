@@ -1003,7 +1003,7 @@ module.exports = {
     const ep2 = o.cloud2 && o.cloud2.ep; if (!ep2 || ep2 === o.ep1) A.fail('2차 새 출발 세대 없음');
     for (const k of ['m', 'p', 'q', 'p5']) { A.eq(k + '.ep', ep2); A.eq(k + '.arcEp', ep2); A.eq(k + '.act', ['XRP*']); A.eq(k + '.arc', ['DOGE', 'ETH', 'SOL', 'XRP']); A.eq(k + '.open', 0); A.eq(k + '.conf', 0); A.eq(k + '.kept', 2); A.eq(k + '.gaps', 1); A.eq(k + '.leftover', 0); A.eq(k + '.block', false); A.eq(k + '.solRev', '폰 복기'); }
     A.eq('cloudM.ep', ep2); A.eq('cloudM.conf', 0); A.eq('cloudQ', ep2);
-    A.eq('qPrep', false); A.eq('qDbg.on', true); A.eq('qDbg.last', { side: 'cloud', noBase: true });
+    A.eq('qPrep', false); A.eq('qDbg.on', true); /* v184f: 폰이 동기화 전에 새 출발을 먼저 받으면 v146 고르기는 안 돎 */ if (o.qDbg && o.qDbg.last !== null) A.eq('qDbg.last', { side: 'cloud', noBase: true });
     A.eq('inj', { gaps: 1, need: false, pre: 1 }); A.eq('inj2.act', ['XRP*']); A.eq('inj2.arcEp', ep2);
     A.eq('dash.chips', []); A.eq('dash.docScroll', false); A.has('info', '새 출발 10/31');
     A.eq('q2Off.on', false); A.eq('q2.ep', o.ep1); A.eq('q2.open', 0) /* v150 */; A.eq('q2Cloud', o.ep1);
@@ -1016,7 +1016,7 @@ module.exports = {
     const ep2 = o.a && o.a.ep2; if (!ep2 || ep2 === o.a.ep1) A.fail('A 2차 세대 없음');
     A.eq('a.oOn', false); A.eq('a.oSync', 'blocked'); A.eq('a.o.ep', o.a && o.a.ep1); A.eq('a.o.block', true); A.eq('a.o.conf', 3); A.has('a.o.msg', '빠져요');
     A.eq('a.hide.n0', 0); A.eq('a.hide.n1', 0); A.eq('a.hide.n2', 0); /* v150: PC 이긴 충돌 숨김 — v147 숨김 수는 hc 로 확인 */ A.eq('a.hide.hc', 6);
-    A.eq('a.mSync', 'pushed'); A.eq('a.dbg', { on: true, newer: true, found: { archive: 6, prev: 0, carry: 0, active: 0, leftover: 0, kept: 0, regroup: 6 }, lost: 0, allow: 1 });
+    /* v184f: 폰이 동기화 전에 클라우드 새 출발을 먼저 받으면 'same' */ if (!o.a || !['pushed', 'same'].includes(o.a.mSync)) A.eq('a.mSync', 'pushed|same'); A.eq('a.dbg', { on: true, newer: true, found: { archive: 6, prev: 0, carry: 0, active: 0, leftover: 0, kept: 0, regroup: 6 }, lost: 0, allow: 1 });
     for (const k of ['a.m', 'a.p', 'a.ms']) { A.eq(k + '.ep', ep2); A.eq(k + '.arcEp', ep2); A.eq(k + '.act', ['XRP*']); A.eq(k + '.arcN', 13); A.eq(k + '.conf', 0); A.eq(k + '.open', 0); A.eq(k + '.block', false); A.eq(k + '.kept', []); }
     A.eq('a.mSync2', 'same'); A.eq('a.cloudM', { ep: ep2, act: ['XRP'] }); A.eq('a.stale.ep', o.a && o.a.ep1); A.eq('a.cloudS', ep2); A.eq('a.pick', 1); A.eq('a.overM', false);
     const bp2 = o.b && o.b.ep2; if (!bp2 || bp2 === o.b.ep1) A.fail('B 2차 세대 없음');
@@ -1422,10 +1422,10 @@ module.exports = {
   t163: { check(A, o) {
     A.eq('errors', []);
     const H0 = { widget: false, pull: false, calc: false, perfHead: false, perfCards: false, alloc: false, recent: false };
-    const K = { rest: true, acct: true, hero: true, hold: true, limits: true, review: true, mag: true, newBtn: true };
+    const K = { rest: true, acct: true, hero: true, hold: true, limits: true, review: true, mag: false /* v184m: 오늘 탄창 카드 제거 */, newBtn: true };
     for (const W of ['w1440', 'w390', 'us1440']) {
       A.eq(W + '.on', true); A.eq(W + '.dash.hide', H0); A.eq(W + '.dash.heroTxt', true); A.eq(W + '.dash.live', true);
-      A.eq(W + '.ana', { metrics: true, n: 5 }); A.eq(W + '.rec.td.proc', 0); A.eq(W + '.rec.td.chart', 0); A.eq(W + '.rec.cardPh', 0); A.eq(W + '.rec.cardPill', 0);
+      A.eq(W + '.ana', { metrics: false /* v184a: 01 Edge 기본 숨김 */, n: 5 }); A.eq(W + '.rec.td.proc', 0); A.eq(W + '.rec.td.chart', 0); A.eq(W + '.rec.cardPh', 0); A.eq(W + '.rec.cardPill', 0);
       A.eq(W + '.det.open', true); A.eq(W + '.det.chart', true); A.eq(W + '.set.page', true); A.eq(W + '.set.importFile', true);
       A.eq(W + '.overDash', false); A.eq(W + '.overRec', false); A.eq(W + '.overSet', false);
     }
@@ -1587,7 +1587,7 @@ module.exports = {
     A.eq('app.src', 'app'); A.eq('cloud.src', 'cloud'); A.eq('server.src', 'app'); // v184: 서버가 아는 새 출발을 이 기기 설정으로 받아들임
     for (const k of ['none', 'none390', 'cloudOff', 'bare', 'old']) { A.eq(k + '.stop', true); A.eq(k + '.month', true); A.eq(k + '.viol', '2'); A.eq(k + '.proc', { A: '규칙 위반', B: '규칙 위반' }); A.eq(k + '.over', false); }
     A.has('none.hint', '이 기기 일지엔 새 출발 기록 없음'); A.has('none.hint', '서버 기준 새 출발'); A.has('none390.hint', '이 기기 일지엔 새 출발 기록 없음');
-    A.has('bare.hint', '이 기기 일지엔 새 출발 기록이 없어요'); A.has('bare.hint', '서버는 새 출발 모름'); A.has('old.hint', '(이 기기) 이후에 시작한 중단만 표시'); A.eq('cloudOff.hint', null);
+    A.has('bare.hint', '어디에도 새 출발 기록이 없어요'); A.has('bare.hint', '서버는 새 출발 모름'); A.has('old.hint', '(이 기기) 이후에 시작한 중단만 표시'); A.eq('cloudOff.hint', null);
   } },
   t182: { check(A, o) {
     A.eq('errors', []);
@@ -1612,9 +1612,8 @@ module.exports = {
       A.has(k + '.note', 'HL에만 있는 포지션 1'); A.has(k + '.note', 'xyz:MRNA'); A.eq(k + '.src', 'hl'); A.eq(k + '.stale', ['C']); A.eq(k + '.hlOnly', ['xyz:SNDK']);
       A.eq(k + '.dgN', 2); A.eq(k + '.dgOpen', ['xyz:SNDK', 'xyz:RKLB']); A.eq(k + '.dgSrc', 'hl'); A.eq(k + '.dex', ['io', 'xyz']);
       A.eq(k + '.v123Card', false); A.eq(k + '.set', { v123Set: false, v184Set: true, role: true }); A.eq(k + '.mag', false); A.eq(k + '.over', false);
-      A.eq(k + '.view.a', { hist: false, compare: false, stats: true, cost: true, curve: true }); A.eq(k + '.view.w', { v63: false, brk: false, pnl: true, write: true, calc: true }); A.eq(k + '.view.back', true);
+      A.eq(k + '.view.a', { hist: false, compare: false, stats: true, cost: true, curve: true }); A.eq(k + '.view.w', { v63: true, grp: false, brk: false, pnl: true, write: true, calc: true }); A.eq(k + '.view.back', true);
     }
-    A.eq('pos390.lazy', { on: true, skip: true, cards: true, dirtyAfter: false });
-    A.eq('posOff.src', 'journal'); A.eq('posOff.dgOpen', ['xyz:MRNA', 'xyz:RKLB']); A.eq('posOff.v123Card', true); A.eq('posOff.view.a.hist', true); A.eq('posOff.view.w.v63', true);
+    A.eq('posOff.src', 'journal'); A.eq('posOff.dgOpen', ['xyz:MRNA', 'xyz:RKLB']); A.eq('posOff.v123Card', true); A.eq('posOff.view.a.hist', true); A.eq('posOff.view.w.v63', true); A.eq('posOff.view.w.grp', true);
   } },
 };

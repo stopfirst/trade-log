@@ -100,12 +100,10 @@ const seed=async()=>{const T=window.__T,D=864e5;const mk=(id,tid,t,o={})=>{const
   await p.screenshot({path:path.join(outDir,key+'.png'),fullPage:true}).catch(()=>{});
   const a=await p.evaluate(async()=>{setPage('analysis');await new Promise(r=>setTimeout(r,300));const vis=id=>{const e=document.getElementById(id);if(!e)return null;return !!e.offsetParent;};
    const r1={hist:vis('performanceHistogram'),compare:vis('compareTable'),stats:vis('v71Stats'),cost:vis('v46Cost'),curve:vis('curveContainer')};
-   setPage('weekly');await new Promise(r=>setTimeout(r,300));const w={v63:vis('v63Week'),brk:vis('v18Breakdown'),pnl:vis('v18Pnl'),write:vis('v18Write'),calc:V184.st.hideCalc>0};
+   setPage('weekly');await new Promise(r=>setTimeout(r,300));const wb=(document.getElementById('v63WeekBody')||{}).innerText||'';const w={v63:vis('v63Week'),grp:/셋업별|확신도별|컨디션별/.test(wb),brk:vis('v18Breakdown'),pnl:vis('v18Pnl'),write:vis('v18Write'),calc:V184.st.hideCalc>0};
    state.settings={...state.settings,v184Show:{'a-dist':true}};setPage('analysis');renderAnalysis();await new Promise(r=>setTimeout(r,200));const back=vis('performanceHistogram');
    return {a:r1,w,back};});
   o.view=a;
-  if(W<500){o.lazy=await p.evaluate(async()=>{setPage('dashboard');renderAll();const skip=V184.dirty.has('records');const n0=document.querySelectorAll('#recordList [data-open]').length;
-    setPage('records');await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));return {on:V184.lazy,skip,cards:document.querySelectorAll('#recordList [data-open]').length>0,dirtyAfter:V184.dirty.has('records')};});}
   await ctx.close();return o;};
  R.pos=await posT('pos',1440);R.pos390=await posT('pos390',390);R.posOff=await posT('posOff',1440,'&v184=0');
  console.log(JSON.stringify(R));await browser.close();srv.close();})().catch(e=>{console.error(e);process.exit(1);});

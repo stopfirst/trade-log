@@ -76,7 +76,7 @@ const chk=(sel)=>{const W=document.documentElement.clientWidth,bad=[];
 const D={ME,SUB,SCALP,OTH,SUBFILLS,SUBFUND,MAINFILLS,MAINFUND,LEDGER};
 (async()=>{
  const browser=await chromium.launch({args:['--no-sandbox']});const out={errors:[]};
- const URL0='http://127.0.0.1:'+srv.address().port+'/?journal=hyperliquid';
+ const URL0='http://127.0.0.1:'+srv.address().port+'/?journal=hyperliquid&v184m=0';
  for(const W of [1440,390]){const w='w'+W,r={};out[w]=r;
   const ctx=await browser.newContext({viewport:{width:W,height:900},bypassCSP:true,locale:'ko-KR',timezoneId:'Asia/Seoul',...(W<500?{isMobile:true,hasTouch:true}:{})});await ctx.addInitScript(init,D);
   const A=await ctx.newPage();A.on('pageerror',e=>out.errors.push(w+' '+e.message));A.on('dialog',d=>{out.errors.push(w+' dialog '+d.message());d.dismiss();});

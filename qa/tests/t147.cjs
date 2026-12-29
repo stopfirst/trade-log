@@ -57,7 +57,7 @@ const SEED=[fill('BTC',T('2026-10-29T10:00:00Z'),'B',1,100,0,'Open Long',0),fill
 const K=s=>Date.parse(s);
 const over=()=>{const d=document.documentElement;return d.scrollWidth>d.clientWidth+1;};
 (async()=>{
- const browser=await chromium.launch({args:['--no-sandbox']});const R={tag,errors:[]};const base='http://127.0.0.1:'+srv.address().port+'/';const URL0=base+'?journal=hyperliquid';
+ const browser=await chromium.launch({args:['--no-sandbox']});const R={tag,errors:[]};const base='http://127.0.0.1:'+srv.address().port+'/';const URL0=base+'?journal=hyperliquid&v184s=0';/* v184s=0: 충돌을 보관함으로 옮기는 v146·v147 동작 검사(v184 는 충돌을 PC 값으로 자동 정리) */
  const mkCtx=async(W,dev)=>{const ctx=await browser.newContext({viewport:{width:W,height:900},bypassCSP:true,locale:'ko-KR',timezoneId:'Asia/Seoul',acceptDownloads:true,...(W<500?{isMobile:true,hasTouch:true}:{})});
   await ctx.exposeBinding('__cloud',(src,req)=>cloud({...req,dev}));await ctx.addInitScript(init,[A]);return ctx;};
  const open=async(ctx,name,url,quietDialog)=>{const p=await ctx.newPage();p.on('pageerror',e=>R.errors.push(name+' '+e.message));p.on('dialog',d=>{if(!quietDialog)R.errors.push(name+' 대화상자 '+d.type());d.accept();});
@@ -88,7 +88,7 @@ const over=()=>{const d=document.documentElement;return d.scrollWidth>d.clientWi
     const old=String(t.id);t.id=old.replace(/:(long|short)$/,':rg:$1');t.sync={...t.sync,tradeKey:(t.sync.tradeKey||'')+':rg'};state.sync={...(state.sync||{}),conflicts:[...((state.sync&&state.sync.conflicts)||[]),{trade:{id:old},reason:'BACKFILL_REGROUP_REQUIRES_REVIEW'}]};touch(t);}
    await persist();return state.trades.length;},[k,del]);
  /* ---- (A) 재묶기 ---- */
- {const {P,Ms:[O,M],s1,ep1}=await setup('A',[['O','&v147=0'],['M','']]);R.a={s1,ep1};
+ {const {P,Ms:[O,M],s1,ep1}=await setup('A',[['O','&v147=0&v184f=0'],['M','']]);R.a={s1,ep1};
   R.a.before=await snap(M);R.a.mut=await mut(P,6,false);R.a.mutSync=await sync(P);
   R.a.s2=await P.evaluate(async()=>await v126Start());R.a.push2=await sync(P);R.a.ep2=C.payload.settings.v126.epoch;R.a.cloud2={act:C.payload.trades.map(t=>t.name).sort(),arcN:C.payload.v126Archive.state.trades.length};
   R.a.oSync=await sync(O);R.a.o=await snap(O);R.a.oOn=await O.evaluate(()=>v147Debug().on);
@@ -99,7 +99,7 @@ const over=()=>{const d=document.documentElement;return d.scrollWidth>d.clientWi
   R.a.stale=await M.evaluate(async()=>{const S=JSON.parse(JSON.stringify(state));const prev=state.v126Archive.prev;const c1={...prev.prevCfg||{},on:true};
    const cfg1=prev&&{on:true,v:1,epoch:prev.epoch,cutoff:prev.cutoff,day:prev.day,at:prev.at,carry:[],market:prev.market};
    state.settings={...state.settings,v126:cfg1};state.v126Archive=prev;state.updatedAt=Date.now()+60000;await persist();return {ep:state.settings.v126.epoch};});
-  R.a.staleSync=await sync(M);R.a.ms=await snap(M);R.a.cloudS=C.payload.settings.v126.epoch;R.a.pick=await M.evaluate(()=>v147Debug().st.pick);
+  R.a.staleSync=await sync(M);R.a.ms=await snap(M);R.a.cloudS=C.payload.settings.v126.epoch;R.a.pick=await M.evaluate(()=>v147Debug().st.pick+((window.V184&&V184.st.regress)||0));/* v184: 병합 없이 바로 올리는 길은 v184Regress 가 막음 */
   await M.evaluate(()=>{setPage('dashboard');renderAll();});await M.waitForTimeout(300);R.a.overM=await M.evaluate(over);
   await M.screenshot({path:path.join(outDir,'t147-mob-dash.png')}).catch(e=>R.shotErr=e.message);}
  /* ---- (B) 삭제 + 2차 새 출발 ---- */
