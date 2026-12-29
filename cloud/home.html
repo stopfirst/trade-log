@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-3HT9jjmtY+pxJDQbb0oNa78CFCxId9R/lOK4SCoTUnA='; style-src 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; connect-src https://*.supabase.co https://scanner.tradingview.com; base-uri 'none'; form-action 'none'; object-src 'none'"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#182a2e" data-v="v175-home"><title>전체 · 트레이딩 저널</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png">
+<style>
+:root{--bg:#f3f5f7;--card:#fff;--ink:#1b2d35;--muted:#7b8992;--line:#e4e9ed;--nav:#182a2e;--accent:#187f72;--red:#c65363;--amber:#b28439;--sans:-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif;--mono:ui-monospace,SFMono-Regular,Consolas,'Noto Sans KR',monospace}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 var(--sans);-webkit-font-smoothing:antialiased}
+main{max-width:1180px;margin:0 auto;padding:18px 16px 40px}
+.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
+.sw{display:flex;flex-wrap:wrap;gap:5px}.sw a{display:inline-flex;align-items:center;min-height:40px;border-radius:7px;padding:8px 14px;background:#e6ecef;color:var(--ink);font-weight:600;font-size:13px;text-decoration:none}.sw a[aria-current=page]{background:var(--nav);color:#d6f2e7}
+h1{font-size:22px;margin:4px 0 2px}.sub{color:var(--muted);font-size:12px;margin:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px} /* v174: 300px — 좁은 칸에서 금액이 숫자 중간에서 줄바꿈되지 않게(1440 = 3열) */
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;min-width:0}
+a.card{color:inherit;text-decoration:none;display:block;cursor:pointer}a.card:hover{border-color:#b9cfc9}a.card:focus-visible{outline:3px solid #9fd4c8}
+.head{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.head h2{font-size:16px;margin:0}.meta{color:var(--muted);font-size:11px;text-align:right}
+.row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:10px 0}.cell{background:#f6f9fa;border-radius:9px;padding:7px 8px;min-width:0}
+.cell small{display:block;color:var(--muted);font-size:11px}.cell b{display:block;font:600 14px var(--mono);overflow-wrap:anywhere}.cell i{display:block;font-style:normal;font-size:11px;color:var(--muted);overflow-wrap:anywhere}
+.pos{color:var(--accent)}.neg{color:var(--red)}.mut{color:var(--muted)}
+.lim{margin:8px 0}.lim .t{display:flex;justify-content:space-between;font-size:12px;gap:6px}.track{height:7px;background:#eef2f4;border-radius:4px;overflow:hidden;margin-top:3px}.fill{height:100%;background:var(--accent)}.fill.warn{background:var(--amber)}.fill.hit{background:var(--red)}
+.tags{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}.tag{font-size:11px;border-radius:999px;padding:2px 8px;background:#eef2f4}.tag.w{background:#fff4e0;color:#8a5d12}
+ul{list-style:none;margin:6px 0 0;padding:0}li{display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:3px 0;border-top:1px solid #f0f3f5}li span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}li span:last-child{font-family:var(--mono);white-space:nowrap}
+.sec{font-size:11px;color:var(--muted);margin-top:8px}
+.total{margin-bottom:12px}.note{font-size:12px;color:var(--muted);margin:6px 0 0;overflow-wrap:anywhere}.warn{color:#8a5d12}
+.empty{color:var(--muted);font-size:13px;padding:10px 0}
+@media(max-width:520px){main{padding:12px 10px 32px}.row{gap:4px}.cell{padding:6px}.cell b{font-size:13px}h1{font-size:19px}}
+</style></head>
+<body><main>
+<div class="bar"><nav class="sw" aria-label="거래 저널 선택" id="sw"><a href="home.html" aria-current="page">전체</a><a href="./?journal=hyperliquid">Hyperliquid</a><a href="./?journal=us">미국 주식</a><a href="./?journal=namuh">국내 주식</a><a href="./?journal=lighter">Lighter</a></nav><span class="sub" id="clock"></span></div>
+<h1>전체</h1><p class="sub" id="status">불러오는 중…</p>
+<section class="card total" id="total" hidden></section>
+<section class="grid" id="cards" aria-live="polite"></section>
+</main>
+<script>
+'use strict';
+/* v174-home · v175-pool: 네 일지(HL·미국 주식·국내 주식·Lighter) 요약을 한눈에. 각 일지가 자기 행에 써 둔 요약(이 기기 localStorage 'tj-v174-sum:<scope>' ·
+   Supabase journal_digest — cloud/home1.sql)만 읽음(일지 데이터는 안 건드림). 원화 합계 = TradingView FX_IDC:USDKRW(USDC·USDT = 1 USD), 환율 못 받으면 합계 숨김.
+   진단 window.homeDebug(). */
+const J=[{scope:'HL',label:'Hyperliquid',j:'hyperliquid',cur:'USDC',tz:'UTC'},{scope:'US',label:'미국 주식',j:'us',cur:'USD',tz:'America/New_York'},{scope:'NAMUH',label:'국내 주식',j:'namuh',cur:'KRW',tz:'Asia/Seoul'},{scope:'LIGHTER',label:'Lighter',j:'lighter',cur:'USDC',tz:'UTC'}];
+const S={cloud:{},cloudErr:'',fx:null,fxErr:'',logged:false,noSql:false,n:{cloud:0,fx:0}};
+const $=id=>document.getElementById(id),esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function fmt(v,cur){if(!Number.isFinite(v))return '—';const neg=v<0,a=Math.abs(v);if(cur==='KRW')return (neg?'−':'')+'₩'+Math.round(a).toLocaleString('en-US');const s=a.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});return (neg?'−':'')+(cur==='USD'?'$'+s:s+' '+cur);}
+const sgn=(v,cur)=>Number.isFinite(v)?(v>0?'+':'')+fmt(v,cur):'—';const cls=v=>v>0?'pos':v<0?'neg':'mut';
+const rTxt=v=>Number.isFinite(v)&&v!==0?(v>0?'+':'')+v.toFixed(2)+'R':'0R';
+function dayIn(tz,ms){return new Intl.DateTimeFormat('en-CA',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(ms||Date.now()));}
+function weekKey(d){const x=new Date(d+'T12:00:00Z');x.setUTCDate(x.getUTCDate()-((x.getUTCDay()+6)%7));return x.toISOString().slice(0,10);}
+function when(ms){const d=new Date(ms);return new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(d);}
+/* ---- 로그인 세션(일지와 같은 저장 키·같은 갱신 잠금) ---- */
+const CFG='tj:supabase-config-v1',SES='tj:supabase-session-v1';
+function cfg(){try{const c=JSON.parse(localStorage.getItem(CFG)||'{}');const u=new URL(c.url);if(!/^[a-z0-9-]+\.supabase\.co$/.test(u.hostname)||!c.key)return null;return {url:u.origin,key:String(c.key)};}catch{return null;}}
+function readSes(store,c){try{const o=JSON.parse(store.getItem(SES)||'null');return o&&o.access_token&&o.refresh_token&&o.user&&o.user.id&&Number.isFinite(o.expires_at)&&o.project===c.url?o:null;}catch{return null;}}
+async function grant(c,rt){const r=await fetch(c.url+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:c.key,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:rt}),signal:AbortSignal.timeout(30000),redirect:'error',cache:'no-store'});
+ let d=null;try{d=await r.json();}catch{}return r.ok&&d&&d.access_token?d:null;}
+async function session(c){const fresh=o=>o&&o.expires_at*1000>=Date.now()+60000;let where='local',o=readSes(localStorage,c);if(!o){o=readSes(sessionStorage,c);where='session';}if(!o)return null;if(fresh(o))return o;
+ const run=async()=>{let cur=readSes(where==='local'?localStorage:sessionStorage,c)||o;if(fresh(cur))return cur;const d=await grant(c,cur.refresh_token);if(!d)return null;
+  const n={access_token:d.access_token,refresh_token:d.refresh_token||cur.refresh_token,token_type:d.token_type||'bearer',expires_in:d.expires_in,expires_at:Number.isFinite(d.expires_at)?d.expires_at:Math.floor(Date.now()/1000)+Number(d.expires_in||3600),project:c.url,user:{id:(d.user&&d.user.id)||cur.user.id,email:(d.user&&d.user.email)||cur.user.email||''}};
+  try{(where==='local'?localStorage:sessionStorage).setItem(SES,JSON.stringify(n));}catch{}return n;};
+ try{if(navigator.locks&&navigator.locks.request)return await navigator.locks.request('tj-v14-cloud-refresh',run);}catch{}return run();}
+async function loadCloud(){const c=cfg();if(!c){S.cloudErr='Supabase 설정 없음';return;}let s=null;try{s=await session(c);}catch{}if(!s){S.cloudErr='로그인 안 됨';return;}S.logged=true;
+ try{const r=await fetch(c.url+'/rest/v1/journal_digest?select=scope,digest,updated_at&user_id=eq.'+encodeURIComponent(s.user.id),{headers:{apikey:c.key,Authorization:'Bearer '+s.access_token},signal:AbortSignal.timeout(20000),cache:'no-store'});
+  if(r.status===404){S.noSql=true;S.cloudErr='home1.sql 미실행';return;}if(!r.ok){S.cloudErr='HTTP '+r.status;return;}const rows=await r.json();
+  if(Array.isArray(rows))for(const x of rows)if(x&&x.digest&&x.digest.scope===x.scope)S.cloud[x.scope]=x.digest;S.n.cloud++;}catch(e){S.cloudErr=String(e&&e.message||e).slice(0,80);}}
+function fxCached(){try{const o=JSON.parse(localStorage.getItem('tj-v175-fx')||'null');if(o&&o.rate>100&&o.rate<100000)return o;}catch{}return null;}
+async function loadFx(){const c=fxCached();if(c&&Date.now()-c.at<30*60e3){S.fx=c;return;}
+ try{const r=await fetch('https://scanner.tradingview.com/global/scan',{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify({symbols:{tickers:['FX_IDC:USDKRW']},columns:['close']}),credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(12000)});
+  const j=await r.json();const x=j&&Array.isArray(j.data)&&j.data.find(d=>d&&d.s==='FX_IDC:USDKRW');const rate=x&&Number(x.d&&x.d[0]);if(!(rate>100&&rate<100000))throw Error('환율 값 이상');
+  S.fx={rate,at:Date.now(),src:'TradingView FX_IDC:USDKRW'};try{localStorage.setItem('tj-v175-fx',JSON.stringify(S.fx));}catch{}S.n.fx++;}catch(e){S.fxErr=String(e&&e.message||e).slice(0,60);S.fx=c;}}
+function pick(sc){let loc=null;try{loc=JSON.parse(localStorage.getItem('tj-v174-sum:'+sc)||'null');}catch{}const cl=S.cloud[sc]||null;const ok=d=>d&&d.scope===sc&&Number.isFinite(d.at);
+ const a=ok(loc)?loc:null,b=ok(cl)?cl:null;if(a&&b)return a.at>=b.at?{d:a,src:'이 기기'}:{d:b,src:'클라우드'};return a?{d:a,src:'이 기기'}:b?{d:b,src:'클라우드'}:null;}
+/* 한 일지 계산: 그 일지 날짜 기준 오늘·이번 주(월~일)·이번 달 */
+function calc(m,g){const d=g.d,now=Date.now(),today=dayIn(m.tz,now),wk=weekKey(today),mo=today.slice(0,7),days=d.days||{},rd=d.rd||{};
+ let t=0,w=0,mm=0,tr=0,wr=0,mr=0;for(const [k,v] of Object.entries(days)){if(k>today)continue;if(k===today)t+=v;if(weekKey(k)===wk)w+=v;if(k.slice(0,7)===mo)mm+=v;}
+ for(const [k,v] of Object.entries(rd)){if(k>today)continue;if(k===today)tr+=v;if(weekKey(k)===wk)wr+=v;if(k.slice(0,7)===mo)mr+=v;}
+ const same=d.today===today;const lim=(d.lim||[]).map((x,i)=>{const sum=same?x.sum:(i===0?t:i===1?w:mm);const budget=Number(x.budget)>0?x.budget:(Number(x.limit)>0&&d.acct>0?d.acct*x.limit/100:null);
+  return {label:x.label,limit:x.limit,sum,budget,used:budget?Math.max(0,-sum)/budget:null,hit:budget?sum<=-budget:false};});
+ return {today,t,w,m:mm,tr,wr,mr,lim,acct:Number(d.acct)>0?d.acct:null,stale:now-d.at>6*3600e3};}
+function toKrw(v,cur){if(cur==='KRW')return v;return S.fx?v*S.fx.rate:NaN;}
+function card(m){const g=pick(m.scope);const href='./?journal='+m.j;
+ if(!g)return `<a class="card" href="${href}" data-j="${m.j}"><div class="head"><h2>${esc(m.label)}</h2><span class="meta">${m.cur}</span></div><p class="empty">아직 요약이 없어요 · 이 일지를 한 번 열면 생겨요.</p></a>`;
+ const c=calc(m,g),d=g.d,pct=v=>c.acct?' · '+(v/c.acct*100).toFixed(2)+'%':'';
+ const cell=(lab,v,r)=>`<div class="cell"><small>${lab}</small><b class="${cls(v)}">${esc(sgn(v,m.cur))}</b><i>${esc(rTxt(r)+pct(v))}</i></div>`;
+ const lim=c.lim[0];const L=lim&&lim.budget?`<div class="lim"><div class="t"><span>하루 손실 한도 ${lim.limit}%${lim.hit?' · <b class="neg">도달</b>':''}</span><span>${esc(fmt(Math.max(0,-lim.sum),m.cur))} / ${esc(fmt(lim.budget,m.cur))}</span></div><div class="track"><div class="fill${lim.hit?' hit':lim.used>0.7?' warn':''}" style="width:${Math.min(100,Math.round((lim.used||0)*100))}%"></div></div></div>`:'<p class="note">하루 손실 한도 미설정</p>';
+ const tags=[`<span class="tag">열린 포지션 ${d.openN||0}</span>`];if(d.gaps!=null)tags.push(`<span class="tag${d.gaps?' w':''}">일지 빈 칸 ${d.gaps}</span>`);if(d.review!=null)tags.push(`<span class="tag${d.review?' w':''}">복기 필요 ${d.review}</span>`);
+ const op=(d.open||[]).slice(0,3).map(o=>`<li><span>${esc(o.n)} · ${o.s==='short'?'숏':'롱'}</span><span>${esc(String(o.q))}${o.risk!=null?' · 위험 '+esc(fmt(o.risk,m.cur)):''}</span></li>`).join('');
+ const rc=(d.recent||[]).slice(0,3).map(r=>`<li><span>${esc(r.d.slice(5))} ${esc(r.n)}</span><span class="${cls(r.pnl)}">${esc(sgn(r.pnl,m.cur))}${r.R!=null?' · '+esc(rTxt(r.R)):''}</span></li>`).join('');
+ return `<a class="card" href="${href}" data-j="${m.j}"><div class="head"><h2>${esc(m.label)}</h2><span class="meta">${m.cur} · 계좌 ${esc(fmt(c.acct,m.cur))}<br>${esc(g.src)} ${esc(when(d.at))}${c.stale?' · <span class="warn">오래됨</span>':''}</span></div>
+ <div class="row">${cell('오늘 '+c.today.slice(5),c.t,c.tr)}${cell('이번 주',c.w,c.wr)}${cell('이번 달',c.m,c.mr)}</div>${L}<div class="tags">${tags.join('')}</div>
+ ${op?`<div class="sec">열린 포지션</div><ul>${op}</ul>`:''}${rc?`<div class="sec">최근 거래</div><ul>${rc}</ul>`:''}</a>`;}
+function poolCfg(){let c={on:true,lighter:false};try{const o=JSON.parse(localStorage.getItem('tj-v175-pool')||'null');if(o){if(typeof o.on==='boolean')c.on=o.on;if(typeof o.lighter==='boolean')c.lighter=o.lighter;}}catch{}return c;}
+function total(){const box=$('total');const rows=J.map(m=>({m,g:pick(m.scope)})).filter(x=>x.g).map(x=>({...x,c:calc(x.m,x.g)}));if(!rows.length){box.hidden=true;return;}
+ const need=rows.some(x=>x.m.cur!=='KRW');if(need&&!S.fx){box.hidden=false;box.innerHTML='<div class="head"><h2>원화 합계</h2></div><p class="note">환율을 받지 못해 원화 합계를 숨겼어요(일지별 원통화는 아래 카드).</p>';return;}
+ const sum=k=>rows.reduce((s,x)=>s+toKrw(x.c[k],x.m.cur),0),sumR=k=>rows.reduce((s,x)=>s+(x.c[k]||0),0);
+ const pc=poolCfg(),pool=rows.filter(x=>['HL','US','NAMUH'].includes(x.m.scope)||(pc.lighter&&x.m.scope==='LIGHTER'));const acct=pool.reduce((s,x)=>s+(x.c.acct?toKrw(x.c.acct,x.m.cur):0),0);
+ const dayUsed=pool.reduce((s,x)=>s+toKrw(x.c.t,x.m.cur),0),budget=pool.reduce((s,x)=>s+(x.c.lim[0]&&x.c.lim[0].budget?toKrw(x.c.lim[0].budget,x.m.cur):0),0);
+ const wkUsed=pool.reduce((s,x)=>s+toKrw(x.c.w,x.m.cur),0),wkBudget=pool.reduce((s,x)=>s+(x.c.lim[1]&&x.c.lim[1].budget?toKrw(x.c.lim[1].budget,x.m.cur):0),0);
+ const bar=(lab,used,b)=>{if(!(b>0))return `<p class="note">${lab}: 한도 미설정</p>`;const u=Math.max(0,-used)/b,hit=used<=-b;return `<div class="lim"><div class="t"><span>${lab}${hit?' · <b class="neg">도달</b>':''}</span><span>${esc(fmt(Math.max(0,-used),'KRW'))} / ${esc(fmt(b,'KRW'))}</span></div><div class="track"><div class="fill${hit?' hit':u>0.7?' warn':''}" style="width:${Math.min(100,Math.round(u*100))}%"></div></div></div>`;};
+ const cell=(lab,v,r)=>`<div class="cell"><small>${lab}</small><b class="${cls(v)}">${esc(sgn(v,'KRW'))}</b><i>${esc(rTxt(r)+(acct>0?' · '+(v/acct*100).toFixed(2)+'%':''))}</i></div>`;
+ box.hidden=false;box.innerHTML=`<div class="head"><h2>원화 합계</h2><span class="meta">${S.fx?'USD/KRW '+S.fx.rate.toFixed(2)+' · '+esc(when(S.fx.at))+(Date.now()-S.fx.at>24*3600e3?' · <span class="warn">오래됨</span>':''):'원화만'}<br>USDC·USDT = 1 USD</span></div>
+ <div class="row">${cell('오늘(일지별 날짜)',sum('t'),sumR('tr'))}${cell('이번 주',sum('w'),sumR('wr'))}${cell('이번 달',sum('m'),sumR('mr'))}</div>
+ <p class="note">합산 자산(1R 기준${pc.on?'':' · 꺼짐'}) ${esc(fmt(acct,'KRW'))} = ${pool.map(x=>esc(x.m.label)+' '+esc(fmt(x.c.acct,x.m.cur))).join(' + ')}${J.filter(m=>['HL','US','NAMUH'].includes(m.scope)&&!pool.some(x=>x.m.scope===m.scope)).map(m=>' · '+esc(m.label)+' 없음').join('')}</p>
+ ${bar('합산 하루 손실 한도(일지별 한도 합)',dayUsed,budget)}${bar('합산 주간 손실 한도',wkUsed,wkBudget)}`;}
+function render(){$('cards').innerHTML=J.map(card).join('');total();
+ const any=J.some(m=>pick(m.scope));$('status').textContent=(S.logged?(S.noSql?'클라우드 요약 표가 없어요(home1.sql 실행 필요) · 이 기기 요약만':'클라우드 + 이 기기 요약'):'로그인 안 됨 · 이 기기 요약만(일지 설정에서 로그인하면 다른 기기 것도)')+(any?'':' · 일지를 한 번씩 열면 요약이 생겨요')+' · 카드를 누르면 그 일지로';
+ $('clock').textContent=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date())+' KST';}
+window.homeDebug=()=>({ver:'v175-home',logged:S.logged,noSql:S.noSql,cloud:Object.keys(S.cloud),local:J.filter(m=>{try{return !!localStorage.getItem('tj-v174-sum:'+m.scope);}catch{return false;}}).map(m=>m.scope),fx:S.fx,fxErr:S.fxErr,cloudErr:S.cloudErr,n:{...S.n},
+ cards:J.map(m=>{const g=pick(m.scope);if(!g)return {scope:m.scope,none:true};const c=calc(m,g);return {scope:m.scope,src:g.src,today:c.today,t:c.t,w:c.w,m:c.m,tr:c.tr,acct:c.acct,lim0:c.lim[0]||null};})});
+render();Promise.all([loadCloud(),loadFx()]).then(render,render);setInterval(()=>{render();},60000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){Promise.all([loadCloud(),loadFx()]).then(render,render);}});
+</script>
+</body></html>

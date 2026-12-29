@@ -1,0 +1,93 @@
+// node --test tests/*.test.mjs — 모의 나무 API·모의 Supabase(메모리), 외부 연결 없음.
+import test from 'node:test';import assert from 'node:assert/strict';
+import fs from 'node:fs';import os from 'node:os';import path from 'node:path';
+import {dec,units,ustr,add,parseMaster,normalizeOrder,normalizeRealized,normalizeBalance,accountTotal,taxRates,sellTaxBp,marketOf,NamuhClient,TokenStore,READ_PATHS,code,accountHash} from '../src/namuh.mjs';
+import {loadConfig,makeLogger,Collector,backoffFor,phase} from '../src/collector.mjs';
+import {APPKEY,APPSECRET,ACCT,server,master} from './mock.mjs';
+
+const TOKEN='kwc_'+'B'.repeat(43);
+const tmp=()=>fs.mkdtempSync(path.join(os.tmpdir(),'nh-'));
+const ENV=d=>({SUPABASE_URL:'https://abcd.supabase.co',SUPABASE_KEY:'sb_publishable_xyz123',NH_COLLECTOR_TOKEN:TOKEN,NAMUH_APPKEY:APPKEY,NAMUH_APPSECRET:APPSECRET,NAMUH_STATE_DIR:d});
+function memSupabase(){const S={snaps:new Map(),pushes:0,beats:[],bal:new Map()};
+ return {S,fetcher:async(url,init)=>{const name=url.split('/rpc/')[1],b=JSON.parse(init.body);assert.equal(b.p_token,TOKEN);
+  const R=o=>({status:200,ok:true,text:async()=>JSON.stringify(o)});
+  if(name==='nh_push'){S.pushes++;S.snaps.set(b.p_snapshot.orderDate,b.p_snapshot);return R({ok:true,stored:true,seq:S.pushes});}
+  if(name==='nh_heartbeat'){S.beats.push(b.p_info);return R({ok:true});}
+  if(name==='nh_push_balance'){const had=S.bal.has(b.p_day);if(!had)S.bal.set(b.p_day,b.p_value);return R({ok:true,stored:!had});}
+  return {status:404,ok:false,text:async()=>'{}'};}};}
+function rig(opt={}){let t=opt.now||Date.parse('2026-12-28T14:00:00+09:00');const now=()=>t;const nh=server({now,fail:opt.fail});const sb=memSupabase();const dir=opt.dir||tmp();
+ const fetcher=(url,init)=>String(url).includes('supabase.co')?sb.fetcher(url,init):nh.fetcher(url,init);const lines=[];
+ const c=new Collector({...ENV(dir),...(opt.env||{})},{fetcher,now,sleep:async ms=>{t+=ms;},log:makeLogger(ENV(dir),l=>lines.push(l))});
+ return {c,nh,sb,lines,dir,adv:ms=>{t+=ms;},now};}
+
+test('숫자: 문자열·숫자 → 소수 문자열, 합계는 정수 단위로 정확',()=>{
+ assert.equal(dec(70000),'70000');assert.equal(dec('1,234.500'),'1234.5');assert.equal(dec('-0.0'),'0');assert.equal(dec(''),null);assert.equal(dec('abc'),null);assert.equal(dec(null),null);
+ assert.equal(add('0.1','0.2'),'0.3');assert.equal(ustr(units('-1561')+units('10000')),'8439');assert.equal(code('A005930'),'005930');assert.equal(code('005930 '),'005930');assert.equal(code('12'),null);
+});
+test('종목 마스터: CP949 고정 237바이트, 지수 표식 제거, ETF 구분',()=>{const m=parseMaster(master());
+ assert.equal(m.get('005930').name,'삼성전자');assert.equal(m.get('005930').market,'KOSPI');assert.equal(m.get('035720').name,'카카오');assert.equal(m.get('035720').market,'KOSDAQ');assert.equal(m.get('069500').etf,true);
+ assert.throws(()=>parseMaster(new Uint8Array(100)),/NAMUH_MASTER_SIZE/);
+});
+test('세금 추정: 코스피 0.05+0.15, 코스닥 0.20, ETF 0',()=>{const r=taxRates({}),m=parseMaster(master());
+ assert.equal(sellTaxBp(marketOf('005930',m),r),20);assert.equal(sellTaxBp(marketOf('035720',m),r),20);assert.equal(sellTaxBp(marketOf('069500',m),r),0);
+ assert.equal(taxRates({NAMUH_TAX_KOSPI_BP:'3'}).kospi,18);assert.equal(r.fee,1);
+ const rows=[{iem_cd:'069500',sby_dit_cd_nm:'매도',dcp_cns_qty:10,fc_sby_cns_amt:400000,fc_phs_amt:390000}];
+ const x=normalizeRealized(rows,'2026-12-28',new Map(),m,r);assert.equal(x.rows[0].tax,'0');assert.equal(x.rows[0].commission,'79');assert.equal(x.rows[0].reportedNet,'9921');assert.equal(x.rows[0].taxEstimated,true);assert.equal(x.rows[0].netComputed,true);
+});
+test('주문 행: 매수/매도만, 통합주문번호 10자리, 체결 없으면 가격 null',()=>{const names=new Map([['005930','삼성전자']]);
+ const o=normalizeOrder({itg_orr_no:102,iem_cd:'A005930',iem_nm:'삼성전자',sby_dit_cd_nm:'현금매도',orr_qty:10,tot_cns_qty:10,cns_avg_uit_pr:71000,ny_cns_qty:0,rmt_mkt_cd:'NXT',orr_mkt_cd_nm:'거래소'},'2026-12-28',names);
+ assert.equal(o.key,'2026-12-28:005930:0000000102');assert.equal(o.side,'매도');assert.equal(o.reportedPrice,'71000');assert.equal(o.venue,'NXT');assert.equal(o.currency,'KRW');assert.equal(o.reportedTime,null);
+ assert.equal(normalizeOrder({itg_orr_no:1,iem_cd:'005930',sby_dit_cd_nm:'정정',tot_cns_qty:0},'2026-12-28',names),null);
+ assert.equal(normalizeOrder({itg_orr_no:5,iem_cd:'005930',sby_dit_cd_nm:'매수',orr_qty:3,tot_cns_qty:0,can_qty:3},'2026-12-28',names).reportedPrice,null);
+ assert.throws(()=>normalizeOrder({itg_orr_no:6,iem_cd:'005930',sby_dit_cd_nm:'매수',tot_cns_qty:3,cns_avg_uit_pr:0},'2026-12-28',names),/NAMUH_SCHEMA_CHANGED/);
+});
+test('잔고: 순자산 = 계좌 기준액',()=>{const b=normalizeBalance({tot_eal_amt:205000,nas_amt:1213369,nxt2_dd_dca:1008369},[{iem_cd:'035720',iem_nm:'카카오',itg_bnc_qty:5,phs_pr:40000,now_pr:41000,eal_amt:205000,eal_pls_amt:5000}],new Map());
+ assert.equal(b.positions.length,1);assert.equal(accountTotal(b.summary),1213369);assert.equal(accountTotal({reportedSecuritiesValue:'100',cash:{d2:'50'}}),150);
+});
+test('조회 경로만: 주문 경로 부르면 예외(네트워크 안 감)',async()=>{let hit=0;const c=new NamuhClient({appkey:APPKEY,appsecret:APPSECRET,fetcher:async()=>{hit++;throw Error('no');}});
+ for(const p of ['/krstock/order/v1/cashBuy','/krstock/order/v1/cashSell','/krstock/order/v1/cancel','/krstock/order/v1/modify','/krstock/order/v1/reservedOrder','/oauth2/token'])await assert.rejects(c.post(p,{}),/NAMUH_PATH_NOT_ALLOWED/);
+ assert.equal(hit,0);assert.ok(READ_PATHS.every(p=>!/order\/v1/.test(p)));
+ const src=fs.readFileSync(new URL('../src/namuh.mjs',import.meta.url),'utf8')+fs.readFileSync(new URL('../src/collector.mjs',import.meta.url),'utf8');
+ assert.ok(!/cashBuy|cashSell|creditBuy|creditSell|shortSell|reservedOrder|\/order\/v1\//.test(src.replace(/\/\/.*$/mg,'')),'주문 경로 문자열 없음');
+});
+test('설정: service_role 거부, 키 비면 거부, 운영 주소만',()=>{const d=tmp();
+ assert.throws(()=>loadConfig({...ENV(d),SUPABASE_KEY:'sb_secret_abc'}),/CONFIG_SECRET_KEY_REFUSED/);
+ assert.throws(()=>loadConfig({...ENV(d),NAMUH_APPKEY:'여기에_붙여넣기'}),/CONFIG_NAMUH_KEY/);
+ assert.throws(()=>loadConfig({...ENV(d),NAMUH_BASE:'https://moapi.nhplug.com:8443'}),/CONFIG_NAMUH_BASE/);
+ assert.equal(loadConfig({...ENV(d),NH_COLLECTOR_TOKEN:'',KW_COLLECTOR_TOKEN:TOKEN}).token,TOKEN);
+ assert.equal(loadConfig(ENV(d)).sessionSec,60);
+});
+test('장 시간(KST): 평일 07:50–20:10 장중, 주말',()=>{
+ assert.equal(phase(Date.parse('2026-12-28T08:00:00+09:00')),'session');assert.equal(phase(Date.parse('2026-12-28T19:30:00+09:00')),'session');
+ assert.equal(phase(Date.parse('2026-12-28T21:00:00+09:00')),'offhours');assert.equal(phase(Date.parse('2026-12-27T11:00:00+09:00')),'weekend');
+});
+test('한 회차: 01 계좌 선택·cts 2쪽·스냅샷 모양·전송·상태 보고, 토큰 1번만',async()=>{const r=rig();const out=await r.c.tick();
+ const s=r.sb.S.snaps.get('2026-12-28');assert.ok(s,'오늘 스냅샷');
+ assert.equal(s.source,'namuh');assert.equal(s.account,accountHash(ACCT));assert.equal(s.orders.length,3,'두 쪽 합침');assert.equal(s.orders[0].name,'삼성전자');
+ assert.deepEqual(s.realized.rows.map(x=>[x.symbol,x.quantity,x.reportedNet,x.commission,x.tax]),[['005930','10','8439','141','1420']]);assert.equal(s.realized.reportedTotal,'8439');
+ assert.equal(s.positions[0].symbol,'035720');assert.equal(s.summary.netAsset,'1213369');assert.equal(s.summary.currency,'KRW');
+ assert.equal(r.nh.st.token,1);assert.equal(r.sb.S.beats.length,1);assert.equal(r.sb.S.beats[0].phase,'session');
+ assert.ok(!r.nh.st.paths.has('/krstock/order/v1/cashBuy'));
+ /* 다음 회차: 같은 내용 → 전송 안 함, 토큰 재사용 */
+ r.adv(60000);await r.c.tick();assert.equal(r.nh.st.token,1,'토큰 재사용');
+ const before=r.sb.S.pushes;r.adv(60000);await r.c.tick();assert.equal(r.sb.S.pushes,before,'변경 없음');
+});
+test('토큰 파일 캐시: 새 프로세스(새 Collector)도 재사용 — 재발급 없음',async()=>{const d=tmp();const a=rig({dir:d});await a.c.tick();assert.equal(a.nh.st.token,1);
+ const f=JSON.parse(fs.readFileSync(path.join(d,'token.json'),'utf8'));assert.ok(f.token&&f.expiresAt>a.now());assert.equal((fs.statSync(path.join(d,'token.json')).mode&0o777),0o600);
+ const nh=a.nh;const sb=a.sb;let t=a.now()+3600e3;const c2=new Collector(ENV(d),{fetcher:(u,i)=>String(u).includes('supabase.co')?sb.fetcher(u,i):nh.fetcher(u,i),now:()=>t,sleep:async ms=>{t+=ms;},log:()=>{}});
+ await c2.tick();assert.equal(nh.st.token,1,'두 번째 프로세스도 같은 토큰');
+});
+test('401 → 한 번만 재발급 / 429 → 같은 토큰으로 다시',async()=>{const r=rig({fail:{rate429:2}});await r.c.tick();assert.equal(r.nh.st.token,1,'429 는 재발급 안 함');
+ const r2=rig({fail:{auth401:1}});await r2.c.tick();assert.equal(r2.nh.st.token,2,'401 뒤 1번 재발급');
+ const r3=rig({fail:{auth401:5}});await assert.rejects(r3.c.tick(),/NAMUH_AUTH_ERROR/);assert.ok(r3.nh.st.token<=2,'연속 401 이면 재발급 반복 안 함 ('+r3.nh.st.token+')');
+});
+test('장 마감 잔액: 20:10 KST 뒤 하루 한 번',async()=>{const r=rig({now:Date.parse('2026-12-28T20:15:00+09:00')});await r.c.tick();assert.equal(r.sb.S.bal.get('2026-12-28'),1213369);
+ r.adv(60000);await r.c.tick();assert.equal(r.sb.S.bal.size,1);
+});
+test('백필: 평일만, 거래 없는 날 건너뜀, 1년 넘으면 거부',async()=>{const r=rig({now:Date.parse('2026-12-30T22:00:00+09:00')});
+ const b=await r.c.backfill('2026-12-26','2026-12-29',{delayMs:10});assert.deepEqual(b.done,['2026-12-28']);assert.deepEqual(b.failed,[]);
+ await assert.rejects(r.c.backfill('2025-01-01','2025-01-02'),/BACKFILL_TOO_OLD/);
+});
+test('로그에 앱키·시크릿·토큰·계좌번호 안 나옴',()=>{const out=[];const e={...ENV(tmp()),NAMUH_ACCOUNT:ACCT};const log=makeLogger(e,l=>out.push(l));log('INFO',`x ${APPKEY} ${APPSECRET} ${TOKEN} ${ACCT} Bearer abc.def`);
+ assert.ok(!out[0].includes(APPKEY)&&!out[0].includes(APPSECRET)&&!out[0].includes('BBBB')&&!out[0].includes(ACCT)&&!out[0].includes('abc.def'));});
+test('백오프',()=>{assert.equal(backoffFor('NAMUH_AUTH_ERROR',1),30*60000);assert.equal(backoffFor('NAMUH_RATE_LIMIT',9),15*60000);});

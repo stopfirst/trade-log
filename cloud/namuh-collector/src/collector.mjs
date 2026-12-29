@@ -1,0 +1,173 @@
+// 나무증권 클라우드 수집기 (매매일지 v173 '국내 주식' 일지). Lightsail 에서 systemd 로 돌며
+// 나무 Open API 조회 전용 경로(주문체결 조회·잔고·기간손익 상세·계좌 목록)만 읽어 Supabase nh_push RPC 로 올립니다.
+// 주문·정정·취소 API 는 코드에 없음(namuh.mjs READ_PATHS 허용 목록). 앱키·시크릿은 이 서버 .env 에만.
+// Supabase 쪽은 publishable(anon) 키 + 수집기 토큰(kwc_… 형식, 앱 '국내 주식' 일지 설정에서 만듦)만. service_role 키는 거부.
+import {VERSION,MIN,DAY,MASTER_URL,NamuhClient,NamuhError,TokenStore,accountHash,checkDate,ymd,kstDate,kstParts,parseMaster,normalizeOrder,normalizeRealized,normalizeBalance,accountTotal,taxRates,code} from './namuh.mjs';
+import {readFile,writeFile,mkdir,rename,rm} from 'node:fs/promises';
+import {join} from 'node:path';
+import {createHash} from 'node:crypto';
+
+const PLACEHOLDER=/여기에_붙여넣기/;
+export function loadConfig(env){
+ const url=String(env.SUPABASE_URL||'').trim().replace(/\/+$/,''),key=String(env.SUPABASE_KEY||'').trim();
+ const token=String(env.NH_COLLECTOR_TOKEN||env.KW_COLLECTOR_TOKEN||'').trim();
+ const appkey=String(env.NAMUH_APPKEY||'').trim(),appsecret=String(env.NAMUH_APPSECRET||'').trim();
+ if(!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(url))throw Error('CONFIG_SUPABASE_URL');
+ if(!key||PLACEHOLDER.test(key))throw Error('CONFIG_SUPABASE_KEY');
+ if(key.startsWith('sb_secret_'))throw Error('CONFIG_SECRET_KEY_REFUSED');
+ if(key.startsWith('eyJ')){try{const p=JSON.parse(Buffer.from(key.split('.')[1],'base64url').toString('utf8'));if(p&&p.role==='service_role')throw Error('CONFIG_SECRET_KEY_REFUSED');}catch(e){if(e.message==='CONFIG_SECRET_KEY_REFUSED')throw e;}}
+ if(!/^kwc_[A-Za-z0-9_-]{43}$/.test(token))throw Error('CONFIG_COLLECTOR_TOKEN');
+ if(!appkey||!appsecret||PLACEHOLDER.test(appkey)||PLACEHOLDER.test(appsecret))throw Error('CONFIG_NAMUH_KEY');
+ if(!/^[\x21-\x7e]{8,256}$/.test(appkey)||!/^[\x21-\x7e]{8,512}$/.test(appsecret))throw Error('CONFIG_NAMUH_KEY_FORMAT');
+ const base=String(env.NAMUH_BASE||'https://api.nhplug.com:8443').trim().replace(/\/+$/,'');
+ if(base!=='https://api.nhplug.com:8443')throw Error('CONFIG_NAMUH_BASE'); // 운영 조회만(모의투자 계좌 acct_type 03 은 이 일지 대상 아님)
+ const int=(v,d,lo,hi)=>{const n=Number(v);return Number.isInteger(n)?Math.min(hi,Math.max(lo,n)):d;};
+ return {url,key,token,appkey,appsecret,base,account:String(env.NAMUH_ACCOUNT||'').replace(/\D/g,''),stateDir:String(env.NAMUH_STATE_DIR||'/var/lib/namuh-collector'),
+  sessionSec:int(env.NH_SESSION_INTERVAL_SEC,60,30,600),offSec:int(env.NH_OFFHOURS_INTERVAL_SEC,900,300,3600),weekendSec:int(env.NH_WEEKEND_INTERVAL_SEC,1800,600,7200),
+  pricePushMin:int(env.NH_PRICE_PUSH_MIN,10,1,120),closeOff:env.NH_CLOSE_DISABLED==='1',rates:taxRates(env)};
+}
+
+export function makeLogger(env,out=l=>console.log(l)){
+ const secrets=()=>[env.NAMUH_APPKEY,env.NAMUH_APPSECRET,env.NH_COLLECTOR_TOKEN,env.KW_COLLECTOR_TOKEN,env.SUPABASE_KEY,env.NAMUH_ACCOUNT].filter(x=>typeof x==='string'&&x.trim().length>=4).map(x=>x.trim());
+ return (level,msg)=>{let m=String(msg);for(const s of secrets())m=m.split(s).join('[비공개]');m=m.replace(/kwc_[A-Za-z0-9_-]{10,}/g,'kwc_[비공개]').replace(/Bearer\s+\S+/g,'Bearer [비공개]').replace(/[\u0000-\u001f]/g,' ').slice(0,600);out(`${new Date().toISOString()} ${level} ${m}`);};
+}
+
+export class SupabaseRpc{
+ constructor(cfg,fetcher=globalThis.fetch,sleep=ms=>new Promise(r=>setTimeout(r,ms))){this.cfg=cfg;this.fetcher=fetcher;this.sleep=sleep;}
+ async call(name,body){
+  if(!['nh_push','nh_heartbeat','nh_push_balance'].includes(name))throw Error('SUPABASE_RPC_NOT_ALLOWED');
+  const headers={'Content-Type':'application/json',apikey:this.cfg.key};if(this.cfg.key.startsWith('eyJ'))headers.Authorization='Bearer '+this.cfg.key;
+  const payload=JSON.stringify(body);if(payload.length>1_400_000)throw Error('SUPABASE_PAYLOAD_TOO_LARGE');
+  for(let attempt=0;;attempt++){
+   let r;try{r=await this.fetcher(this.cfg.url+'/rest/v1/rpc/'+name,{method:'POST',headers,body:payload,redirect:'error',signal:AbortSignal.timeout(30000)});}
+   catch{if(attempt<2){await this.sleep(2000*2**attempt);continue;}throw Error('SUPABASE_NETWORK_ERROR');}
+   if(r.status===429||r.status>=500){if(attempt<2){await this.sleep(r.status===429?65000:2000*2**attempt);continue;}throw Error('SUPABASE_UNAVAILABLE_'+r.status);}
+   const text=await r.text();let data=null;try{data=JSON.parse(text);}catch{}
+   const m=String(data?.message||'');
+   if(r.status===401||r.status===403||/invalid collector token/.test(m))throw Error('SUPABASE_TOKEN_REJECTED');
+   if(r.status===404||/nh_(push|heartbeat|push_balance)/.test(m)&&/does not exist|schema cache|Could not find/.test(m))throw Error('SUPABASE_SQL_NOT_INSTALLED');
+   if(!r.ok)throw Error('SUPABASE_HTTP_'+r.status);
+   if(!data||typeof data!=='object')throw Error('SUPABASE_BAD_RESPONSE');
+   if(data.ok===false){if(data.error==='rate_limited'&&attempt<2){await this.sleep(65000);continue;}throw Error('SUPABASE_REJECTED_'+String(data.error||'unknown').replace(/[^a-z_]/g,'').slice(0,40));}
+   return data;
+  }
+ }
+}
+
+/* 국내 장 시간(KST): NXT 프리 08:00–08:50 · KRX 09:00–15:30 · NXT 애프터 15:30–20:00. 평일 07:50–20:10 = 장중 간격 */
+export function phase(ms){const p=kstParts(ms);if(p.wd==='Sat'||p.wd==='Sun')return 'weekend';return p.hm>=7*60+50&&p.hm<=20*60+10?'session':'offhours';}
+
+export class Collector{
+ constructor(env,{fetcher=globalThis.fetch,now=Date.now,sleep=ms=>new Promise(r=>setTimeout(r,ms)),log=makeLogger(env),store}={}){
+  this.cfg=loadConfig(env);this.env=env;this.now=now;this.sleep=sleep;this.log=log;this.fetcher=fetcher;
+  this.api=new NamuhClient({appkey:this.cfg.appkey,appsecret:this.cfg.appsecret,base:this.cfg.base,fetcher,now,sleep,store:store||new TokenStore(this.cfg.stateDir),log});
+  this.rpc=new SupabaseRpc(this.cfg,fetcher,sleep);this.acct=null;this.acctHash=null;this.acctAt=0;this.master=null;this.masterAt=0;this.names=new Map();
+  this.sent=new Map();this.lastError=null;this.ticks=0;this.closeDone=null;this.lastBalance=null;
+ }
+ async account(){if(this.acct&&this.now()-this.acctAt<6*3600000)return this.acct;const a=await this.api.account(this.cfg.account);
+  if(this.acctHash&&this.acctHash!==accountHash(a.acct))throw new NamuhError('NAMUH_ACCOUNT_CHANGED');this.acct=a.acct;this.acctHash=accountHash(a.acct);this.acctAt=this.now();this.acctCount=a.count;return this.acct;}
+ /* 종목 마스터: 하루 한 번(파일 캐시). 실패해도 수집은 계속(응답의 종목명 사용) */
+ async loadMaster(){
+  if(this.master&&this.now()-this.masterAt<20*3600000)return this.master;
+  const file=join(this.cfg.stateDir,'m_new_stock.mst');let buf=null;
+  try{const r=await this.fetcher(MASTER_URL,{redirect:'follow',signal:AbortSignal.timeout(30000)});if(r.ok){const ab=new Uint8Array(await r.arrayBuffer());parseMaster(ab);buf=ab;
+    try{await mkdir(this.cfg.stateDir,{recursive:true});const tmp=file+'.tmp';await writeFile(tmp,ab,{mode:0o600});await rename(tmp,file);}catch{}}}catch{}
+  if(!buf){try{buf=new Uint8Array(await readFile(file));}catch{}}
+  try{if(buf){this.master=parseMaster(buf);this.masterAt=this.now();for(const [c,m] of this.master)if(m.name)this.names.set(c,m.name);}}catch(e){this.log('WARN','종목 마스터 읽기 실패 · '+(e.code||e.message)+' · 응답의 종목명을 씁니다');}
+  if(!this.master){this.master=new Map();this.masterAt=this.now()-19*3600000;} // 1시간 뒤 다시
+  return this.master;
+ }
+ /* 한 주문일 스냅샷(주문 + 실현 + 지금 잔고) */
+ async snapshot(date,{balance}={}){
+  checkDate(date);const acct=await this.account();const master=await this.loadMaster();const warnings=['주문일(한국 날짜) 기준 조회입니다. 나무 주문체결 조회에는 체결 시각이 없어 시각은 비워 둡니다.','실현손익·수수료·세금은 나무 기간손익 상세(HTS 8224) 보고값입니다(나무 설명: 수수료율 가정 계산이라 실제와 다를 수 있음).','보유잔고는 조회 시점 값입니다.'];
+  const o=await this.api.pages('/krstock/inquiry/v1/dailyOrderExecution',{orr_dt:ymd(date),act_no:acct,orr_mkt_cd:'00',ost_cns_dit:'1'},'Output_0');
+  for(const r of o.rows){const c=code(r&&r.iem_cd);if(c&&r.iem_nm&&!this.names.has(c))this.names.set(c,String(r.iem_nm).trim().slice(0,60));}
+  const orders=new Map(),hints={};
+  for(const raw of o.rows){const row=normalizeOrder(raw,date,this.names);if(!row)continue;if(row.market)hints[row.symbol]=row.market;const old=orders.get(row.key);
+   if(old&&JSON.stringify(old)!==JSON.stringify(row)){/* 같은 주문번호 행이 둘(분할 체결 표시 등) → 수량 합·가격 가중 */const q=Number(old.reportedQuantity)+Number(row.reportedQuantity);
+    if(q>0){old.reportedPrice=String(Math.round(((Number(old.reportedPrice||0)*Number(old.reportedQuantity))+(Number(row.reportedPrice||0)*Number(row.reportedQuantity)))/q*10000)/10000);old.reportedQuantity=String(q);}continue;}
+   orders.set(row.key,row);}
+  const p=await this.api.pages('/common/inquiry/v1/periodPnlDetail',{act_no:acct,bnc_tp_cd:'0',iqr_dit:'1',orr_dt:ymd(date),fc_sec_trd_nat_cd:'000',cur_cd:'KRW'},'Output_0');
+  for(const r of p.rows){const c=code(r&&r.iem_cd);if(c&&r.iem_nm&&!this.names.has(c))this.names.set(c,String(r.iem_nm).trim().slice(0,60));}
+  const realized=normalizeRealized(p.rows,date,this.names,master,this.cfg.rates,hints);warnings.push(...realized.warnings);delete realized.warnings;
+  let bal=balance;if(!bal)bal=await this.balance();
+  return {version:1,journalVersion:1,source:'namuh',executionImport:false,account:this.acctHash,orderDate:date,asOf:this.now(),orders:[...orders.values()],realized,positions:bal.positions,summary:bal.summary,warnings:[...new Set(warnings)].slice(0,50),collector:VERSION};
+ }
+ async balance(){const acct=await this.account();
+  const b=await this.api.pages('/krstock/inquiry/v1/balance',{act_no:acct,bnc_bse_cd:'1',ltg_aot_dit_cd:'9',aet_bse:'1',qut_dit_cd:'UNT',aly_qut_cd:'2'},'Output_1');
+  /* 요약(Output_0 객체)은 잔고를 다 조회한 뒤(마지막 페이지)에 옴 */
+  const sum=(b.last&&b.last.data&&b.last.data.Output_0&&typeof b.last.data.Output_0==='object'&&!Array.isArray(b.last.data.Output_0))?b.last.data.Output_0:(b.first&&b.first.data&&b.first.data.Output_0)||{};
+  for(const r of b.rows){const c=code(r&&r.iem_cd);if(c&&r.iem_nm&&!this.names.has(c))this.names.set(c,String(r.iem_nm).trim().slice(0,60));}
+  const out=normalizeBalance(sum,b.rows,this.names);this.lastBalance={...out,at:this.now()};return out;}
+ sig(s){return createHash('sha256').update(JSON.stringify([s.orders,s.realized,s.positions.map(p=>[p.symbol,p.quantity,p.averagePrice])])).digest('hex');}
+ async push(s,force=false){const sig=this.sig(s),old=this.sent.get(s.orderDate);
+  if(!force&&old&&old.sig===sig&&this.now()-old.at<this.cfg.pricePushMin*MIN)return {stored:false,skipped:true};
+  const r=await this.rpc.call('nh_push',{p_token:this.cfg.token,p_snapshot:s});this.sent.set(s.orderDate,{sig,at:this.now()});return {...r,changed:!old||old.sig!==sig};}
+ async heartbeat(info){try{await this.rpc.call('nh_heartbeat',{p_token:this.cfg.token,p_info:info});}catch(e){this.log('WARN','상태 보고 실패 · '+e.message);}}
+ /* 장 마감 잔액: 평일 20:10 KST(NXT 애프터 마감) 이후 첫 회차, 하루 한 번 */
+ async closeBalance(){
+  if(this.cfg.closeOff)return null;const p=kstParts(this.now());if(p.wd==='Sat'||p.wd==='Sun'||p.hm<20*60+10)return null;if(this.closeDone===p.date)return null;
+  const b=this.lastBalance&&this.now()-this.lastBalance.at<5*MIN?this.lastBalance:await this.balance();const v=accountTotal(b.summary);if(!(v>0))return null;
+  try{const r=await this.rpc.call('nh_push_balance',{p_token:this.cfg.token,p_day:p.date,p_value:Math.round(v),p_detail:{account:this.acctHash,securities:Number(b.summary.reportedSecuritiesValue)||0,netAsset:Number(b.summary.netAsset)||null,cashD2:Number(b.summary.cash&&b.summary.cash.d2)||null,ver:VERSION}});
+   this.closeDone=p.date;this.log('INFO',`장 마감 잔액 ${p.date} · ${Math.round(v).toLocaleString('ko-KR')}원${r&&r.stored===false?' (이미 있음)':''}`);return v;}
+  catch(e){if(/SQL_NOT_INSTALLED/.test(e.message)){this.closeDone=p.date;this.log('WARN','장 마감 잔액 함수 없음(namuh1.sql 확인) · 주문 수집은 계속');return null;}throw e;}
+ }
+ /* 한 번 돌기: 오늘(+ 장 시작 전·마감 직후엔 어제) 스냅샷, 마감 잔액, 상태 보고 */
+ async tick(){
+  this.ticks++;const now=this.now(),today=kstDate(now),ph=phase(now);
+  const bal=await this.balance();const out={phase:ph,dates:[],changed:0};
+  const s=await this.snapshot(today,{balance:bal});const r=await this.push(s);out.dates.push(today);if(r.changed)out.changed++;out.orders=s.orders.length;out.realized=s.realized.rows.length;out.positions=s.positions.length;
+  /* 어제: 5분마다(정정·늦은 손익 반영) */
+  const y=kstDate(now-DAY);if(!this.yAt||now-this.yAt>=5*MIN){this.yAt=now;const sy=await this.snapshot(y,{balance:bal});if(sy.orders.length||sy.realized.rows.length||this.sent.has(y)){const ry=await this.push(sy);out.dates.push(y);if(ry.changed)out.changed++;}}
+  await this.closeBalance();
+  await this.heartbeat({version:VERSION,phase:ph,intervalSec:this.interval(ph),lastError:this.lastError,accounts:this.acctCount||null,tokens:this.api.issued,requests:this.api.count,at:now});
+  this.lastError=null;return out;
+ }
+ interval(ph){return ph==='session'?this.cfg.sessionSec:ph==='weekend'?this.cfg.weekendSec:this.cfg.offSec;}
+ /* 과거 채우기: 평일만, 오래된 날짜부터. 주문·실현 둘 다 없으면 안 올림(pushEmpty 면 올림) */
+ async backfill(from,to,{pushEmpty=false,delayMs=1500,includeWeekends=false}={}){
+  checkDate(from);checkDate(to);if(from>to)throw Error('BACKFILL_RANGE');const minD=kstDate(this.now()-364*DAY);if(from<minD)throw Error('BACKFILL_TOO_OLD '+minD);
+  const bal=await this.balance();const done=[],failed=[];
+  for(let d=from;d<=to;d=new Date(Date.parse(d+'T00:00:00Z')+DAY).toISOString().slice(0,10)){
+   const wd=new Date(d+'T00:00:00Z').getUTCDay();if(!includeWeekends&&(wd===0||wd===6))continue;
+   try{const s=await this.snapshot(d,{balance:bal});if(!pushEmpty&&!s.orders.length&&!s.realized.rows.length){this.log('INFO',d+' · 거래 없음(건너뜀)');}
+    else{await this.push(s,true);done.push(d);this.log('INFO',`${d} · 주문 ${s.orders.length} · 실현 ${s.realized.rows.length}종목 · 합계 ${s.realized.reportedTotal}원`);}}
+   catch(e){const c=e.code||String(e.message).split(' ')[0];if(/AUTH|TOKEN_REJECTED|SQL_NOT_INSTALLED/.test(c))throw e;failed.push(d+' '+c);this.log('WARN',d+' 실패 · '+c);if(c==='NAMUH_RATE_LIMIT')await this.sleep(60000);}
+   await this.sleep(delayMs);}
+  return {done,failed};
+ }
+}
+
+const BACKOFF={NAMUH_AUTH_ERROR:[30*MIN,60*MIN],NAMUH_RATE_LIMIT:[2*MIN,15*MIN],NAMUH_NETWORK_ERROR:[MIN,10*MIN],NAMUH_UNAVAILABLE:[2*MIN,15*MIN],NAMUH_GATEWAY_ERROR:[5*MIN,30*MIN],
+ SUPABASE_TOKEN_REJECTED:[10*MIN,30*MIN],SUPABASE_SQL_NOT_INSTALLED:[10*MIN,30*MIN],NAMUH_ACCOUNT_CHANGED:[60*MIN,60*MIN],NAMUH_NO_ACCOUNT:[60*MIN,60*MIN],NAMUH_ACCOUNT_PICK:[60*MIN,60*MIN]};
+export function backoffFor(code,failures){const [a,b]=BACKOFF[code]||[MIN,10*MIN];return Math.min(b,a*2**Math.max(0,failures-1));}
+export const HELP={NAMUH_AUTH_ERROR:'나무 앱키·시크릿이 틀렸거나 만료/해지되었습니다(.env NAMUH_APPKEY·NAMUH_APPSECRET 확인). 토큰은 30분 뒤에 다시 받습니다(재발급마다 보안 알림이 가므로 자주 받지 않음).',
+ NAMUH_RATE_LIMIT:'나무 호출 한도(초당 5건)에 걸렸습니다. 같은 토큰으로 잠시 뒤 다시 합니다.',NAMUH_NO_ACCOUNT:'계좌 목록에 운영 일반 계좌(acct_type 01)가 없습니다.',NAMUH_ACCOUNT_PICK:'.env NAMUH_ACCOUNT(계좌 끝자리)와 맞는 01 계좌가 하나가 아닙니다.',
+ NAMUH_ACCOUNT_CHANGED:'처음 연결한 계좌와 다른 계좌가 잡혔습니다. 계좌를 바꾸려면 README 의 계좌 바꾸기를 보세요.',SUPABASE_SQL_NOT_INSTALLED:'Supabase SQL Editor 에서 namuh1.sql 을 먼저 실행하세요.',
+ SUPABASE_TOKEN_REJECTED:'수집기 토큰이 거부되었습니다(앱 국내 주식 일지에서 토큰을 새로 만들었다면 .env NH_COLLECTOR_TOKEN 도 바꾸세요).',NAMUH_API_ERROR:'나무가 조회를 거절했습니다(로그의 사유 확인).'};
+
+async function main(){
+ const argv=process.argv.slice(2),log=makeLogger(process.env);const once=argv.includes('--once');
+ let c;try{c=new Collector(process.env,{log});}catch(e){
+  const m={CONFIG_SECRET_KEY_REFUSED:'SUPABASE_KEY 에 secret/service_role 키는 쓸 수 없습니다. Publishable key 를 넣으세요.',CONFIG_NAMUH_KEY:'.env 에 NAMUH_APPKEY / NAMUH_APPSECRET 를 넣으세요(sudo nano /opt/namuh-collector/.env).',CONFIG_COLLECTOR_TOKEN:'.env 의 NH_COLLECTOR_TOKEN 이 비었거나 형식이 틀렸습니다(앱 국내 주식 일지 → 설정 → 수집 · 토큰 만들기).',CONFIG_NAMUH_BASE:'NAMUH_BASE 는 운영 주소(https://api.nhplug.com:8443)만 됩니다.'}[e.message];
+  log('ERROR','설정 오류 '+e.message+(m?' · '+m:''));process.exit(78);}
+ const bi=argv.indexOf('--backfill');
+ if(bi>=0){const from=argv[bi+1],to=argv[bi+2]&&!argv[bi+2].startsWith('--')?argv[bi+2]:kstDate(Date.now()-DAY);const di=argv.indexOf('--delay-ms');
+  try{const r=await c.backfill(from,to,{pushEmpty:argv.includes('--push-empty'),includeWeekends:argv.includes('--include-weekends'),delayMs:di>=0?Math.max(300,Number(argv[di+1])||1500):1500});
+   log('INFO',`백필 끝 · 올린 날짜 ${r.done.length}일${r.failed.length?' · 실패 '+r.failed.join(', '):''}`);process.exit(r.failed.length?1:0);}
+  catch(e){const code=e.code||String(e.message).split(' ')[0];log('ERROR','백필 중단 '+code+(HELP[code]?' · '+HELP[code]:''));process.exit(1);}}
+ log('INFO',`나무 수집기 v${VERSION} 시작 · 국내 주식 조회 전용 · 장중(평일 07:50–20:10 KST) ${c.cfg.sessionSec}초 · 장외 ${Math.round(c.cfg.offSec/60)}분 · 주말 ${Math.round(c.cfg.weekendSec/60)}분`);
+ let stopping=false,timer=null,wake=null,failures=0;const stop=()=>{stopping=true;if(timer)clearTimeout(timer);wake?.();};process.on('SIGTERM',stop);process.on('SIGINT',stop);
+ while(!stopping){
+  let wait=c.interval(phase(Date.now()))*1000;
+  try{const r=await c.tick();failures=0;
+   if(r.changed||c.ticks===1||c.ticks%60===0)log('INFO',`${r.dates.join('·')} · 주문 ${r.orders} · 실현 ${r.realized}종목 · 보유 ${r.positions}종목${r.changed?' · 전송':' · 변경 없음'}`);}
+  catch(e){const code=e.code||String(e.message||'').split(' ')[0];failures++;c.lastError=code;
+   const d=c.api.lastFail?` · ${c.api.lastFail.path} HTTP ${c.api.lastFail.http}${c.api.lastFail.code?' '+c.api.lastFail.code:''}${c.api.lastFail.msg?' '+c.api.lastFail.msg:''}`:'';
+   wait=backoffFor(code,failures);log(failures>=3?'ERROR':'WARN',`수집 실패 ${code}${HELP[code]?' · '+HELP[code]:''}${d} · ${Math.round(wait/MIN)}분 뒤 다시`);}
+  if(once)break;
+  await new Promise(r=>{wake=r;timer=setTimeout(r,wait);});
+ }
+ log('INFO','멈춤');
+}
+if(import.meta.url===`file://${process.argv[1]}`)main();
