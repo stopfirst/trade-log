@@ -46,5 +46,5 @@ const CALSNAP=()=>[...document.querySelectorAll('#calendarDayDetail .calendar-tr
  R.namuh1440=await run('namuh1440',1440,'?journal=namuh',KR);R.namuh390=await run('namuh390',390,'?journal=namuh',KR);
  R.namuhOff1440=await run('namuhOff1440',1440,'?journal=namuh&v178=0',KR);
  R.hl1440=await run('hl1440',1440,'',HLN);R.hl390=await run('hl390',390,'',HLN);
- R.us1440=await run('us1440',1440,'?journal=us',USN);R.lighter390=await run('lighter390',390,'?journal=lighter',HLN);
+ R.us1440=await run('us1440',1440,'?journal=us',USN);R.lighter390=await run('lighter390',390,'?journal=lighter&v181=0',HLN);
  console.log(JSON.stringify(R));await browser.close();srv.close();})().catch(e=>{console.error(e);process.exit(1);});

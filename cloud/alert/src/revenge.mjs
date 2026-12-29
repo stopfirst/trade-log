@@ -16,6 +16,7 @@
 //                 위험 = 스탑 기준 위험 금액(HL 열린 스탑 주문, 진입·직전 거래 둘 다 있을 때) · 없으면 명목 금액(최대 |포지션| × 가격)
 //  같은 진입(포지션)은 한 번만, 재시작 뒤 재발송 없음(state2.json rv.sent에 보내기 전에 저장).
 const MIN=60000,HOUR=3600000,DAY=86400000;
+const RV_SPLIT=6; // 2.23.0 묶음 거부 시 항목별 재전송 최대 호출 수(kw_auth 분당 60회 한도 공유)
 const num=v=>{if(v===null||v===undefined||v==='')return null;const x=Number(String(v).replace(/,/g,''));return Number.isFinite(x)?x:null;};
 const EPS=1e-9;
 const near=(a,b)=>Math.abs(a-b)<=EPS*Math.max(1,Math.abs(a),Math.abs(b));
@@ -334,10 +335,26 @@ export class Revenge{
   catch(e){const c=String(e.message||e);if(/ALERT15_SQL_NOT_INSTALLED/.test(c)){this.sql='missing';this.warnOnce('sql','alert15.sql이 아직 없습니다 → 복수매매 경고는 텔레그램으로만 보내고 기록은 이 서버에만 둡니다(설치하면 밀린 기록을 올림).');}
    else this.log('WARN','복수매매 기록 저장소 확인 실패: '+c.slice(0,80));}
   this.sqlAt=t;return this.sql==='ok';}
+ /** 2.23.0: Supabase가 한 항목을 거부(bad_kinds 등, 예: alert15.sql 이 서버보다 오래됨)해도 나머지 기록은 저장 — 묶음 거부 시 항목별로 다시 보내고(호출 ≤ RV_SPLIT회),
+  *  거부된 항목은 _rej 표시 뒤 한 시간마다만 다시 시도(SQL 을 고치면 그때 저장). 14일 지난 거부 항목은 버림. */
  async flushPending(){const R=this.S;if(!R.pending.length)return;if(!(await this.probe())){R.pending=R.pending.slice(-200);return;}
-  const batch=R.pending.slice(0,50),strip=({answerOnly,...x})=>x;
-  try{await this.rpc.call('revenge_push',{p_token:this.token,p_payload:{items:batch.filter(x=>!x.answerOnly),answers:batch.filter(x=>x.answerOnly).map(strip)}});R.pending=R.pending.slice(batch.length);await this.save();}
-  catch(e){this.log('WARN','복수매매 기록 저장 실패(다음 확인 때 다시): '+String(e.message||e).slice(0,80));}}
+  const t=this.now(),strip=({answerOnly,_rej,...x})=>x,body=b=>({items:b.filter(x=>!x.answerOnly).map(strip),answers:b.filter(x=>x.answerOnly).map(strip)});
+  const ITEM=/^SUPABASE_REJECTED_(bad_kinds|bad_item|bad_detail|bad_answer)$/;
+  const old=R.pending.length;R.pending=R.pending.filter(x=>!(x._rej&&t-(x._rej.first||t)>14*DAY));if(R.pending.length!==old)this.log('WARN',`복수매매 기록 ${old-R.pending.length}건: 14일 넘게 거부되어 버림`);
+  const ready=x=>!x._rej||t-(x._rej.at||0)>=HOUR,batch=R.pending.filter(ready).slice(0,50);if(!batch.length){await this.save();return;}
+  const drop=set=>{R.pending=R.pending.filter(x=>!set.has(x));};
+  try{await this.rpc.call('revenge_push',{p_token:this.token,p_payload:body(batch)});drop(new Set(batch));await this.save();return;}
+  catch(e){const c=String(e.message||e);if(!ITEM.test(c)||batch.length<1){this.log('WARN','복수매매 기록 저장 실패(다음 확인 때 다시): '+c.slice(0,80));return;}
+   const done=new Set(),codes={};let calls=0;
+   for(const x of batch){if(calls>=RV_SPLIT)break;calls++;
+    try{await this.rpc.call('revenge_push',{p_token:this.token,p_payload:body([x])});done.add(x);}
+    catch(e2){const c2=String(e2.message||e2);if(!ITEM.test(c2)){this.log('WARN','복수매매 기록 저장 실패(다음 확인 때 다시): '+c2.slice(0,80));break;}
+     const code=c2.replace('SUPABASE_REJECTED_','');codes[code]=(codes[code]||0)+1;x._rej={code,at:t,first:x._rej?.first||t,n:(x._rej?.n||0)+1};}}
+   drop(done);await this.save();
+   const nRej=R.pending.filter(x=>x._rej).length;
+   if(nRej&&t-(this.rejWarnAt||0)>=HOUR){this.rejWarnAt=t;const ks=[...new Set(R.pending.filter(x=>x._rej).flatMap(x=>x.kinds||[]))].join(',');
+    this.log('WARN',`복수매매 기록 ${nRej}건을 Supabase가 거부(${Object.keys(codes).join(',')||[...new Set(R.pending.filter(x=>x._rej).map(x=>x._rej.code))].join(',')}${ks?' · kinds '+ks:''}) → Supabase SQL Editor에서 cloud/alert15.sql 을 다시 실행하세요. 나머지 ${done.size}건은 저장했고, 거부된 기록은 한 시간마다 다시 올립니다.`);}
+   else if(done.size)this.log('INFO',`복수매매 기록 ${done.size}건 저장(거부된 ${nRej}건은 따로 보관)`);}}
  async answer(cq,text){try{await this.tg.api('answerCallbackQuery',{callback_query_id:cq.id,...(text?{text}:{})});}catch{}}
  /** 버튼 응답(callback_data 'rv|<id>|p|s') */
  async handle(cq){

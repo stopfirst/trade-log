@@ -91,3 +91,18 @@ test('백필: 평일만, 거래 없는 날 건너뜀, 1년 넘으면 거부',asy
 test('로그에 앱키·시크릿·토큰·계좌번호 안 나옴',()=>{const out=[];const e={...ENV(tmp()),NAMUH_ACCOUNT:ACCT};const log=makeLogger(e,l=>out.push(l));log('INFO',`x ${APPKEY} ${APPSECRET} ${TOKEN} ${ACCT} Bearer abc.def`);
  assert.ok(!out[0].includes(APPKEY)&&!out[0].includes(APPSECRET)&&!out[0].includes('BBBB')&&!out[0].includes(ACCT)&&!out[0].includes('abc.def'));});
 test('백오프',()=>{assert.equal(backoffFor('NAMUH_AUTH_ERROR',1),30*60000);assert.equal(backoffFor('NAMUH_RATE_LIMIT',9),15*60000);});
+
+test('1.0.1 보유 0종목 · 잔고 요약 없음 → 자산현황조회로 계좌 기준액(순자산 500,000원) · 스냅샷 요약 · 장 마감 잔액 · 로그에 금액(계좌번호 없음)',async()=>{
+ const r=rig({fail:{emptyBalance:true},now:Date.parse('2026-12-29T20:20:00+09:00')});const out=await r.c.tick();
+ const s=r.sb.S.snaps.get('2026-12-29');assert.ok(s);assert.equal(s.positions.length,0);assert.equal(s.summary.netAsset,'500000');assert.equal(s.summary.cash.d2,'500000');assert.equal(s.summary.source,'assetStatus');
+ assert.equal(accountTotal(s.summary),500000);assert.ok(r.nh.st.paths.has('/krstock/inquiry/v1/assetStatus'));assert.ok(READ_PATHS.includes('/krstock/inquiry/v1/assetStatus'));
+ assert.equal(out.balance,'계좌 500,000원 (순자산 500,000원 · 주식 0원 · D+2 예수금 500,000원) · 자산현황조회');assert.equal(out.balanceChanged,true);
+ assert.equal(r.sb.S.bal.get('2026-12-29'),500000,'장 마감 잔액도 올라감');
+ assert.ok(!r.lines.join('\n').includes(ACCT));
+ r.adv(60000);const o2=await r.c.tick();assert.equal(o2.balanceChanged,false);
+});
+test('1.0.1 잔고 요약 있으면 자산현황조회 안 부름 · 로그 줄에 계좌 금액',async()=>{const r=rig();const out=await r.c.tick();assert.ok(!r.nh.st.paths.has('/krstock/inquiry/v1/assetStatus'));
+ assert.match(out.balance,/^계좌 1,213,369원 \(순자산 1,213,369원 · 주식 205,000원 · D\+2 예수금 1,008,369원\)$/);});
+test('1.0.1 자산현황조회도 실패 → 수집은 계속 · 계좌 금액 없음 로그 · 경고 한 번',async()=>{const r=rig({fail:{emptyBalance:true,assetError:true}});const out=await r.c.tick();
+ assert.match(out.balance,/^계좌 금액 없음\(나무 잔고 요약 안 옴\)$/);assert.ok(r.sb.S.snaps.get('2026-12-28'));r.adv(60000);await r.c.tick();
+ assert.equal(r.lines.filter(l=>/자산현황 조회 실패/.test(l)).length,1);});

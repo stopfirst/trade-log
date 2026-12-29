@@ -43,7 +43,7 @@ const seed=([acct,pnl,open])=>{const md=marketNow().date,ts=Date.parse(md+'T'+(H
  const lastPut=()=>{const p=(window.__qa.puts||[]).slice(-1)[0];return p?{scope:p.p_scope,r1:p.p_digest&&p.p_digest.r1||null,acct:p.p_digest&&p.p_digest.acct}:null;};
  const local=sc=>{const d=JSON.parse(localStorage.getItem('tj-v174-sum:'+sc)||'null');return d?{r1:d.r1||null}:null;};
  /* (A)(B) HL */
- {const {ctx,page,E}=await go('?journal=hyperliquid',1440);await setup(E,10000,1450.25);
+ {const {ctx,page,E}=await go('?journal=hyperliquid&v181=0',1440);await setup(E,10000,1450.25);
   R.hl=await E(()=>{const d=v174Test.save(true);return {scope:d.scope,acct:d.acct,r1:d.r1||null,keys:Object.keys(d).filter(k=>k!=='r1').sort()};});await page.waitForTimeout(500);
   R.hlPut=await E(lastPut);R.ver=await E(()=>[APP_VER,document.querySelector('meta[name=theme-color]').dataset.v]);
   await E(()=>{setPage('settings');renderAll();});await page.waitForTimeout(500);R.box=await E(()=>!!document.querySelector('#v175Box input[data-v175="on"]'));

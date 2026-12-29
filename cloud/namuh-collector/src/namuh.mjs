@@ -5,12 +5,12 @@ import {createHash} from 'node:crypto';
 import {readFile,writeFile,rename,mkdir,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 
-export const VERSION='1.0.0';
+export const VERSION='1.0.1';
 export const BASE='https://api.nhplug.com:8443';
 export const MASTER_URL='https://www.nhplug.com/instruments/m_new_stock.mst';
 export const MIN=60000,DAY=86400000;
 /* 조회 API만. 경로 문자열이 정확히 같아야 함 */
-export const READ_PATHS=Object.freeze(['/oauth2/token','/n2/acctinfo','/krstock/inquiry/v1/dailyOrderExecution','/krstock/inquiry/v1/balance','/common/inquiry/v1/periodPnlDetail']);
+export const READ_PATHS=Object.freeze(['/oauth2/token','/n2/acctinfo','/krstock/inquiry/v1/dailyOrderExecution','/krstock/inquiry/v1/balance','/krstock/inquiry/v1/assetStatus','/common/inquiry/v1/periodPnlDetail']);
 
 export class NamuhError extends Error{constructor(code,msg,extra){super(code+(msg?' '+msg:''));this.code=code;this.detail=msg||'';Object.assign(this,extra||{});}}
 
@@ -123,6 +123,13 @@ export function normalizeBalance(summary,rows,names){
   cash:{apiId:'balance',currency:'KRW',d0:dec(s.dca),d1:dec(s.nxt_dd_dca),d2:dec(s.nxt2_dd_dca),withdrawable:dec(s.drn_pbl_amt),loan:dec(s.lon_amt),unpaid:dec(s.rba)}};
  return {positions:pos,summary:out};
 }
+/* 1.0.1: 잔고조회 요약(Output_0)이 없거나 비었을 때(보유 0종목이면 요약 블록이 안 올 수 있음 — 나무 설명 '데이터가 있을 때만')
+   투자계좌자산현황조회(assetStatus, HTS 8655, 조회 전용) Output_0 의 같은 이름 칸으로 채움. 원래 값이 있는 칸은 그대로 */
+export function fillSummary(summary,a){if(!a||typeof a!=='object'||Array.isArray(a))return summary;const o={...summary,cash:{...(summary&&summary.cash||{})}};let n=0;
+ const set=(obj,k,v)=>{if(obj[k]==null&&dec(v)!=null){obj[k]=dec(v);n++;}};
+ set(o,'reportedSecuritiesValue',a.tot_eal_amt);set(o,'netAsset',a.nas_amt);set(o,'totalAsset',a.tot_aet_amt);
+ set(o.cash,'d0',a.dca);set(o.cash,'d1',a.nxt_dd_dca);set(o.cash,'d2',a.nxt2_dd_dca);set(o.cash,'withdrawable',a.drn_pbl_amt);set(o.cash,'loan',a.lon_amt);set(o.cash,'unpaid',a.rba);
+ if(n)o.source='assetStatus';return o;}
 /* 계좌 기준액: 순자산(nas_amt)이 있으면 그것, 없으면 주식 평가 + D+2 예수금 */
 export function accountTotal(summary){const na=Number(summary?.netAsset);if(Number.isFinite(na)&&na>0)return na;
  const sec=Number(summary?.reportedSecuritiesValue||0),d2=Number(summary?.cash?.d2??summary?.cash?.d0);const t=(Number.isFinite(sec)?sec:0)+(Number.isFinite(d2)?d2:0);return t>0?t:null;}

@@ -56,7 +56,7 @@ const over=()=>{const d=document.documentElement;return d.scrollWidth>d.clientWi
  const open=async(c,q,name)=>{const p=await c.newPage();p.on('pageerror',e=>R.errors.push(name+' '+e.message));p.on('dialog',d=>d.accept());await p.goto(base+q);
   await p.waitForFunction(()=>window.journalReady===true,null,{timeout:30000});await p.waitForTimeout(500);return p;};
  const btns=p=>p.evaluate(()=>[...document.querySelectorAll('.journal-switch button')].filter(b=>!b.hidden).map(b=>b.dataset.journal+':'+b.textContent.trim()+(b.getAttribute('aria-pressed')==='true'?'*':'')));
- const cP=await mk(1440);const P=await open(cP,'?journal=lighter','PC');
+ const cP=await mk(1440);const P=await open(cP,'?journal=lighter&v181=0','PC');
  R.btn=await btns(P);R.scope=await P.evaluate(()=>cloudScope());
  R.s1=await P.evaluate(async()=>{for(let i=0;i<60&&V151.busy;i++)await new Promise(r=>setTimeout(r,100));state.settings.v92From='2026-10-01';await v151Sync(true);
   const tr=state.trades.map(t=>{const c=calcTrade(t);return {n:t.name,d:t.direction,done:!!c.done,pnl:Math.round(c.pnl*1e4)/1e4,fee:Math.round((c.fees||0)*1e6)/1e6,fund:Math.round((c.funding||0)*1e6)/1e6};}).sort((a,b)=>a.n<b.n?-1:1);
@@ -85,12 +85,12 @@ const over=()=>{const d=document.documentElement;return d.scrollWidth>d.clientWi
  await P.evaluate(()=>{setPage('dashboard');renderAll();});await P.waitForTimeout(300);await P.screenshot({path:path.join(outDir,'t151-pc-dash.png')}).catch(e=>R.shotErr=e.message);
  R.pcOver=await P.evaluate(over);
  /* 폰 390 */
- const cM=await mk(390);const Mo=await open(cM,'?journal=lighter','M');await Mo.evaluate(async()=>{state.settings.v92From='2026-10-01';for(let i=0;i<80&&V151.busy;i++)await new Promise(r=>setTimeout(r,100));V151.last=0;await v151Sync(true);setPage('dashboard');renderAll();});await Mo.waitForTimeout(300);
+ const cM=await mk(390);const Mo=await open(cM,'?journal=lighter&v181=0','M');await Mo.evaluate(async()=>{state.settings.v92From='2026-10-01';for(let i=0;i<80&&V151.busy;i++)await new Promise(r=>setTimeout(r,100));V151.last=0;await v151Sync(true);setPage('dashboard');renderAll();});await Mo.waitForTimeout(300);
  R.mob={btn:await btns(Mo),over:await Mo.evaluate(over),n:await Mo.evaluate(()=>state.trades.length)};await Mo.screenshot({path:path.join(outDir,'t151-mob-dash.png')}).catch(e=>R.shotErr=e.message);
  await Mo.evaluate(()=>setPage('settings'));await Mo.waitForTimeout(300);R.mobSetOver=await Mo.evaluate(over);
  await Mo.evaluate(()=>document.getElementById('v151Panel')&&document.getElementById('v151Panel').scrollIntoView());await Mo.screenshot({path:path.join(outDir,'t151-mob-settings.png')}).catch(e=>R.shotErr=e.message);
  /* 다른 일지: HL·Bybit·?v151=0 */
- const cH=await mk(1440);const H=await open(cH,'?journal=hyperliquid','H');R.hl={btn:await btns(H),scope:await H.evaluate(()=>cloudScope()),panel:await H.evaluate(()=>!!document.getElementById('v151Panel')),lt:await H.evaluate(()=>V151.lt)};
+ const cH=await mk(1440);const H=await open(cH,'?journal=hyperliquid&v181=0','H');R.hl={btn:await btns(H),scope:await H.evaluate(()=>cloudScope()),panel:await H.evaluate(()=>!!document.getElementById('v151Panel')),lt:await H.evaluate(()=>V151.lt)};
  const B=await open(cH,'?journal=bybit','B');R.bybit={btn:await btns(B),scope:await B.evaluate(()=>cloudScope()),lt:await B.evaluate(()=>V151.lt),n:await B.evaluate(()=>state.trades.length)};
  const O=await open(cH,'?journal=hyperliquid&v151=0','O');R.off={btn:await btns(O),on:await O.evaluate(()=>V151.on)};
  /* 다른 일지(HL)에서 Lighter 버튼 누르면 ?journal=lighter */

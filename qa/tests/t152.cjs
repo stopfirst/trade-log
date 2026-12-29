@@ -65,7 +65,7 @@ const CHART=()=>{const box=document.querySelector('#v37Chart'),svg=box&&box.quer
   await p.evaluate(()=>{const el=document.querySelector('#recordList');el&&el.scrollIntoView();});await p.waitForTimeout(200);await p.screenshot({path:path.join(outDir,'t152-list-'+W+'.png')}).catch(e=>R.shotErr=e.message);
   R['c'+W]=W<600?await p.evaluate(CARD):await p.evaluate(ROW);R['d'+W]=await detail(p,'soxl',W,'t152-detail-'+W);R['over'+W]=await p.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth+1);await c.close();}
  /* Lighter·미국 주식 카드(390) */
- {const c=await mk(390);for(const j of ['lighter','us']){const p=await open(c,'?journal='+j,j);R['j'+j]=await p.evaluate(CARD);R['jo'+j]=await p.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth+1);await p.close();}await c.close();}
+ {const c=await mk(390);for(const j of ['lighter','us']){const p=await open(c,'?journal='+j+(j==='lighter'?'&v181=0':''),j);R['j'+j]=await p.evaluate(CARD);R['jo'+j]=await p.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth+1);await p.close();}await c.close();}
  /* ?v152=0 */
  {const c=await mk(390);const p=await open(c,'?journal=hyperliquid&v152=0','off');R.off=await p.evaluate(CARD);const d=await detail(p,'soxl',390,'t152-off-detail-390');R.offD={T:d&&d.T,Rr:d&&d.Rr,H:d&&d.H};R.offOn=await p.evaluate(()=>window.V152on);await c.close();}
  console.log(JSON.stringify(R));await browser.close();srv.close();})().catch(e=>{console.error(e);process.exit(1);});
