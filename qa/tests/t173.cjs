@@ -60,7 +60,7 @@ const login=()=>{cloudConfig={url:'https://qa0000000000000000.supabase.co',key:'
     return {T,basis:acctBasis(),state:($('kwcState')||{}).textContent||'',dbg:v173Debug()};});
    await E(()=>{setPage('dashboard');renderAll();});await page.waitForTimeout(900);
    o.ui=await E(()=>{const txt=[...document.querySelectorAll('main *, aside *')].filter(e=>!e.closest('.journal-switch')&&!e.closest('#v161Other')&&window.__vis(e)&&e.children.length===0).map(e=>e.textContent).join(' ');
-    return {title:document.title,scope:$('journalScope').textContent,kiwoom:/키움/.test(txt),usd:/\bUSD\b/.test(txt),dollar:/\$\d/.test(txt),won:/₩/.test(txt),usText:/미국 주식/.test(txt)};});
+    return {title:document.title,scope:$('journalScope').textContent,kiwoom:/키움/.test(txt),usd:/\bUSD\b/.test(txt),dollar:/\$\d/.test(txt),won:/₩/.test(txt),usText:/미국 주식/.test(txt),clock:($('clock')||{}).textContent.slice(-3)};});
    o.sw=await sw();
    await page.screenshot({path:path.join(outDir,key+'-dash.png')}).catch(e=>{o.shotErr=String(e.message||e);});
    await E(()=>{setPage('records');renderAll();});await page.waitForTimeout(900);
@@ -76,7 +76,7 @@ const login=()=>{cloudConfig={url:'https://qa0000000000000000.supabase.co',key:'
     r.log=__qa.cas.slice();r.kw=__qa.kw;r.nh=__qa.nh>0;r.reg=__qa.reg;return r;});
    o.docScroll=await E(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth+1);
    await page.goto(base+'?journal=us');await boot();
-   o.us=await E(()=>({scope:cloudScope(),trades:state.trades.length,money:money(-1234.5),today:marketNow().date,title:document.title}));
+   o.us=await E(()=>({scope:cloudScope(),trades:state.trades.length,money:money(-1234.5),today:marketNow().date,title:document.title,clock:($('clock')||{}).textContent.slice(-3)}));
    o.usSw=await sw();
    await page.goto(base+'?journal=hyperliquid');await boot();o.back=await E(()=>({trades:state.trades.map(t=>t.id),scope:cloudScope()}));
   }else{

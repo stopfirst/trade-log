@@ -1475,13 +1475,13 @@ module.exports = {
       A.eq(k + '.sync.basis', 1213369); A.has(k + '.sync.state', '반영 완료');
       A.eq(k + '.sync.dbg.today', '2026-10-31'); A.eq(k + '.sync.dbg.money', '−₩1,235'); A.eq(k + '.sync.dbg.journal', 'namuh'); A.eq(k + '.sync.dbg.names', 2); A.eq(k + '.sync.dbg.n.convErr', 0);
       A.eq(k + '.sync.dbg.charts', { v164: false, v170: false }); A.eq(k + '.sync.dbg.kw', { total: 1213369, sec: 205000, cash: 1008369 });
-      A.eq(k + '.ui', { title: '국내 주식 · 트레이딩 저널', scope: '국내 주식 · KRW · 한국 시간(KRX·NXT) · AUTO SYNC', kiwoom: false, usd: false, dollar: false, won: true, usText: false });
+      A.eq(k + '.ui', { title: '국내 주식 · 트레이딩 저널', scope: '국내 주식 · KRW · 한국 시간(KRX·NXT) · AUTO SYNC', kiwoom: false, usd: false, dollar: false, won: true, usText: false, clock: 'KST' } /* 머리 시계 KST(예전 ET 고정 글자) */);
       A.eq(k + '.sw', ['all:false', 'hyperliquid:false', 'us:false', 'namuh:true']);
       A.eq(k + '.rec', { samsung: true, kakao: true, code: false });
       A.eq(k + '.panel.vis', true); A.eq(k + '.panel.h3', '나무증권 클라우드 수집 · PC 없이'); A.eq(k + '.panel.namuhSql', true); A.eq(k + '.panel.over', false); A.has(k + '.panel.env', 'NH_COLLECTOR_TOKEN=kwc_X');
       A.eq(k + '.cas.us', 'blocked'); A.eq(k + '.cas.kw', 0); A.eq(k + '.cas.nh', true); A.eq(k + '.cas.reg', 1);
       const log = (o[k].cas && o[k].cas.log) || []; if (!log.length || !log.every(x => x.startsWith('{"p_scope":"NAMUH"') && x.includes('"p_payload":{"v144j":"namuh",'))) A.fail(k + ' cas.log 모두 NAMUH·표식 ' + JSON.stringify(log).slice(0, 200));
-      A.eq(k + '.us', { scope: 'US', trades: 0, money: '−$1,234.50', today: '2026-10-30', title: 'TRADE JOURNAL v4 · AUTO SYNC' });
+      A.eq(k + '.us', { scope: 'US', trades: 0, money: '−$1,234.50', today: '2026-10-30', title: 'TRADE JOURNAL v4 · AUTO SYNC', clock: ' ET' });
       A.eq(k + '.usSw', ['all:false', 'hyperliquid:false', 'us:true', 'namuh:false']); A.eq(k + '.back', { trades: ['HLONLY'], scope: 'HL' });
     }
     A.eq('off1440.scope', 'HL'); A.eq('off1440.hl', true); A.eq('off1440.offState', { trades: ['HLONLY'], namuhBtn: false, v173n: false });
@@ -1498,7 +1498,7 @@ module.exports = {
     A.eq('pool', { use: true, value: 22213369, krw: 22213369, parts: ['HL:10000', 'US:5000', 'NAMUH:1213369'], stale: false, risk: 22213369, basis: 1213369 });
     A.eq('box.has', true); A.has('box.txt', '1R 기준 = 합산 ₩22,213,369'); A.has('box.txt', '환율 1400.00원');
     A.eq('poolOff', { use: false, risk: 1213369 }); A.eq('stale', { use: true, stale: true });
-    A.eq('hlPool', { use: true, value: 15866.69, risk: 15866.69, basis: 10000 }); A.eq('off175', { risk: 10000, basis: 10000 }); A.eq('off174', { all: false });
+    A.eq('hlPool', { use: true, value: 15866.69, risk: 15866.69, basis: 10000 }); A.eq('off175', { risk: 10000, basis: 10000 }); A.eq('v23', { qty: '3.1733', stop: '계좌 −1.59%', note: true }); A.eq('v23off', { qty: '2.0000', stop: '계좌 −1.00%', note: false }); /* v175 역산 계산기 합산 1R · ?v175=0 = 예전 */ A.eq('off174', { all: false });
     for (const W of ['home1440', 'home390']) {
       A.eq(W + '.cards', ['HL:-50:10000', 'US:100:5000', 'NAMUH:0:1213369', 'LIGHTER:none']); A.eq(W + '.local', ['HL', 'US', 'NAMUH']); A.eq(W + '.fx', 1400); A.eq(W + '.n', 4);
       A.has(W + '.total', '오늘(일지별 날짜) +₩70,000'); A.has(W + '.total', '합산 자산(1R 기준) ₩22,213,369'); A.has(W + '.total', '합산 하루 손실 한도(일지별 한도 합) ₩0 / ₩');
