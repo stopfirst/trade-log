@@ -1601,8 +1601,10 @@ module.exports = {
       A.eq(k + '.stop', false); A.eq(k + '.ep', 'ep2bbb'); A.eq(k + '.carry', ['C']); A.eq(k + '.active', ['C', 'E', 'R']); A.eq(k + '.arc', ['A', 'B']);
       A.eq(k + '.review', 1); A.eq(k + '.queue', '복기를 기다리는 거래 1건'); A.eq(k + '.dgReview', 1); A.eq(k + '.dgMonth', 10); A.eq(k + '.head', 'Performance · 새 출발 이후'); A.eq(k + '.over', false);
       if (!(o[k].ledgerMin >= o[k].cut)) A.eq(k + '.ledgerMin', '≥ cut'); A.has(k + '.note', '받아 이 기기에 반영');
+      A.eq(k + '.sweep', { rec: ['C', 'E', 'R'], cal: { usd: 10, ids: ['E'] }, ana: { trades: ['E'], ledger: 10 }, lim: [0, 10, 10], v99: ['C', 'E', 'R'] }) /* 전수 점검: 거래 기록·캘린더·분석·손실 한도(하루/주/월)·연속 손실(v99) = 새 출발 이후 */;
     }
     A.eq('digest.adopt', 'digest'); A.eq('server.adopt', 'server'); A.eq('cloud.adopt', 'cloud');
+    for (const k of ['none', 'off', 'offF']) A.eq(k + '.sweep', { rec: ['A', 'B', 'C', 'E', 'R'], cal: { usd: 0, ids: ['A', 'B', 'E'] }, ana: { trades: ['A', 'B', 'E'], ledger: 0 }, lim: [0, 0, 0], v99: ['A', 'B', 'C', 'E', 'R'] });
     for (const k of ['none', 'off', 'offF']) { A.eq(k + '.stop', true); A.eq(k + '.ep', null); A.eq(k + '.review', 3); A.eq(k + '.arc', []); A.eq(k + '.head', 'Performance · 전체 기간'); }
     A.eq('merge', { r1: 'ep1aaa', r2: 'ep1aaa', r3: 'ep2bbb', r4: ['C'], r4a: false, dfresh: 'ep2bbb' });
     A.eq('mobile.comment', 'PC 글'); A.eq('mobile.limD', 2.5); A.eq('pc.comment', '모바일 글'); A.eq('pc.limD', 3);
@@ -1615,5 +1617,13 @@ module.exports = {
       A.eq(k + '.view.a', { hist: false, compare: false, stats: true, cost: true, curve: true }); A.eq(k + '.view.w', { v63: true, grp: false, brk: false, pnl: true, write: true, calc: true }); A.eq(k + '.view.back', true);
     }
     A.eq('posOff.src', 'journal'); A.eq('posOff.dgOpen', ['xyz:MRNA', 'xyz:RKLB']); A.eq('posOff.v123Card', true); A.eq('posOff.view.a.hist', true); A.eq('posOff.view.w.v63', true); A.eq('posOff.view.w.grp', true);
+  } },
+  /* v184: 전체 화면·요약이 새 출발 이후만 — HL 카드 이번 달·원화 합계 이번 달, 옛 새 출발 요약 안 고름, 앱은 받지 않은 새 출발 이름으로 옛 숫자 안 올림 */
+  t186: { check(A, o) {
+    A.eq('errors', []);
+    for (const k of ['home', 'home390', 'pick']) { A.eq(k + '.m', -120); A.eq(k + '.w', -20); A.eq(k + '.t', -20); A.has(k + '.meta', '새 출발 10/20 이후'); A.has(k + '.monthCell', '-12.00%'); A.eq(k + '.totMonth', '−₩168,000'); A.eq(k + '.over', false); }
+    A.eq('off.m', -3120); A.eq('off.totMonth', '−₩4,368,000');
+    A.eq('pick.pick', { old: { src: '이 기기', m: -120 }, same: { src: '클라우드', m: -127 } });
+    A.eq('app', { had: false, r1: 'v184wait', n1: 0, adopted: 'eNewQA', r2: 'put', putFresh: 'eNewQA', hold: 1 });
   } },
 };

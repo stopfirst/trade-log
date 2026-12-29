@@ -55,6 +55,13 @@ const seed=async()=>{const T=window.__T,D=864e5;const mk=(id,tid,t,o={})=>{const
     ledgerMin:Math.min(...ledgerOf().map(e=>Number(e.timestamp)||Infinity)),cut:c?c.cutoff:null,
     dgMonth:dg?Object.entries(dg.days||{}).filter(([d])=>d.startsWith(mon)).reduce((s,[,v])=>s+v,0):null,dgReview:dg?dg.review:null,
     note:(document.getElementById('v184FreshNote')||{}).textContent||null,head:(document.querySelector('#page-dashboard .perf-heading h2')||{}).textContent||'',
+    sweep:(()=>{const out={};const mon=marketNow().date.slice(0,7);
+      try{setPage('records');renderRecords();out.rec=[...new Set([...document.querySelectorAll('#page-records [data-open]')].map(e=>e.dataset.open))].sort();}catch(e){out.rec='err '+e.message;}
+      try{const d=dailyCalendarData(mon);out.cal={usd:Math.round(Object.values(d).reduce((s,v)=>s+v.usd,0)*100)/100,ids:[...new Set(Object.values(d).flatMap(v=>[...v.tradeIds]))].sort()};}catch(e){out.cal='err '+e.message;}
+      try{const a=analysisData();out.ana={trades:a.trades.map(t=>t.id).sort(),ledger:Math.round(a.ledger.reduce((s,e)=>s+Number(e.usd||0),0)*100)/100};}catch(e){out.ana='err '+e.message;}
+      try{out.lim=limitStatus().map(x=>Math.round(x.sum*100)/100);}catch(e){out.lim='err '+e.message;}
+      try{out.v99=[...v99Model().keys()].sort();}catch(e){out.v99='err '+e.message;}
+      setPage('dashboard');return out;})(),
     dbg:window.v184Debug?v184Debug().best:null,over:document.documentElement.scrollWidth>document.documentElement.clientWidth+1};});
   await p.screenshot({path:path.join(outDir,key+'.png')}).catch(()=>{});await ctx.close();return o;};
  R.digest=await fresh('digest','digest');R.digest390=await fresh('digest390','digest','',390);R.server=await fresh('server','server');R.cloud=await fresh('cloud','cloud');R.none=await fresh('none','none');
