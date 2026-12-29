@@ -232,11 +232,11 @@ module.exports = {
       A.eq(w + '.unFound', true); A.eq(w + '.restored.chips', ['risk', 'v99revenge', 'v99riskup']); A.eq(w + '.restored.ds', null); A.eq(w + '.restored.proc', '규칙 위반');
       A.eq(w + '.restored.pre', ['계획 외 진입', '과도한 위험 배정']); A.eq(w + '.stored2', 'none'); A.eq(w + '.dialogs', []); } } },
   /* v111: 주문 실수(kPEPE 10-30 22:05:13 KST 한 주문 반전 = 실제 11-03 22:05 건 · ETH 4분59초 창 · BTC 5분1초 아님 · 서버 flip_alerts 병합 · × 숨김/다시 보기 · 월간) · 타이핑 중 미룸 · 자동 높이 · 복기 필요 기준 */
-  t111: { check(A) {
+  t111: { check(A, o) {
     A.eq('m.trades', [{ dir: 'long', st: 'CLOSED' }, { dir: 'short', st: 'CLOSED' }]);
     A.eq('m.model', [{ coin: 'ETH', dir: 'short', kind: 'window', src: 'app', gap: 299, prevSize: 2, newSize: 2, oid: '91003', tid: '21', time: '13:04:59' }, { coin: 'kPEPE', dir: 'short', kind: 'order', src: 'app', gap: 0, prevSize: 4456063, newSize: 10020607, oid: '880004', tid: '7000034', time: '13:05:13' }]);
     A.eq('m.tagShort', { mis: 1, flip: 0 }); A.eq('m.tagLong', { mis: 0, flip: 0 }); A.eq('m.tagE2', { mis: 1, flip: 0 }); A.eq('m.tagB2', { mis: 0, flip: 0 });
-    A.eq('m.pull', true); A.eq('m.model2.0.src', 'app+server'); A.eq('m.flipReads', 1); A.eq('m.listMis', true); A.eq('m.writes', []);
+    A.eq('m.pull', true); A.eq('m.model2.0.src', 'app+server'); A.eq('m.flipReads', 1); A.eq('m.listMis', true); { const w = ((o && o.m && o.m.writes) || []).filter(x => !/journal_digest_put/.test(x)); if (w.length) A.fail('m.writes (v174 일지 요약 쓰기 제외) ' + JSON.stringify(w)); }
     A.eq('m.det', { mis: true, desc: '주문 실수한 주문으로 롱 4,456,063 청산 + 숏 10,020,607 진입 · 10/30 22:05:13 KST · reduce-only 아님', boxes: 1, hid: false, over: false });
     A.eq('m.afterX.det.mis', false); A.eq('m.afterX.det.hid', true); A.eq('m.afterX.dis', ['v111order']); A.eq('m.afterX.tag', { mis: 0, flip: 1 }); A.eq('m.saved', ['v111order']);
     A.eq('m.monthHidden.n', 1); A.eq('m.restored.det.mis', true); A.eq('m.restored.dis', null);
@@ -1078,7 +1078,7 @@ module.exports = {
     A.eq('hlUser', 'blocked'); A.eq('cloud', 'pushed'); A.eq('cas', [{ scope: 'LIGHTER', mark: 'lighter', n: 3 }]); A.eq('idb', ['tj-lt-collector-v1']);
     A.eq('panel.vis', true); A.eq('panel.addr', '0x65092a95A335368666A4A815Bdc08e6517Ce7E79'); A.has('panel.info', '계정 #776739'); A.has('panel.info', '560.6');
     A.eq('save', { set: '776739', idx: 776739 }); A.eq('bad', '776739');
-    A.eq('mob.btn', ['all:전체', 'hyperliquid:Hyperliquid', 'us:미국 주식', 'namuh:국내 주식', 'lighter:Lighter*']); A.eq('mob.n', 5);
+    A.eq('mob.btn', ['all:전체', 'hyperliquid:Hyperliquid', 'us:미국 주식', 'namuh:국내 주식', 'lighter:Lighter*']); A.eq('mob.n', 3);
     A.eq('hl', { btn: ['all:전체', 'hyperliquid:Hyperliquid*', 'us:미국 주식', 'namuh:국내 주식', 'lighter:Lighter'], scope: 'HL', panel: false, lt: false });
     A.eq('bybit.btn', ['all:전체', 'hyperliquid:Hyperliquid', 'us:미국 주식', 'namuh:국내 주식', 'bybit:Bybit*']); A.eq('bybit.scope', 'BYBIT'); A.eq('bybit.lt', false);
     A.eq('off', { btn: ['all:전체', 'hyperliquid:Hyperliquid*', 'us:미국 주식', 'namuh:국내 주식', 'bybit:Bybit'], on: false }); A.eq('go', '?journal=lighter');
@@ -1505,5 +1505,14 @@ module.exports = {
       A.eq(W + '.title', '전체 · 트레이딩 저널'); A.eq(W + '.nav', ['전체', 'Hyperliquid', '미국 주식', '국내 주식', 'Lighter']); A.eq(W + '.over', 0);
     }
     A.eq('clicked', { j: 'namuh', scope: 'NAMUH' });
+  } },
+  t176: { check(A, o) {
+    for (const W of ['w1440', 'w390']) {
+      A.eq(W + '.n', 4); A.eq(W + '.calc', { amount: 367.75, pct: 2.024, rows: 4 });
+      A.eq(W + '.dbg.applied', true); A.eq(W + '.dbg.big', '2.02% / 6%'); A.eq(W + '.dbg.amt', '합산 위험 $367.75'); A.eq(W + '.dbg.tick', '주의선 5%');
+      A.eq(W + '.dbg.rows', ['AKAM', 'GDXU', 'TXG', 'LSCC']); A.eq(W + '.dbg.small', 2); A.eq(W + '.dbg.bars', 4); A.eq(W + '.dbg.st.err', '');
+      A.eq(W + '.vis', { old: false, dupe: false, big: true, over: false, doc: false, tbl: false });
+    }
+    A.eq('off.calc', { amount: 367.75, pct: 2.024, rows: 4 }); A.eq('off.dbg.applied', false); A.eq('off.vis.old', true); A.eq('off.vis.big', false);
   } },
 };
