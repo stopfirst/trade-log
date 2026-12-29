@@ -1,9 +1,9 @@
 /* SQL test for alert15.sql (복수매매 기록 revenge_alerts + revenge_push + revenge_data). Needs @electric-sql/pglite resolvable.
-   node tests/alert15-sql.pglite.mjs <cloud.sql> <kiwoom-collector.sql> <alert15.sql> */
+   node tests/alert15-sql.pglite.mjs <cloud.sql> <kiwoom-collector.sql> <alert15.sql> [예전 alert15.sql] */
 import {PGlite} from '@electric-sql/pglite';
 import fs from 'node:fs';
 import {createHash,randomBytes} from 'node:crypto';
-const [cloudPath,kwPath,aPath]=process.argv.slice(2);
+const [cloudPath,kwPath,aPath,oldPath]=process.argv.slice(2); // oldPath(선택) = 예전 alert15.sql(git main~) → 이행 테스트
 const read=p=>fs.readFileSync(p,'utf8');
 const U1='11111111-1111-1111-1111-111111111111',U2='22222222-2222-2222-2222-222222222222';
 const PRE=`create role anon; create role authenticated; create schema auth;
@@ -72,4 +72,29 @@ ok(d.positions.length===1&&d.positions[0].averagePrice==='180','revenge_data: �
 d=await data(T1,30);ok(d.orders.length===2,'p_days 30 → 20일 전 주문 포함');
 d=await data(T1,999);ok(d.days===62,'p_days 상한 62');
 ok(await fails(null,'select public.revenge_data($1,8)',[newToken()]),'revenge_data 모르는 토큰 거부');
+// 2026-12-29: trade-alert 2.21.0+ newloss / stop_newloss (예전엔 bad_kinds 로 묶음 전체가 막힘)
+r=await push(T1,{items:[item({ref:'rv:hl:900777',entry_key:'900777',kinds:['newloss']}),item({ref:'rv:stop:hl:2026-12-29',kinds:['stop_newloss'],entry_key:null,entry_at:null,minutes:null,detail:{newloss:{sum:-120,den:10000,pct:1}}})]});
+ok(r.ok&&r.stored===2,'newloss · stop_newloss 저장');
+ok((await as(U1,"select kinds from public.revenge_alerts where ref='rv:stop:hl:2026-12-29'"))[0].kinds.join()==='stop_newloss','stop_newloss 행 kinds');
+await db.query("delete from public.revenge_alerts where ref in ('rv:hl:900777','rv:stop:hl:2026-12-29')");
+ok((await push(T1,{items:[item({kinds:['newloss','bogus']})]})).error==='bad_kinds','newloss 와 섞인 모르는 종류는 여전히 거부');
+// 예전 alert15.sql(main) 로 만든 DB → 새 alert15.sql: 좁은 check 교체 · 기존 행 보존 · 새 파일 두 번 멱등
+if(oldPath){const db2=new PGlite();await db2.exec(PRE);await db2.exec(read(cloudPath));await db2.exec(read(kwPath));await db2.exec(read(oldPath));
+ const as2=(user,q,params=[])=>db2.transaction(async tx=>{await tx.exec(user?`set local role authenticated; select set_config('request.jwt.sub','${user}',true);`:`set local role anon;`);return (await tx.query(q,params)).rows;});
+ const Tx=newToken();await as2(U1,'select public.kw_register_token($1)',[hash(Tx)]);
+ const push2=p=>as2(null,'select public.revenge_push($1,$2::jsonb) r',[Tx,JSON.stringify(p)]).then(x=>x[0].r);
+ ok((await push2({items:[item()]})).ok,'예전 SQL: 기존 행 저장');
+ ok((await push2({items:[item({ref:'rv:hl:5',kinds:['newloss']})]})).error==='bad_kinds','예전 SQL: newloss = bad_kinds (서버 로그 재현)');
+ let direct=false;try{await db2.query("insert into public.revenge_alerts(user_id,ref,market,kinds) values($1,'rv:hl:6','hl',array['newloss'])",[U1]);}catch(e){direct=/check/.test(e.message);}
+ ok(direct,'예전 SQL: 표 check 도 newloss 거부');
+ await db2.exec(read(aPath));await db2.exec(read(aPath));ok(true,'예전 → 새 alert15.sql 두 번 — 오류 없음');
+ ok((await db2.query("select count(*)::int n from public.revenge_alerts")).rows[0].n===1,'기존 행 보존');
+ ok((await push2({items:[item({ref:'rv:hl:5',kinds:['newloss']}),item({ref:'rv:stop:hl:2026-12-30',kinds:['stop_newloss'],entry_key:null,entry_at:null,minutes:null})]})).stored===2,'새 SQL 뒤: newloss · stop_newloss 저장');
+ await db2.query("insert into public.revenge_alerts(user_id,ref,market,kinds) values($1,'rv:hl:6','hl',array['newloss'])",[U1]);ok(true,'새 SQL 뒤: 표 check 도 newloss 허용');
+ let bad=false;try{await db2.query("insert into public.revenge_alerts(user_id,ref,market,kinds) values($1,'rv:hl:7','hl',array['bogus'])",[U1]);}catch(e){bad=/check/.test(e.message);}ok(bad,'새 SQL 뒤: 표 check 가 모르는 종류는 여전히 거부');
+ const cks=(await db2.query("select pg_get_constraintdef(oid) d from pg_constraint where conrelid='public.revenge_alerts'::regclass and contype='c' and pg_get_constraintdef(oid) ilike '%kinds%'")).rows;
+ ok(cks.length===1&&/stop_newloss/.test(cks[0].d),'kinds check 하나만(넓은 것) 남음');
+ const cks1=(await db.query("select count(*)::int n from pg_constraint where conrelid='public.revenge_alerts'::regclass and contype='c' and pg_get_constraintdef(oid) ilike '%kinds%'")).rows[0].n;
+ ok(cks1===1,'새로 설치한 DB 도 kinds check 하나');}
+else console.log('(예전 alert15.sql 경로 없음 — 이행 테스트 건너뜀)');
 console.log('ALL OK '+passed);

@@ -1,4 +1,4 @@
-// trade-alert 2.22.0 (alert25, 앱 v175-pool · v179-r1sync): 텔레그램 즉시 복기의 R(청산 손익 ÷ 1R 금액)의 1R 기준액 = 앱 '1R 합산 기준'(HL + 미국 주식 + 국내 주식, Lighter 선택)과 같게.
+// trade-alert 2.23.0 (새 출발: 저장본이 바뀌면 바로 다시 읽음 · 늦게 알면 위반 표시 취소 / 복수매매 기록: 한 항목 거부가 나머지를 막지 않게 · alert15.sql newloss) · 2.22.0 (alert25, 앱 v175-pool · v179-r1sync): 텔레그램 즉시 복기의 R(청산 손익 ÷ 1R 금액)의 1R 기준액 = 앱 '1R 합산 기준'(HL + 미국 주식 + 국내 주식, Lighter 선택)과 같게.
 //   앱 설정·다른 일지 계좌 기준액·환율 = 앱이 journal_digest 에 써 둔 요약(r1_status, alert25.sql, 5분마다). 앱에서 끄거나 설정을 모르면 예전(HL 잔고만).
 //   켜졌는데 다른 일지 값·환율이 없으면 HL만 + 메시지에 이유 한 줄(pool.mjs). 손실 한도·복수매매·탄창 등 일지별 판정은 그대로. .env COMBINED_1R=0 = 2.21.0과 같음.
 // (이전) 2.20.0 (alert23): 매일 복기 알림이 앱을 열기 전(일지 동기화 전)에 '거래 없음'으로 끝나던 문제 — 어제 서버가 실제 체결(HL 주계정 무기한 · 키움 주문)을 봤는데
@@ -72,7 +72,7 @@ import * as r1 from './pool.mjs';
 const require=createRequire(import.meta.url);
 const {fetchAccountBalance}=require('./hl-balance.cjs');
 
-export const VERSION='2.22.0';
+export const VERSION='2.23.0';
 export const RULES='손실한도 판정 v1.6';
 const MIN=60000;
 const MK={US:'us',HL:'hl'};
@@ -309,8 +309,10 @@ export class Alerter{
   return {resolved:R,subs,balSum,watch:M.watch,sqlMissing:M.sqlMissing};
  }
  /** 2.17.0 앱 새 출발(settings.v126) — 5분마다 fresh_status. 없으면(alert21.sql 미설치) null, 일시 실패면 직전 값 */
- async freshData(t){if(!this.cfg.fresh||!this.cfg.fresh.enabled)return null;const F=this.freshS||(this.freshS={at:0,data:null,missing:false,seen:null});
-  if(t-F.at>=5*MIN){F.at=t;try{const r=await this.rpc.call('fresh_status',{p_token:this.cfg.token});F.data=fr.parseFresh(r);if(F.missing)this.log('INFO','alert21.sql 확인 → 앱 새 출발 기준 시각을 읽습니다.');F.missing=false;
+ async freshData(t,rev=null){if(!this.cfg.fresh||!this.cfg.fresh.enabled)return null;const F=this.freshS||(this.freshS={at:0,data:null,missing:false,seen:null,rev:null});
+  // 2.23.0: 일지 저장본(journal_cloud revision)이 바뀌면 5분을 기다리지 않고 바로 다시 읽음(앱에서 새 출발 직후 진입이 옛 중단으로 '위반' 처리되던 틈 · 20초에 한 번까지)
+  const revChanged=rev!==null&&F.rev!==null&&rev!==F.rev&&t-F.at>=20000;
+  if(t-F.at>=5*MIN||revChanged){F.at=t;F.rev=rev;try{const r=await this.rpc.call('fresh_status',{p_token:this.cfg.token});F.data=fr.parseFresh(r);if(F.missing)this.log('INFO','alert21.sql 확인 → 앱 새 출발 기준 시각을 읽습니다.');F.missing=false;
     const sig=JSON.stringify(Object.entries(F.data).map(([m,x])=>[m,x.epoch]));if(sig!==F.seen){F.seen=sig;const L=Object.entries(F.data).map(([m,x])=>fr.freshText(x,m));this.log('INFO',L.length?'앱 새 출발: '+L.join(' · ')+' → 그 이전 체결·펀딩은 판정에서 뺌':'앱 새 출발 없음(전체 체결로 판정)');}}
    catch(e){const code=String(e.message||e);if(code==='SUPABASE_ALERT21_SQL_NOT_INSTALLED'){if(!F.missing)this.log('WARN','alert21.sql이 아직 없습니다 → 앱 새 출발(기준 시각)을 서버가 몰라 전체 체결로 판정합니다(2.16.0과 같음). Supabase SQL Editor에서 alert21.sql을 실행하세요.');F.missing=true;F.data=null;}
     else this.log('WARN','새 출발 설정 조회 실패(직전 값으로): '+code.slice(0,80));}}
@@ -337,7 +339,7 @@ export class Alerter{
   const t=this.now(),S=this.state;this.qrSeen=null;this.rmSeen={};this.rvIn={};this.flipIn=null;this.magLast=null;
   const data=await this.rpc.call('risk_status',{p_token:this.cfg.token,p_us_revision:S.journal.US?.revision??null,p_hl_revision:S.journal.HL?.revision??null});
   for(const sc of ['US','HL']){const j=data.journal?.[sc];if(j&&!j.unchanged)S.journal[sc]={revision:j.revision,defaultRisk:Number(j.defaultRisk)||null,account:Number(j.account)>0?Number(j.account):null};}
-  let FR={};try{FR=await this.freshData(t)||{};}catch(e){FR={};this.log('WARN','새 출발 확인 실패(전체 체결로 판정): '+String(e.message||e).slice(0,80));}
+  let FR={};try{FR=await this.freshData(t,JSON.stringify([S.journal.US?.revision??null,S.journal.HL?.revision??null]))||{};}catch(e){FR={};this.log('WARN','새 출발 확인 실패(전체 체결로 판정): '+String(e.message||e).slice(0,80));}
   // v1.3 하루 한도 데이터(alert3.sql risk_day_data). 미설치 → v1.2 하루 판정, 일시 실패 → 10분 안의 직전 값, 그보다 오래되면 하루 판정 건너뜀
   let dayMode='equity',dd=null;
   if(this.cfg.dayBasis==='realized'){

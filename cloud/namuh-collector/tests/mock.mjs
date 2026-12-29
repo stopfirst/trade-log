@@ -41,6 +41,10 @@ export function server({now,fail={}}={}){
    return J({rsp_cd:'00000',rsp_msg:'조회가 완료되었습니다.',Output_0:rows.slice(2)},200,{cts:'',cts_flag:'N'});}
   if(u.pathname==='/common/inquiry/v1/periodPnlDetail'){if(I.cur_cd!=='KRW'||I.fc_sec_trd_nat_cd!=='000')return J({rsp_cd:'1',rsp_msg:'통화코드 항목을 입력하세요.'});const rows=pnl[I.orr_dt]||[];
    return rows.length?J({rsp_cd:'00000',rsp_msg:'조회가 완료되었습니다.',Output_0:rows}):J({rsp_cd:'00310',rsp_msg:'조회할 내역이 없습니다.'});}
+  /* 1.0.1: fail.emptyBalance = 보유 0종목 · 잔고조회 요약 블록 없음(나무 '데이터가 있을 때만') → 자산현황조회(assetStatus) 요약 */
+  if(u.pathname==='/krstock/inquiry/v1/assetStatus'){if(I.qut_dit_cd!=='UNT'||!I.eal_aly_cd||!I.aet_bse)return J({rsp_cd:'1',rsp_msg:'항목을 입력하세요.'});if(fail.assetError)return J({rsp_cd:'99',rsp_msg:'처리 중 오류가 발생했습니다'});
+   return J({rsp_cd:'00000',rsp_msg:'조회가 완료되었습니다.',Output_0:{dca:500000,nxt_dd_dca:500000,nxt2_dd_dca:500000,nas_amt:500000,tot_aet_amt:500000,tot_byn_amt:0,tot_eal_amt:0,drn_pbl_amt:500000,lon_amt:0,rba:0}});}
+  if(u.pathname==='/krstock/inquiry/v1/balance'&&fail.emptyBalance)return J({rsp_cd:'00310',rsp_msg:'조회할 내역이 없습니다.'});
   if(u.pathname==='/krstock/inquiry/v1/balance'){if(I.qut_dit_cd!=='UNT')return J({rsp_cd:'1',rsp_msg:'시세구분코드 항목을 입력하세요.'});
    const rows=[{iem_nm:'카카오',iem_cd:'035720',itg_bnc_qty:5,phs_pr:40000,now_pr:41000,eal_amt:205000,eal_pls_amt:5000,pft_rt:2.5}];
    if(!cts)return J({rsp_cd:'00000',rsp_msg:'조회가 완료되었습니다.',Output_1:rows},200,{cts:'B2',cts_flag:'Y'});

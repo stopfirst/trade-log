@@ -38,6 +38,6 @@ const SNAP=()=>{const d=v177Debug();let calc=null;try{calc=setupMonthStats('2026
   if(doSeed)await page.evaluate(seed);else await page.evaluate(()=>{setPage('calendar');renderAll();});await page.waitForTimeout(800);
   const o=await page.evaluate(SNAP);await page.evaluate(()=>{const c=document.querySelector('.calendar-month-insights');if(c)c.scrollIntoView({block:'center'});});
   await page.screenshot({path:path.join(outDir,'cal-'+W+(q.replace(/[^a-z0-9]/gi,'')||'hl')+'.png')}).catch(e=>{o.shotErr=String(e);});await ctx.close();return o;};
- for(const [k,q] of [['hl',''],['us','?journal=us'],['namuh','?journal=namuh'],['lighter','?journal=lighter']]){
+ for(const [k,q] of [['hl',''],['us','?journal=us'],['namuh','?journal=namuh'],['lighter','?journal=lighter&v181=0']]){
   R[k+'1440']=await run(1440,q,true);R[k+'390']=await run(390,q,true);R[k+'Off1440']=await run(1440,q+(q?'&':'?')+'v177=0',true);R[k+'Off390']=await run(390,q+(q?'&':'?')+'v177=0',true);}
  console.log(JSON.stringify(R));await browser.close();srv.close();})().catch(e=>{console.error(e);process.exit(1);});

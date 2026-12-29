@@ -1,6 +1,7 @@
 -- Trade Journal alert15: 복수매매 차단 알림 기록 (trade-alert 2.11.0).
 -- Run in Supabase SQL Editor AFTER cloud.sql and kiwoom-collector.sql (alert2/3/5/9/11/13.sql as before).
 -- Safe to run again (create ... if not exists / create or replace / drop policy if exists only; no data is dropped).
+-- 2026-12-29: run again if the alert server logs 'SUPABASE_REJECTED_bad_kinds' (adds newloss / stop_newloss from trade-alert 2.21.0).
 --
 -- Why a new table (not risk_events): the app (v21~) reads every risk_events row with kind = 'violation' as
 -- "거래 중단 중 진입 / 한도 도달 뒤 진입" and tags the matching trade. Revenge-trade warnings are a different rule, and
@@ -27,7 +28,7 @@ create table if not exists public.revenge_alerts (
  user_id uuid not null references auth.users(id) on delete cascade,
  ref text not null check (ref ~ '^rv:[A-Za-z0-9:._@+-]{3,160}$'),
  market text not null check (market in ('us','hl')),
- kinds text[] not null default '{}'::text[] check (kinds <@ array['cooldown','switch','streak','risk_up','stop_day']::text[]),
+ kinds text[] not null default '{}'::text[] check (kinds <@ array['cooldown','switch','streak','risk_up','stop_day','newloss','stop_newloss']::text[]),
  day date,
  symbol text check (symbol is null or length(symbol) between 1 and 64),
  direction text check (direction is null or direction in ('long','short')),
@@ -50,6 +51,19 @@ create table if not exists public.revenge_alerts (
  updated_at timestamptz not null default now(),
  primary key (user_id, ref)
 );
+-- 2026-12-29: trade-alert 2.21.0+ also sends kinds 'newloss' (entry after 신규 진입 중지) and 'stop_newloss' (the stop itself).
+-- An older install has a narrower unnamed kinds check; replace it with the wide one (only ever widens; no rows touched).
+do $$ declare r record; begin
+ for r in select conname from pg_constraint where conrelid='public.revenge_alerts'::regclass and contype='c'
+   and pg_get_constraintdef(oid) ilike '%kinds%' and pg_get_constraintdef(oid) not ilike '%stop_newloss%' loop
+  execute format('alter table public.revenge_alerts drop constraint %I', r.conname);
+ end loop;
+ if not exists (select 1 from pg_constraint where conrelid='public.revenge_alerts'::regclass and contype='c'
+   and pg_get_constraintdef(oid) ilike '%stop_newloss%') then
+  alter table public.revenge_alerts add constraint revenge_alerts_kinds_v26
+   check (kinds <@ array['cooldown','switch','streak','risk_up','stop_day','newloss','stop_newloss']::text[]);
+ end if;
+end $$;
 create index if not exists revenge_alerts_user_sent on public.revenge_alerts(user_id, sent_at desc);
 
 alter table public.revenge_alerts enable row level security;
@@ -98,7 +112,7 @@ begin
      or (x->'detail' is not null and jsonb_typeof(x->'detail') not in ('object','null')) then
    return jsonb_build_object('ok', false, 'error', 'bad_item'); end if;
   select coalesce(array_agg(distinct k), '{}'::text[]) into v_kinds from jsonb_array_elements_text(coalesce(x->'kinds','[]'::jsonb)) k;
-  if not (v_kinds <@ array['cooldown','switch','streak','risk_up','stop_day']::text[]) then
+  if not (v_kinds <@ array['cooldown','switch','streak','risk_up','stop_day','newloss','stop_newloss']::text[]) then
    return jsonb_build_object('ok', false, 'error', 'bad_kinds'); end if;
   if octet_length(coalesce(x->'detail','{}'::jsonb)::text) > 8000 then return jsonb_build_object('ok', false, 'error', 'bad_detail'); end if;
   insert into public.revenge_alerts as t (user_id, ref, market, kinds, day, symbol, direction, entry_key, entry_date, entry_at,

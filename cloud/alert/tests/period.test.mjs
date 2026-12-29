@@ -27,7 +27,7 @@ function runner(cal,{cfg=CFG,engine=risk}={}){
 const dayR=(market,now,pnl,base=63592.79)=>{const k=market==='HL'?day.utcDate(now):US.dayOf(now);return {key:k,pnl,until:market==='HL'?day.utcStart(k)+86400000:US.dayEnd(k),denom:{value:base,mode:'close',key:'x',expected:true,closeAt:now-3600000},parts:{trades:pnl,funding:0}};};
 
 test('periodMode 없음(또는 equity) → v1.4 엔진과 결과 동일(v1.5 필드 periodBasis·periodRule·streak.basis만 추가)',()=>{
- const strip=r=>{const s=structuredClone(r);delete s.status.periodBasis;delete s.status.config.periodRule;delete s.status.streak.basis;s.messages=s.messages.map(m=>m.key);return s;}; // 2.5.1: 메시지 문구는 카드 형식으로 바뀜 → 메시지는 key(어떤 알림이 나갔는지)만 비교
+ const strip=r=>{const s=structuredClone(r);delete s.status.periodBasis;delete s.status.config.periodRule;delete s.status.streak.basis;if(s.state)delete s.state.viol; /* 2.23.0 위반 기록(새 출발 취소용) */s.messages=s.messages.map(m=>m.key);return s;}; // 2.5.1: 메시지 문구는 카드 형식으로 바뀜 → 메시지는 key(어떤 알림이 나갔는지)만 비교
  for(const [cal,dm,pm,rs] of [[HL,'equity',undefined,null],[HL,'realized','equity',null],[US,'realized',undefined,null],[US,'equity','equity',riskStartFor('2026-10-20','US',US)],[HL,'realized',undefined,riskStartFor('2026-10-20','HL',HL)]]){
   const cfg={...CFG,dayMode:dm,riskStart:rs};const A=runner(cal,{cfg}),B=runner(cal,{cfg,engine:v14});
   const fill=(t,e)=>({key:'k'+t,t,symbol:'X',entry:e,side:e?'buy':'sell',qty:1,price:1});

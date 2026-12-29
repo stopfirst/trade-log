@@ -83,7 +83,7 @@ const TOOLS=()=>[...document.querySelectorAll('#v37Chart .v40-tools button')].fi
   await p.evaluate(()=>{const d=document.getElementById('tradeDialog');d&&d.close&&d.close();});
   r.over=await p.evaluate(over);R['w'+W]=r;await c.close();}
  /* 다른 일지 */
- {const c=await mk(390);for(const j of ['lighter','us']){const p=await open(c,'?journal='+j,j);R['j'+j]={f:await p.evaluate(FILT),w:await p.evaluate(WARN),nav:await p.evaluate(NAV),over:await p.evaluate(over)};await p.close();}await c.close();}
+ {const c=await mk(390);for(const j of ['lighter','us']){const p=await open(c,'?journal='+j+(j==='lighter'?'&v181=0':''),j);R['j'+j]={f:await p.evaluate(FILT),w:await p.evaluate(WARN),nav:await p.evaluate(NAV),over:await p.evaluate(over)};await p.close();}await c.close();}
  /* ?v153=0 (v163: 모바일 카드 과정 알약을 숨기므로 v153 꺼짐의 규칙 위반 알약 확인은 &v163=0 — v163 숨김은 t163 off390.rec.cardPill) */
  {const c=await mk(390);const p=await open(c,'?journal=hyperliquid&v153=0&v163=0','off');R.off={btn:await p.evaluate(()=>!!document.getElementById('v153Filt')),nav:(await p.evaluate(NAV)).length,w:await p.evaluate(WARN),on:await p.evaluate(()=>window.V153on)};await c.close();}
  console.log(JSON.stringify(R));await browser.close();srv.close();})().catch(e=>{console.error(e);process.exit(1);});

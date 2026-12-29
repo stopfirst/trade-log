@@ -2,7 +2,7 @@
 // 나무 Open API 조회 전용 경로(주문체결 조회·잔고·기간손익 상세·계좌 목록)만 읽어 Supabase nh_push RPC 로 올립니다.
 // 주문·정정·취소 API 는 코드에 없음(namuh.mjs READ_PATHS 허용 목록). 앱키·시크릿은 이 서버 .env 에만.
 // Supabase 쪽은 publishable(anon) 키 + 수집기 토큰(kwc_… 형식, 앱 '국내 주식' 일지 설정에서 만듦)만. service_role 키는 거부.
-import {VERSION,MIN,DAY,MASTER_URL,NamuhClient,NamuhError,TokenStore,accountHash,checkDate,ymd,kstDate,kstParts,parseMaster,normalizeOrder,normalizeRealized,normalizeBalance,accountTotal,taxRates,code} from './namuh.mjs';
+import {VERSION,MIN,DAY,MASTER_URL,NamuhClient,NamuhError,TokenStore,accountHash,checkDate,ymd,kstDate,kstParts,parseMaster,normalizeOrder,normalizeRealized,normalizeBalance,accountTotal,fillSummary,taxRates,code} from './namuh.mjs';
 import {readFile,writeFile,mkdir,rename,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
@@ -98,8 +98,17 @@ export class Collector{
   /* 요약(Output_0 객체)은 잔고를 다 조회한 뒤(마지막 페이지)에 옴 */
   const sum=(b.last&&b.last.data&&b.last.data.Output_0&&typeof b.last.data.Output_0==='object'&&!Array.isArray(b.last.data.Output_0))?b.last.data.Output_0:(b.first&&b.first.data&&b.first.data.Output_0)||{};
   for(const r of b.rows){const c=code(r&&r.iem_cd);if(c&&r.iem_nm&&!this.names.has(c))this.names.set(c,String(r.iem_nm).trim().slice(0,60));}
-  const out=normalizeBalance(sum,b.rows,this.names);this.lastBalance={...out,at:this.now()};return out;}
- sig(s){return createHash('sha256').update(JSON.stringify([s.orders,s.realized,s.positions.map(p=>[p.symbol,p.quantity,p.averagePrice])])).digest('hex');}
+  const out=normalizeBalance(sum,b.rows,this.names);out.summary.source='balance';
+  /* 1.0.1: 요약에서 계좌 기준액을 못 구하면(요약 블록 없음 등) 자산현황조회로 한 번 더(조회 전용). 실패해도 수집은 계속 */
+  if(!(accountTotal(out.summary)>0)){try{const a=await this.api.pages('/krstock/inquiry/v1/assetStatus',{act_no:acct,eal_aly_cd:'2',aet_bse:'1',qut_dit_cd:'UNT',aly_qut_cd:'2'},'Output_1');
+    const o0=[a.last,a.first].map(x=>x&&x.data&&x.data.Output_0).find(x=>x&&typeof x==='object'&&!Array.isArray(x));out.summary=fillSummary(out.summary,o0);this.assetErr=null;}
+   catch(e){const c=e.code||String(e.message).split(' ')[0];if(this.assetErr!==c){this.assetErr=c;this.log('WARN','자산현황 조회 실패(계좌 기준액 대체용) · '+c+' · 주문 수집은 계속');}}}
+  this.lastBalance={...out,at:this.now()};return out;}
+ /* 1.0.1: 로그용 잔고 한 줄(금액만 · 계좌번호 없음) */
+ balanceText(b){const s=b&&b.summary||{},v=accountTotal(s);const won=x=>Math.round(Number(x)).toLocaleString('ko-KR')+'원';const parts=[];
+  if(s.netAsset!=null)parts.push('순자산 '+won(s.netAsset));if(s.reportedSecuritiesValue!=null)parts.push('주식 '+won(s.reportedSecuritiesValue));const d2=s.cash&&(s.cash.d2??s.cash.d0);if(d2!=null)parts.push('D+2 예수금 '+won(d2));
+  return v>0?`계좌 ${won(v)}${parts.length?' ('+parts.join(' · ')+')':''}${s.source==='assetStatus'?' · 자산현황조회':''}`:`계좌 금액 없음(나무 잔고 요약 ${parts.length?'0원: '+parts.join(' · '):'안 옴'})`;}
+ sig(s){return createHash('sha256').update(JSON.stringify([s.orders,s.realized,s.positions.map(p=>[p.symbol,p.quantity,p.averagePrice]),accountTotal(s.summary)>0])).digest('hex');} // 1.0.1: 계좌 금액이 생기면(없다가) 바로 전송
  async push(s,force=false){const sig=this.sig(s),old=this.sent.get(s.orderDate);
   if(!force&&old&&old.sig===sig&&this.now()-old.at<this.cfg.pricePushMin*MIN)return {stored:false,skipped:true};
   const r=await this.rpc.call('nh_push',{p_token:this.cfg.token,p_snapshot:s});this.sent.set(s.orderDate,{sig,at:this.now()});return {...r,changed:!old||old.sig!==sig};}
@@ -116,7 +125,7 @@ export class Collector{
  async tick(){
   this.ticks++;const now=this.now(),today=kstDate(now),ph=phase(now);
   const bal=await this.balance();const out={phase:ph,dates:[],changed:0};
-  const s=await this.snapshot(today,{balance:bal});const r=await this.push(s);out.dates.push(today);if(r.changed)out.changed++;out.orders=s.orders.length;out.realized=s.realized.rows.length;out.positions=s.positions.length;
+  const s=await this.snapshot(today,{balance:bal});const r=await this.push(s);out.dates.push(today);if(r.changed)out.changed++;out.orders=s.orders.length;out.realized=s.realized.rows.length;out.positions=s.positions.length;out.balance=this.balanceText(bal);out.balanceChanged=out.balance!==this.lastBalanceText;this.lastBalanceText=out.balance;
   /* 어제: 5분마다(정정·늦은 손익 반영) */
   const y=kstDate(now-DAY);if(!this.yAt||now-this.yAt>=5*MIN){this.yAt=now;const sy=await this.snapshot(y,{balance:bal});if(sy.orders.length||sy.realized.rows.length||this.sent.has(y)){const ry=await this.push(sy);out.dates.push(y);if(ry.changed)out.changed++;}}
   await this.closeBalance();
@@ -161,7 +170,7 @@ async function main(){
  while(!stopping){
   let wait=c.interval(phase(Date.now()))*1000;
   try{const r=await c.tick();failures=0;
-   if(r.changed||c.ticks===1||c.ticks%60===0)log('INFO',`${r.dates.join('·')} · 주문 ${r.orders} · 실현 ${r.realized}종목 · 보유 ${r.positions}종목${r.changed?' · 전송':' · 변경 없음'}`);}
+   if(r.changed||r.balanceChanged||c.ticks===1||c.ticks%60===0)log('INFO',`${r.dates.join('·')} · 주문 ${r.orders} · 실현 ${r.realized}종목 · 보유 ${r.positions}종목 · ${r.balance}${r.changed?' · 전송':' · 변경 없음'}`);}
   catch(e){const code=e.code||String(e.message||'').split(' ')[0];failures++;c.lastError=code;
    const d=c.api.lastFail?` · ${c.api.lastFail.path} HTTP ${c.api.lastFail.http}${c.api.lastFail.code?' '+c.api.lastFail.code:''}${c.api.lastFail.msg?' '+c.api.lastFail.msg:''}`:'';
    wait=backoffFor(code,failures);log(failures>=3?'ERROR':'WARN',`수집 실패 ${code}${HELP[code]?' · '+HELP[code]:''}${d} · ${Math.round(wait/MIN)}분 뒤 다시`);}

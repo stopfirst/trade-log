@@ -114,16 +114,22 @@ export function step(prev,input){
  // v1.4 한도 기준일 ---------------------------------------------------------------------------------
  const rs=cfg.riskStart&&cfg.riskStart.date?cfg.riskStart:null,before=!!rs&&now<rs.at;
  const rsk=rs?(rs.sidKey||rs.date):null,sid=id=>rs?id+'@'+rsk:id,ck=k=>k+(rs?'@'+rsk:'');
- const clearedNow=[];
+ const clearedNow=[],voided=[];
  if(rs){
   if(!st.riskStart||st.riskStart.date!==rs.date||(st.riskStart.ep||null)!==(rs.ep||null))st.riskStart={date:rs.date,day:rs.day,at:rs.at,appliedAt:now,base:null,...(rs.ep?{ep:rs.ep,fresh:true}:{})}; // 2.17.0 새 출발 세대가 바뀌면 새로
   const from=cal.dayStart(rs.day);
   for(const s of st.stops){if(s.cleared||s.since===rsk||!(before?s.until>now:s.until>=from))continue;s.cleared=now;s.clearedBy='risk-start:'+rs.date;clearedNow.push(s);
    events.push({ref:`clear:${s.id}:start:${rs.date}`,kind:'clear',rule:'risk-start',at:now,detail:{stopId:s.id,riskStart:rs.date,label:ruleLabel(s.rule,cfg,s.basis),until:s.until,ended:s.until<=now}});}
+  // 2.23.0: 서버가 새 출발을 늦게 알아 그 뒤 진입을 옛 중단으로 '위반' 처리한 것 → 취소 기록(앱 v127 은 이미 새 출발 이전 세대 중단·그 위반을 숨김) + 🔄 카드에 한 줄
+  const voidIds=new Set(st.stops.filter(s=>s.cleared&&String(s.clearedBy||'')==='risk-start:'+rs.date&&s.since!==rsk).map(s=>s.id));
+  if(Array.isArray(st.viol))for(const v of st.viol){if(v.voided||!(v.t>=rs.at)||!voidIds.has(v.stopId))continue;v.voided=now;voided.push(v);
+   let vref=`clear:${v.ref}:start:${rs.ep||rs.date}`;if(vref.length>160){let h=2166136261;for(const ch of v.ref)h=Math.imul(h^ch.charCodeAt(0),16777619)>>>0;vref=`clear:vv:${h.toString(36)}:${String(rs.ep||rs.date).slice(0,60)}`;} // risk_push ref ≤160자
+   events.push({ref:vref,kind:'clear',rule:'viol-void',at:now,detail:{violRef:v.ref,stopId:v.stopId,t:v.t,symbol:v.symbol??null,riskStart:rs.date,...(rs.ep?{ep:rs.ep}:{})}});}
   const key=rs.fresh?`${market}:fresh:${rs.ep}`:`${market}:riskstart:${rs.date}`;
   if(!st.sent[key]&&!refs.has(key)){st.sent[key]=now;const act=clearedNow.filter(s=>s.until>now);
    if(rs.fresh)messages.push({key,text:card(`🔄 ${M} · 새 출발 — 손실 한도 새로 셈`,[['기준 시각',untilText(rs.at,market)+'부터'],['제외','새 출발 이전 체결·펀딩 (하루·주·월·연속 손실·복수매매·방향 전환·즉시 복기)'],rs.base0?['분모',`새 출발 시점 ${usd(rs.base0.equity,market)} (그날·그 주·그 달)`]:null,['이월 포지션','새 출발 뒤 청산분부터 셈'],
-    ...listRows('중단 해제',act.map(s=>ruleLabel(s.rule,cfg,s.basis)+' (~ '+untilText(s.until,market)+')'))])});
+    ...listRows('중단 해제',act.map(s=>ruleLabel(s.rule,cfg,s.basis)+' (~ '+untilText(s.until,market)+')')),
+    ...listRows('위반 표시 취소',voided.map(v=>(v.symbol||'')+' '+untilText(v.t,market)+' 진입 (새 출발 뒤라 옛 중단과 무관)'))])});
    else messages.push({key,text:card(`🔄 ${M} · 손실 한도 ${md(rs.date)}부터 새로 셈`,[['한도 적용',applyText(market,rs.day,rs.at)],before?['그 전','판정·알림 안 함 (기록만)']:null,['제외','기준일 이전 손익 (하루·주·월·연속)'],
     ...listRows('중단 해제',act.map(s=>ruleLabel(s.rule,cfg,s.basis)+' (~ '+untilText(s.until,market)+')'))])});}
  }
@@ -361,7 +367,7 @@ export function step(prev,input){
  const violations=[],vGroups=[];
  for(const f of fills){if(!f.entry)continue;const ref=`${market}:viol:${f.key}`;if(refs.has(ref)||st.sent[ref])continue;
   const hit=activeAt(st.stops,f.t);if(!hit.length)continue;const s=hit.sort((a,b)=>b.until-a.until)[0];
-  st.sent[ref]=now;violations.push(f);
+  st.sent[ref]=now;violations.push(f);if(rs){if(!Array.isArray(st.viol))st.viol=[];st.viol.push({ref,t:f.t,stopId:s.id,symbol:f.symbol??null});}
   events.push({ref,kind:'violation',rule:s.rule,at:f.t,detail:{symbol:f.symbol,key:f.key,side:f.side,qty:f.qty,price:f.price,t:f.t,stopId:s.id,until:s.until,label:ruleLabel(s.rule,cfg,s.basis),tid:f.tid??null,orderDate:f.orderDate??null,etDate:f.etDate??null}});
   const dir=violDir(f),g=vGroups.find(x=>x.symbol===f.symbol&&x.dir===dir&&x.stop.id===s.id&&Math.abs(f.t-x.t0)<=60000);
   if(g){g.fills.push(f);}else vGroups.push({ref,symbol:f.symbol,dir,stop:s,t0:f.t,fills:[f]});
@@ -384,6 +390,7 @@ export function step(prev,input){
  for(const d of Object.keys(st.days))if(d<cutDay)delete st.days[d];
  if(st.rp)for(const d of Object.keys(st.rp.days||{}))if(d<cutDay)delete st.rp.days[d];
  st.stops=st.stops.filter(s=>s.until>now-KEEP_DAYS*86400000);
+ if(Array.isArray(st.viol))st.viol=st.viol.filter(v=>v.t>now-KEEP_DAYS*86400000).slice(-300);
  for(const [k,v] of Object.entries(st.sent))if(v<now-KEEP_DAYS*86400000)delete st.sent[k];
  const shown=live.filter(s=>s.until>now).sort((a,b)=>a.from-b.from).map(s=>({id:s.id,rule:s.rule,label:ruleLabel(s.rule,cfg,s.basis),from:s.from,until:s.until,untilText:untilText(s.until,market),fromText:untilText(s.from,market),active:s.from<=now,reason:s.reason}));
  const streakNow=(()=>{const days=Object.values(st.days).filter(countable).sort((a,b)=>b.day.localeCompare(a.day));let n=0;for(const r of days){if(r.loss)n++;else break;}return n;})(),streakShown=prMode&&rStreak!==null?rStreak:streakNow,pmode=prMode?'realized':'equity';
