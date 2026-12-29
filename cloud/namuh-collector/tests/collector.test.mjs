@@ -1,7 +1,7 @@
 // node --test tests/*.test.mjs — 모의 나무 API·모의 Supabase(메모리), 외부 연결 없음.
 import test from 'node:test';import assert from 'node:assert/strict';
 import fs from 'node:fs';import crypto from 'node:crypto';import os from 'node:os';import path from 'node:path';
-import {dec,units,ustr,add,parseMaster,normalizeOrder,normalizeRealized,normalizeBalance,accountTotal,taxRates,sellTaxBp,marketOf,NamuhClient,TokenStore,READ_PATHS,code,accountHash,tokenRejected,VERSION} from '../src/namuh.mjs';
+import {dec,units,ustr,add,parseMaster,normalizeOrder,normalizeRealized,normalizeBalance,accountTotal,taxRates,sellTaxBp,marketOf,NamuhClient,TokenStore,READ_PATHS,code,accountHash,tokenRejected,VERSION,fillSummary} from '../src/namuh.mjs';
 import {loadConfig,makeLogger,Collector,backoffFor,phase} from '../src/collector.mjs';
 import {APPKEY,APPSECRET,ACCT,server,master} from './mock.mjs';
 
@@ -131,3 +131,24 @@ test('1.0.2 계속 400 IGW40043 → NAMUH_AUTH_ERROR · 재발급 반복 없음(
  r.adv(60000);await assert.rejects(r.c.tick(),/NAMUH_AUTH_ERROR/);assert.equal(r.nh.st.token,2);
  r.adv(11*60000);await assert.rejects(r.c.tick(),/NAMUH_AUTH_ERROR/);assert.equal(r.nh.st.token,3,'10분 지나면 딱 1번 더');
  const all=r.lines.join('\n');assert.ok(!all.includes(ACCT)&&!/tok\d+_x/.test(all));});
+
+const A39='20111111139',A12='20222222212';
+test('1.0.2 NAMUH_ACCOUNT=39 → 끝자리 39 계좌(acct_type 02 주문대리인도 운영) 선택 · 스냅샷 계좌 해시 · 경고 없음',async()=>{
+ const r=rig({env:{NAMUH_ACCOUNT:'39'},fail:{acct:A39,accounts:[{acct_no:ACCT,acct_type:'01'},{acct_no:A39,acct_type:'02'},{acct_no:'30987654339',acct_type:'03'}]}});await r.c.tick();
+ assert.equal(r.sb.S.snaps.get('2026-12-28').account,accountHash(A39));assert.ok(!r.lines.some(l=>/운영 계좌 \d+개/.test(l)));});
+test('1.0.2 운영 계좌 여럿 · NAMUH_ACCOUNT 비어 있음 → 첫 01 · 한 번만 경고(끝 2자리만)',async()=>{
+ const r=rig({fail:{accounts:[{acct_no:A12,acct_type:'02'},{acct_no:ACCT,acct_type:'01'},{acct_no:A39,acct_type:'01'}]}});await r.c.tick();r.adv(7*3600e3);await r.c.tick();
+ assert.equal(r.sb.S.snaps.get('2026-12-28').account,accountHash(ACCT));const w=r.lines.filter(l=>/운영 계좌 3개/.test(l));assert.equal(w.length,1);
+ assert.match(w[0],/\*\*12 02, \*\*89 01, \*\*39 01/);assert.match(w[0],/\*\*89\(01\) 사용/);assert.ok(!w[0].includes(ACCT)&&!w[0].includes(A39));});
+test('1.0.2 NAMUH_ACCOUNT 가 모의투자(03) 계좌만 맞음 → NAMUH_ACCOUNT_TYPE',async()=>{const r=rig({env:{NAMUH_ACCOUNT:'21'}});await assert.rejects(r.c.tick(),/NAMUH_ACCOUNT_TYPE/);});
+test('1.0.2 --diag: 계좌 끝 2자리·구분·선택, 잔고·자산현황 Output_0 숫자 칸만(계좌번호·이름·코드 칸 없음), 조회 경로만 · Supabase 전송 없음',async()=>{
+ const r=rig({env:{NAMUH_ACCOUNT:'39'},fail:{acct:A39,accounts:[{acct_no:ACCT,acct_type:'01'},{acct_no:A39,acct_type:'02'}]}});const out=(await r.c.diag()).join('\n');
+ assert.match(out,/acctinfo 계좌 2개/);assert.match(out,/#1 \*\*89 · acct_type 01 \(운영 일반\)\n/);assert.match(out,/#2 \*\*39 · acct_type 02 \(운영 주문대리인\)  ← 선택/);assert.match(out,/선택: \*\*39 \(acct_type 02/);
+ assert.match(out,/잔고조회 \(\/krstock\/inquiry\/v1\/balance\) · rsp_cd 00000 · Output_1 1행 · Output_0 있음/);assert.match(out,/nas_amt=1213369/);assert.match(out,/nxt2_dd_dca=1008369/);assert.match(out,/mgg_rt=0/);
+ assert.match(out,/자산현황조회 \(\/krstock\/inquiry\/v1\/assetStatus\).*Output_0 있음/);assert.match(out,/dca=500000/);
+ assert.ok(!out.includes(ACCT)&&!out.includes(A39)&&!/act_atv|cfd_pdt|일반/.test(out.replace(/운영 일반/g,'')),out);
+ assert.equal(r.sb.S.pushes,0);assert.equal(r.sb.S.beats.length,0);assert.ok([...r.nh.st.paths].every(p=>READ_PATHS.includes(p)));});
+test('1.0.2 --diag: 계좌 선택 실패여도 목록은 보여 줌',async()=>{const r=rig({env:{NAMUH_ACCOUNT:'77'},fail:{accounts:[{acct_no:ACCT,acct_type:'01'},{acct_no:A39,acct_type:'01'}]}});const out=(await r.c.diag()).join('\n');
+ assert.match(out,/계좌 선택 실패 · NAMUH_ACCOUNT_PICK/);assert.match(out,/#2 \*\*39 · acct_type 01/);assert.ok(!out.includes(A39));});
+test('1.0.2 잔고조회가 0 으로 준 요약 칸은 자산현황 값(0 아님)으로',()=>{const f=fillSummary({netAsset:'0',reportedSecuritiesValue:'0',cash:{d2:'0',d0:'0'}},{nas_amt:300000,dca:300000,nxt2_dd_dca:300000,tot_eal_amt:0});
+ assert.equal(f.netAsset,'300000');assert.equal(f.cash.d2,'300000');assert.equal(f.reportedSecuritiesValue,'0');assert.equal(accountTotal(f),300000);});

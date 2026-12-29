@@ -36,8 +36,8 @@ export function server({now,fail={}}={}){
   if(st.auth401>0){st.auth401--;st.issued=st.issued.filter(x=>x!==tok);return J({rsp_cd:'IGW00002',rsp_msg:'유효하지 않은 토큰'},401);}
   if(st.rate429>0){st.rate429--;return J({rsp_cd:'IGW00201',rsp_msg:'초당 거래건수를 초과하였습니다.'},429);}
   const body=JSON.parse(init.body||'{}'),I=body.Input_0||{};const cts=(init.headers||{}).cts||null;
-  if(u.pathname==='/n2/acctinfo')return J({rsp_cd:'00000',rsp_msg:'정상처리 되었습니다.',cust_no:'123',Output_0:[{acct_no:MOCK_ACCT,acct_type:'03'},{acct_no:ACCT,acct_type:'01'}]});
-  if(I.act_no&&I.act_no!==ACCT)return J({rsp_cd:'40001',rsp_msg:'계좌번호를 확인하세요.'});
+  if(u.pathname==='/n2/acctinfo')return J({rsp_cd:'00000',rsp_msg:'정상처리 되었습니다.',cust_no:'123',Output_0:fail.accounts||[{acct_no:MOCK_ACCT,acct_type:'03'},{acct_no:ACCT,acct_type:'01'}]});
+  if(I.act_no&&I.act_no!==(fail.acct||ACCT))return J({rsp_cd:'40001',rsp_msg:'계좌번호를 확인하세요.'});
   if(u.pathname==='/krstock/inquiry/v1/dailyOrderExecution'){const rows=orders[I.orr_dt]||[];if(!rows.length)return J({rsp_cd:'00310',rsp_msg:'조회할 내역이 없습니다.'});
    /* 2쪽으로 나눔: 첫 쪽 2행 + cts */
    if(!cts)return J({rsp_cd:'00000',rsp_msg:'조회가 완료되었습니다.',Output_0:rows.slice(0,2)},200,{cts:'NEXT1',cts_flag:'Y'});
@@ -51,7 +51,7 @@ export function server({now,fail={}}={}){
   if(u.pathname==='/krstock/inquiry/v1/balance'){if(I.qut_dit_cd!=='UNT')return J({rsp_cd:'1',rsp_msg:'시세구분코드 항목을 입력하세요.'});
    const rows=[{iem_nm:'카카오',iem_cd:'035720',itg_bnc_qty:5,phs_pr:40000,now_pr:41000,eal_amt:205000,eal_pls_amt:5000,pft_rt:2.5}];
    if(!cts)return J({rsp_cd:'00000',rsp_msg:'조회가 완료되었습니다.',Output_1:rows},200,{cts:'B2',cts_flag:'Y'});
-   return J({rsp_cd:'00000',rsp_msg:'조회가 완료되었습니다.',Output_0:{dca:1000000,nxt_dd_dca:1000000,nxt2_dd_dca:1008369,nas_amt:1213369,tot_aet_amt:1213369,tot_byn_amt:200000,tot_eal_amt:205000,tot_eal_pls:5000,drn_pbl_amt:900000,lon_amt:0,rba:0},Output_1:[]},200,{cts_flag:'N'});}
+   return J({rsp_cd:'00000',rsp_msg:'조회가 완료되었습니다.',Output_0:{dca:1000000,nxt_dd_dca:1000000,nxt2_dd_dca:1008369,nas_amt:1213369,tot_aet_amt:1213369,tot_byn_amt:200000,tot_eal_amt:205000,tot_eal_pls:5000,drn_pbl_amt:900000,lon_amt:0,rba:0,mgg_rt:'0.00000000',cfd_pdt_tp_nm:'일반',act_atv_tp_dtl_cd:'101'},Output_1:[]},200,{cts_flag:'N'});}
   return J({rsp_cd:'99999',rsp_msg:'mock: 없는 경로'},404);
  };
  return {st,fetcher};

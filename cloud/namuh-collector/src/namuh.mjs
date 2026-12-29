@@ -126,7 +126,7 @@ export function normalizeBalance(summary,rows,names){
 /* 1.0.1: 잔고조회 요약(Output_0)이 없거나 비었을 때(보유 0종목이면 요약 블록이 안 올 수 있음 — 나무 설명 '데이터가 있을 때만')
    투자계좌자산현황조회(assetStatus, HTS 8655, 조회 전용) Output_0 의 같은 이름 칸으로 채움. 원래 값이 있는 칸은 그대로 */
 export function fillSummary(summary,a){if(!a||typeof a!=='object'||Array.isArray(a))return summary;const o={...summary,cash:{...(summary&&summary.cash||{})}};let n=0;
- const set=(obj,k,v)=>{if(obj[k]==null&&dec(v)!=null){obj[k]=dec(v);n++;}};
+ const set=(obj,k,v)=>{const d=dec(v);if(d!=null&&(obj[k]==null||(obj[k]==='0'&&d!=='0'))){obj[k]=d;n++;}}; // 1.0.2: 잔고조회가 0 으로 준 칸도 자산현황 값(0 아님)으로
  set(o,'reportedSecuritiesValue',a.tot_eal_amt);set(o,'netAsset',a.nas_amt);set(o,'totalAsset',a.tot_aet_amt);
  set(o.cash,'d0',a.dca);set(o.cash,'d1',a.nxt_dd_dca);set(o.cash,'d2',a.nxt2_dd_dca);set(o.cash,'withdrawable',a.drn_pbl_amt);set(o.cash,'loan',a.lon_amt);set(o.cash,'unpaid',a.rba);
  if(n)o.source='assetStatus';return o;}
@@ -220,13 +220,21 @@ export class NamuhClient{
   }
   throw new NamuhError('NAMUH_PAGINATION_LIMIT',path);
  }
- /* 계좌 목록 → acct_type 01(운영 일반) 계좌. want(끝자리 또는 전체)가 있으면 그것 */
+ /* 계좌 목록 → 운영 계좌(acct_type 01 일반 · 02 주문대리인, 나무 문서: 01·02 = api.nhplug.com 운영). 03 = 모의투자(이 수집기 대상 아님).
+    want(끝자리 또는 전체, .env NAMUH_ACCOUNT)가 있으면 그것 하나. 없으면 첫 01(없으면 첫 02).
+    1.0.2: 02 도 허용 · list = 끝 2자리·구분만(전체 번호 없음) */
  async account(want){
-  const r=await this.post('/n2/acctinfo',{});const list=Array.isArray(r.data.Output_0)?r.data.Output_0:[];
-  const live=list.filter(x=>x&&String(x.acct_type)==='01'&&typeof x.acct_no==='string'&&/^\d{6,20}$/.test(x.acct_no.replace(/-/g,'')));
-  if(!live.length)throw new NamuhError('NAMUH_NO_ACCOUNT','acct_type 01 계좌 없음(목록 '+list.length+'개)');
-  const w=String(want||'').replace(/\D/g,'');let pick=live[0];
-  if(w){const m=live.filter(x=>x.acct_no.replace(/-/g,'').endsWith(w));if(m.length!==1)throw new NamuhError('NAMUH_ACCOUNT_PICK','NAMUH_ACCOUNT 와 맞는 01 계좌 '+m.length+'개');pick=m[0];}
-  return {acct:pick.acct_no.replace(/-/g,''),count:live.length};
+  const r=await this.post('/n2/acctinfo',{});const raw=Array.isArray(r.data.Output_0)?r.data.Output_0:r.data.Output_0&&typeof r.data.Output_0==='object'?[r.data.Output_0]:[];
+  const all=raw.filter(x=>x&&(typeof x.acct_no==='string'||typeof x.acct_no==='number')&&/^\d{6,20}$/.test(String(x.acct_no).replace(/-/g,''))).map(x=>({acct:String(x.acct_no).replace(/-/g,''),type:String(x.acct_type??'').trim()}));
+  const LIVE=['01','02'],live=all.filter(x=>LIVE.includes(x.type));
+  const list=all.map(x=>({tail:x.acct.slice(-2),type:x.type}));
+  const w=String(want||'').replace(/\D/g,'');let pick;
+  if(w){const m=live.filter(x=>x.acct.endsWith(w));
+   if(m.length!==1){const other=all.filter(x=>!LIVE.includes(x.type)&&x.acct.endsWith(w));
+    if(!m.length&&other.length)throw new NamuhError('NAMUH_ACCOUNT_TYPE','NAMUH_ACCOUNT 와 맞는 계좌가 acct_type '+other.map(x=>x.type||'?').join('·')+'(운영 01·02 아님)',{list});
+    throw new NamuhError('NAMUH_ACCOUNT_PICK','NAMUH_ACCOUNT 와 맞는 운영(01·02) 계좌 '+m.length+'개 · 목록 '+list.map(x=>'**'+x.tail+' '+(x.type||'?')).join(', '),{list});}
+   pick=m[0];}
+  else{pick=live.find(x=>x.type==='01')||live[0];if(!pick)throw new NamuhError('NAMUH_NO_ACCOUNT','운영(acct_type 01·02) 계좌 없음(목록 '+all.length+'개)',{list});}
+  return {acct:pick.acct,type:pick.type,count:live.length,list,picked:pick.acct.slice(-2)};
  }
 }
