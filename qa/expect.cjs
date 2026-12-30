@@ -1796,6 +1796,18 @@ module.exports = {
     A.eq('US', { tick: 0.01, tickSub: 0.0001, v: [123.46, 120, 130.33] }); A.eq('HL', { tick: null, tickSub: null, v: [123.4567, 120.0049, 130.333333] });
     A.eq('F.ver', 'v193'); A.eq('F.on', false); A.eq('F.how', 'bar'); A.eq('F.kst', '10:14'); A.eq('F.tm', false); A.has('F.src', '추정'); A.eq('F.save', [70133.7, 69871.2, 70777.7]);
   } },
+  /* v193us: 미국 주식 상세 차트 정규장만 강제(끔 기억 무시·스위치 없음) · '장외 체결' · 조기 폐장 13:00 · ?v193us=0 = v170 */
+  t198: { env: { QA_NOW: 'Wed 2026-12-02 12:00 PM KST (UTC+09:00)' }, check(A, o) {
+    A.eq('errors', []);
+    for (const W of ['w1440', 'w390']) { const O = o[W] || {};
+      A.eq(W + '.ls', '0'); A.eq(W + '.dbg.on', true); A.eq(W + '.dbg.active', true); A.eq(W + '.dbg.mask', '0'.repeat(27) + '1'.repeat(13) + '0'.repeat(8)); A.eq(W + '.btn', null);
+      for (const k of ['m', 'em']) { const m = O[k]; if (!(m && m.mode === 'i' && m.min && m.min.length && m.min.every(x => x >= 570 && x < 960))) A.fail(W + '.' + k + ' 정규장 밖 봉'); }
+      A.eq(W + '.pre', { mk: 2, off: 2, lab: ['장외 체결', '장외 체결'], tip: [true, true] });
+      A.eq(W + '.early', { mk: 2, off: 1, lab: ['장외 체결'], tip: [true] }); A.eq(W + '.emk', [['entry', '2026-11-27', 600], ['exit', '2026-11-27', 779]]); A.eq(W + '.late', 0);
+      A.eq(W + '.over', false); A.eq(W + '.dlgOver', false); }
+    A.eq('off.btn.on', 'false'); A.eq('off.dbg.on', false); A.eq('off.lab', []); if (!(o.off && o.off.m && o.off.m.min.some(x => x < 570 || x >= 960))) A.fail('?v193us=0 에서 끔 기억이 안 살아남');
+    A.eq('hl', { on: false, v170: false }); A.eq('kr', { on: false });
+  } },
   t195: { check(A, o) {
     A.eq('errors', []); A.eq('csp', []);
     A.eq('app.ver', ['v193', 'v193-krfill']); A.eq('app.openN', 4); A.eq('app.v191', 1); A.eq('app.dbg', true);

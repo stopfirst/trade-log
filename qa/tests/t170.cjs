@@ -78,7 +78,7 @@ const BTN=()=>{const b=document.querySelector('#v37Chart [data-v170rth]');if(!b)
  const close=p=>p.evaluate(()=>{const d=document.getElementById('tradeDialog');if(d&&d.open)d.close();});
  const tap=async(p,W)=>{const b=await p.evaluate(()=>{const e=document.querySelector('#v37Chart [data-v170rth]');if(!e)return null;e.scrollIntoView({block:'center',inline:'center'});const r=e.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};});if(!b)return false;
   if(W<500)await p.touchscreen.tap(b.x,b.y);else await p.mouse.click(b.x,b.y);await p.waitForTimeout(1800);return true;};
- {const c=await mk(1440);const p=await c.newPage();await boot(p,'?journal=us','w1440');await p.evaluate(seed);await p.waitForTimeout(400);const O={};
+ {const c=await mk(1440);const p=await c.newPage();await boot(p,'?journal=us&v193us=0','w1440');await p.evaluate(seed);await p.waitForTimeout(400);const O={};
   await detail(p,'tsla');O.a=await p.evaluate(GEO);O.am=await p.evaluate(ETM);O.btn=await p.evaluate(BTN);O.dbg=await p.evaluate(()=>v170Debug());
   await p.screenshot({path:path.join(outDir,'t170-tsla-rth-1440.png')}).catch(()=>{});
   await iv(p,'1h');O.h=await p.evaluate(ETM);O.hg=await p.evaluate(GEO);
@@ -97,7 +97,7 @@ const BTN=()=>{const b=document.querySelector('#v37Chart [data-v170rth]');if(!b)
   O.note=await p.evaluate(()=>{const t=state.trades.find(x=>x.id==='pre');return (t.chartNotes||[]).map(x=>[x.id,x.ts]);});
   O.over=await p.evaluate(over);O.dlgOver=await p.evaluate(dlgOver);R.w1440=O;await c.close();}
  if(process.env.T170_ONLY){console.log(JSON.stringify(R));await browser.close();srv.close();return;}
- for(const W of [360,390,412]){const c=await mk(W);const p=await c.newPage();await boot(p,'?journal=us','w'+W);await p.evaluate(seed);await p.waitForTimeout(400);const O={};
+ for(const W of [360,390,412]){const c=await mk(W);const p=await c.newPage();await boot(p,'?journal=us&v193us=0','w'+W);await p.evaluate(seed);await p.waitForTimeout(400);const O={};
   await detail(p,'pre');O.btn=await p.evaluate(BTN);O.m=await p.evaluate(ETM);O.over=await p.evaluate(over);O.dlgOver=await p.evaluate(dlgOver);
   if(W===390){await p.screenshot({path:path.join(outDir,'t170-pre-390.png')}).catch(()=>{});O.tapOff=await tap(p,W);O.offBtn=await p.evaluate(BTN);O.overOff=await p.evaluate(over);}
   R['w'+W]=O;await c.close();}
