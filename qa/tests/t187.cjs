@@ -1,7 +1,7 @@
 /* v184 성능 예산(느슨한 기준 — CI 흔들림 고려, 회귀가 크게 났을 때만 걸림). 모의 데이터만(가짜 Supabase·HL, 외부 연결 없음).
    폰 412×915(터치) · HL 일지 거래 850건(대부분 종료) 시드 →
    (1) renderAll 3회 중앙값 < 6000ms · 거래 기록 탭 전환(두 프레임) < 6000ms
-   (2) 변경 없는 동기화 건너뛰기: 지난 동기화 지문·클라우드 revision 같으면 v184SyncSkip true(직렬화·병합 없음) · 저장(persist) 뒤엔 false · revision 바뀌면 false · ?v184perf=0 이면 false */
+   (변경 없는 동기화 건너뛰기는 v112 빠른 길 — t112 가 검사) · ?v184perf=0 도 같은 예산 */
 const {chromium}=require('../lib/pw.cjs');const fs=require('fs'),http=require('http'),path=require('path');
 const [,,htmlPath,outDir]=process.argv;fs.mkdirSync(outDir,{recursive:true});
 const html=fs.readFileSync(htmlPath);
@@ -24,13 +24,6 @@ const login=()=>{cloudConfig={url:'https://qa0000000000000000.supabase.co',key:'
   const o={n:await p.evaluate(seed,850)};await p.waitForTimeout(800);
   o.render=await p.evaluate(()=>{const a=[];for(let i=0;i<3;i++){const t=performance.now();renderAll();a.push(Math.round(performance.now()-t));}a.sort((x,y)=>x-y);return a[1];});
   o.tab=await p.evaluate(async()=>{setPage('dashboard');await new Promise(r=>setTimeout(r,200));const t=performance.now();setPage('records');await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));return Math.round(performance.now()-t);});
-  await p.evaluate(login);o.skip=await p.evaluate(async()=>{try{localStorage.setItem(cloudRevisionKey(),'7');}catch{}if(typeof V110!=='undefined'){V110.busy=false;V110.block=null;V110.again=false;}
-   const ready=typeof v110Ready==='function'?v110Ready():null;if(typeof v184SyncSkip!=='function'||typeof v184LocSig!=='function')return {ready,fn:false};
-   V184.syncSig={loc:v184LocSig(),rev:7,at:Date.now()};const s1=await v184SyncSkip('poll',{});
-   await persist();const s2=await v184SyncSkip('poll',{});
-   V184.syncSig={loc:v184LocSig(),rev:7,at:Date.now()};window.__rev=8;const s3=await v184SyncSkip('poll',{});window.__rev=7;
-   const s4=await v184SyncSkip('edit',{});const s5=await v184SyncSkip('poll',{force:true});
-   return {ready,fn:true,s1,s2,s3,s4,s5,st:V110.st,perf:V184.perf};});
   await ctx.close();return o;};
  R.on=await run('on','');R.off=await run('off','&v184perf=0');
  console.log(JSON.stringify(R));await browser.close();srv.close();})().catch(e=>{console.error(e);process.exit(1);});
