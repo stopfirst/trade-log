@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-cY+z6HK0Ff6dPBTB7opFkVI5Wsybvmb5HhCYFl86jeg='; style-src 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; connect-src https://*.supabase.co https://scanner.tradingview.com; base-uri 'none'; form-action 'none'; object-src 'none'"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#182a2e" data-v="v192-home"><title>전체 · 트레이딩 저널</title>
+<html lang="ko"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-4cguvmJeydrFzfxKttihI1xc+z1PvRUQMG1Qe3vv5yM='; style-src 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; connect-src https://*.supabase.co https://scanner.tradingview.com; base-uri 'none'; form-action 'none'; object-src 'none'"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#182a2e" data-v="v195-home"><title>전체 · 트레이딩 저널</title>
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png">
 <style>
 :root{--bg:#f3f5f7;--card:#fff;--ink:#1b2d35;--muted:#7b8992;--line:#e4e9ed;--nav:#182a2e;--accent:#187f72;--red:#c65363;--amber:#b28439;--sans:-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif;--mono:ui-monospace,SFMono-Regular,Consolas,'Noto Sans KR',monospace}
@@ -22,12 +22,22 @@ li.op span:last-child b{font-weight:600}li.op .st{font-size:10.5px;color:var(--m
 .sec{font-size:11px;color:var(--muted);margin-top:8px}
 .total{margin-bottom:12px}.note{font-size:12px;color:var(--muted);margin:6px 0 0;overflow-wrap:anywhere}.warn{color:#8a5d12}
 .empty{color:var(--muted);font-size:13px;padding:10px 0}
+
+/* v195-home 합산 위험 카드 · 금액 단위 */
+.cell b{white-space:nowrap}.cell b .u{font-size:10px;font-weight:600;letter-spacing:-.02em;margin-left:1px}
+.heat{margin-bottom:12px}.hbig{margin:8px 0 4px;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}.hbig b{font:700 22px var(--mono)}.hbig span{font-size:12px;color:var(--muted)}
+ul.hlist{margin:6px 0 0}li.hr{display:block;padding:0;border-top:1px solid #f0f3f5}li.hr a{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 4px;color:inherit;text-decoration:none;border-radius:8px}
+li.hr a:hover{background:#f4f8f7}li.hr a:focus-visible{outline:2px solid #9fd4c8}li.hr span.hl{min-width:0;overflow:hidden;white-space:normal;text-overflow:clip}li.hr span.hv{text-align:right;font-family:var(--mono);white-space:nowrap;flex:none}
+li.hr .hv b{display:block;font-weight:600}li.hr .hv small{display:block;font-size:10.5px;color:var(--muted)}
+li.hr .bd{display:inline-block;font-size:10px;line-height:1.5;font-weight:700;border-radius:5px;padding:0 6px;margin-right:6px;color:#fff;background:#2f7f73;vertical-align:middle;position:relative;top:-1px}li.hr .bd.us{background:#3c5f9e}li.hr .bd.namuh{background:#a8613a}
+li.hr .nm{font-size:13px}li.hr .sd{font-size:11px;color:var(--accent)}li.hr .sd.short{color:var(--red)}li.hr .st{font-size:11px;color:var(--muted);font-family:var(--mono)}li.hr .st.no{color:#b5452f;font-weight:600;font-family:var(--sans)}
 @media(max-width:520px){main{padding:12px 10px 32px}.row{gap:4px}.cell{padding:6px}.cell b{font-size:13px}h1{font-size:19px}}
 </style></head>
 <body><main>
 <div class="bar"><nav class="sw" aria-label="거래 저널 선택" id="sw"><a href="home.html" aria-current="page">전체</a><a href="./?journal=hyperliquid">Hyperliquid</a><a href="./?journal=us">미국 주식</a><a href="./?journal=namuh">국내 주식</a><a href="./?journal=lighter">Lighter</a></nav><span class="sub" id="clock"></span></div>
 <h1>전체</h1><p class="sub" id="status">불러오는 중…</p>
 <section class="card total" id="total" hidden></section>
+<section class="card heat" id="heat" hidden></section>
 <section class="grid" id="cards" aria-live="polite"></section>
 </main>
 <script>
@@ -101,15 +111,41 @@ function v191Ops(m,d){const O=(Array.isArray(d.open)?d.open:[]).filter(o=>o&&typ
  let h=show.map(o=>{const st=v191Stop(o,d,used);const sp=!st?'':st.none?(st.exp?'<small class="st no" title="스톱 주문 만료·취소 — 살아 있는 스톱 없음">스탑 없음(만료)</small>':'<small class="st no">스탑 없음</small>'):`<small class="st">스탑 ${esc(v188Px(st.v,m.cur))}</small>`;
   return `<li class="op"><span>${esc(o.n)} · ${o.s==='short'?'숏':'롱'}</span><span><b>${v191Qty(m,o)}</b>${sp}${o.risk!=null?'<small class="rk"> · 위험 '+esc(fmt(o.risk,m.cur))+'</small>':''}</span></li>`;}).join('');
  const N=Math.max(Number(d.openN)||0,O.length),more=N-show.length;if(h&&more>0)h+=`<li class="more"><span>+${more}개 더</span><span>일지에서 보기</span></li>`;return h;}
+/* v195-home (사용자 지시 2026-12-31 "다 실시하자" — 검수 12·15·18·19): 전체 탭에 '총 보유 포지션 · 계좌 위험' 합산 카드(각 일지 요약의 heat 칸 = 일지 합산 카드와 같은 계산)
+   · 순서 HL → 미국 → 국내, 그룹 안 위험 큰 순(스탑 없음 맨 뒤) · 줄 누르면 그 일지로 가서 그 거래 상세(v194 ?v194open=) · 합산 % 분모 = 원화 합계 카드의 합산 자산(1R 기준).
+   · 부호: R·% 음수 '−', 양수 % '+' · R 없는 손익 'R 없음'(예전 '0R') · 금액 단위(USDC)는 숫자와 같은 줄(작게). 끄기 ?v195=0. */
+const V195OFF=/[?&]v195=0(&|$)/.test(location.search);
+function v195Pct(x){if(!Number.isFinite(x))return '';const a=Math.abs(x).toFixed(2);return a==='0.00'?'0.00%':(x>0?'+':'−')+a+'%';}
+function v195R(v,r){if(Number.isFinite(r)&&Math.abs(r)>=0.005)return (r>0?'+':'−')+Math.abs(r).toFixed(2)+'R';return Number.isFinite(v)&&Math.abs(v)>=0.005?'R 없음':'0R';}
+function v195Amt(v,cur){const s=sgn(v,cur);if(V195OFF)return esc(s);const m=/^(.*?)( (?:USDC|USDT))$/.exec(s);return m?esc(m[1])+'<span class="u">'+esc(m[2])+'</span>':esc(s);}
+const V195_G={HL:0,US:1,NAMUH:2},V195_B={HL:'HL',US:'미국',NAMUH:'국내'};
+function v195Rows(){const out=[];for(const m of J){if(!(m.scope in V195_G))continue;const g=pick(m.scope);if(!g)continue;const d=g.d,H=d.heat&&Array.isArray(d.heat.rows)?d.heat:null,cur=(H&&H.cur)||m.cur;
+  if(H){for(const r of H.rows){if(!r||!r.n)continue;const loss=r.loss==null?null:Number(r.loss);out.push({m,cur,n:String(r.n),s:r.s==='short'?'short':'long',stop:r.stop==null?null:Number(r.stop),loss:Number.isFinite(loss)?loss:null,excl:!!r.excl,exp:!!r.exp});}}
+  else for(const o of (Array.isArray(d.open)?d.open:[])){if(!o||!o.n)continue;const st=o.st==null?null:Number(o.st);out.push({m,cur,n:String(o.n),s:o.s==='short'?'short':'long',stop:Number.isFinite(st)&&st>0?st:null,loss:o.risk==null?null:Number(o.risk),excl:o.risk==null,exp:!!o.sx,old:true});}}
+ const tier=r=>r.loss!=null&&r.loss>1e-9&&!(r.excl&&r.loss==null)?0:(r.stop!=null&&r.loss!=null)?1:2;
+ return out.map((r,i)=>[r,i]).sort((a,b)=>V195_G[a[0].m.scope]-V195_G[b[0].m.scope]||tier(a[0])-tier(b[0])||(tier(a[0])===0?b[0].loss-a[0].loss:0)||a[1]-b[1]).map(x=>x[0]);}
+function v195Heat(){const box=$('heat');if(!box)return;if(V195OFF){box.hidden=true;return;}const rows=v195Rows();if(!rows.length){box.hidden=true;box.innerHTML='';return;}
+ const pc=poolCfg();const scopes=[...new Set(rows.map(r=>r.m.scope))];let amt=0,okFx=true,acct=0;
+ for(const m of J){if(!(m.scope in V195_G))continue;const g=pick(m.scope);if(!g)continue;const d=g.d,H=d.heat;let a=null;if(H&&Number.isFinite(Number(H.amount)))a=Number(H.amount);else{a=(Array.isArray(d.open)?d.open:[]).reduce((s,o)=>s+(o&&o.risk>0?Number(o.risk):0),0);}
+  const cur=(H&&H.cur)||m.cur,k=toKrw(a||0,cur),ac=Number(d.acct)>0?toKrw(Number(d.acct),m.cur):0;if(!Number.isFinite(k)||!Number.isFinite(ac)){okFx=false;continue;}amt+=Math.max(0,k);acct+=ac;}
+ const pct=okFx&&acct>0?amt/acct*100:null;
+ const li=rows.map(r=>{const href='./?journal='+r.m.j+'&v194open='+encodeURIComponent(r.n.slice(0,24))+'&v194s='+r.s;
+  const st=r.stop!=null?'스탑 '+v188Px(r.stop,r.cur):(r.exp?'스탑 없음(만료)':'스탑 없음');const no=r.stop==null||r.loss==null;
+  const val=r.loss!=null?`<b class="${r.loss>0.005?'neg':r.loss<-0.005?'pos':''}">${esc(fmt(-r.loss,r.cur))}</b>${r.cur!=='KRW'&&S.fx?`<small>≈ ${esc(fmt(-toKrw(r.loss,r.cur),'KRW'))}</small>`:''}`:'<b class="mut">—</b>';
+  return `<li class="hr"><a href="${esc(href)}" title="${esc(r.m.label)} 일지에서 ${esc(r.n)} 거래 상세 열기"><span class="hl"><span class="bd ${r.m.scope.toLowerCase()}">${V195_B[r.m.scope]}</span><b class="nm">${esc(r.n)}</b> <small class="sd ${r.s}">${r.s==='short'?'숏':'롱'}</small><br><small class="st${no?' no':''}">${esc(st)}${no?' · 합계 제외':''}</small></span><span class="hv">${val}</span></a></li>`;}).join('');
+ box.hidden=false;box.innerHTML=`<div class="head"><h2>총 보유 포지션 · 계좌 위험</h2><span class="meta">${rows.length}개 포지션 · 합산<br>${scopes.map(s=>V195_B[s]).join(' + ')}</span></div>
+ <div class="hbig">${pct!=null?`<b class="${pct>0?'neg':''}">${esc(pct.toFixed(2))}%</b> <span>전부 스탑 시 · 합산 위험 ${esc(fmt(-amt,'KRW'))}</span>`:'<span class="note">환율을 받지 못해 합산 %를 숨겼어요(종목별 원래 통화는 아래).</span>'}</div>
+ <ul class="hlist">${li}</ul><p class="note">종목을 누르면 그 일지의 거래 상세 · 분모 = 위 합산 자산${pc.on?'':'(1R 합산 꺼짐)'} · 각 일지가 마지막으로 열렸을 때 남긴 요약 기준</p>`;}
+
 function toKrw(v,cur){if(cur==='KRW')return v;return S.fx?v*S.fx.rate:NaN;}
 function card(m){const g=pick(m.scope);const href='./?journal='+m.j;
  if(!g)return `<a class="card" href="${href}" data-j="${m.j}"><div class="head"><h2>${esc(m.label)}</h2><span class="meta">${m.cur}</span></div><p class="empty">아직 요약이 없어요 · 이 일지를 한 번 열면 생겨요.</p></a>`;
- const c=calc(m,g),d=g.d,pct=v=>c.acct?' · '+(v/c.acct*100).toFixed(2)+'%':'';
- const cell=(lab,v,r)=>`<div class="cell"><small>${lab}</small><b class="${cls(v)}">${esc(sgn(v,m.cur))}</b><i>${esc(rTxt(r)+pct(v))}</i></div>`;
+ const c=calc(m,g),d=g.d,pct=v=>c.acct?' · '+(V195OFF?(v/c.acct*100).toFixed(2)+'%':v195Pct(v/c.acct*100)):'';
+ const cell=(lab,v,r)=>`<div class="cell"><small>${lab}</small><b class="${cls(v)}">${v195Amt(v,m.cur)}</b><i>${esc((V195OFF?rTxt(r):v195R(v,r))+pct(v))}</i></div>`;
  const lim=c.lim[0];const L=lim&&lim.budget?`<div class="lim"><div class="t"><span>하루 손실 한도 ${lim.limit}%${lim.hit?' · <b class="neg">도달</b>':''}</span><span>${esc(fmt(Math.max(0,-lim.sum),m.cur))} / ${esc(fmt(lim.budget,m.cur))}</span></div><div class="track"><div class="fill${lim.hit?' hit':lim.used>0.7?' warn':''}" style="width:${Math.min(100,Math.round((lim.used||0)*100))}%"></div></div></div>`:'<p class="note">하루 손실 한도 미설정</p>';
  const tags=[`<span class="tag">열린 포지션 ${d.openN||0}</span>`];if(d.gaps!=null)tags.push(`<span class="tag${d.gaps?' w':''}">일지 빈 칸 ${d.gaps}</span>`);if(d.review!=null)tags.push(`<span class="tag${d.review?' w':''}">복기 필요 ${d.review}</span>`);
  const op=V191OFF?(d.open||[]).slice(0,3).map(o=>`<li><span>${esc(o.n)} · ${o.s==='short'?'숏':'롱'}</span><span>${esc(String(o.q))}${o.risk!=null?' · 위험 '+esc(fmt(o.risk,m.cur)):''}</span></li>`).join(''):v191Ops(m,d);
- const rc=(d.recent||[]).slice(0,3).map(r=>`<li><span>${esc(r.d.slice(5))} ${esc(r.n)}</span><span class="${cls(r.pnl)}">${esc(sgn(r.pnl,m.cur))}${r.R!=null?' · '+esc(rTxt(r.R)):''}</span></li>`).join('');
+ const rc=(d.recent||[]).slice(0,3).map(r=>`<li><span>${esc(r.d.slice(5))} ${esc(r.n)}</span><span class="${cls(r.pnl)}">${esc(sgn(r.pnl,m.cur))}${r.R!=null?' · '+esc(V195OFF?rTxt(r.R):v195R(r.pnl,r.R)):''}</span></li>`).join('');
  return `<a class="card" href="${href}" data-j="${m.j}"><div class="head"><h2>${esc(m.label)}</h2><span class="meta">${m.cur} · 계좌 ${esc(fmt(c.acct,m.cur))}<br>${esc(g.src)} ${esc(when(d.at))}${c.stale?' · <span class="warn">오래됨</span>':''}${c.fd?'<br>새 출발 '+esc(fkst(d,c.fd))+' 이후':''}</span></div>
  <div class="row">${cell('오늘 '+c.today.slice(5),c.t,c.tr)}${cell('이번 주',c.w,c.wr)}${cell('이번 달',c.m,c.mr)}</div>${L}<div class="tags">${tags.join('')}</div>
  ${op?`<div class="sec">열린 포지션</div><ul>${op}</ul>`:''}${rc?`<div class="sec">최근 거래</div><ul>${rc}</ul>`:''}</a>`;}
@@ -121,15 +157,15 @@ function total(){const box=$('total');const rows=J.map(m=>({m,g:pick(m.scope)}))
  const dayUsed=pool.reduce((s,x)=>s+toKrw(x.c.t,x.m.cur),0),budget=pool.reduce((s,x)=>s+(x.c.lim[0]&&x.c.lim[0].budget?toKrw(x.c.lim[0].budget,x.m.cur):0),0);
  const wkUsed=pool.reduce((s,x)=>s+toKrw(x.c.w,x.m.cur),0),wkBudget=pool.reduce((s,x)=>s+(x.c.lim[1]&&x.c.lim[1].budget?toKrw(x.c.lim[1].budget,x.m.cur):0),0);
  const bar=(lab,used,b)=>{if(!(b>0))return `<p class="note">${lab}: 한도 미설정</p>`;const u=Math.max(0,-used)/b,hit=used<=-b;return `<div class="lim"><div class="t"><span>${lab}${hit?' · <b class="neg">도달</b>':''}</span><span>${esc(fmt(Math.max(0,-used),'KRW'))} / ${esc(fmt(b,'KRW'))}</span></div><div class="track"><div class="fill${hit?' hit':u>0.7?' warn':''}" style="width:${Math.min(100,Math.round(u*100))}%"></div></div></div>`;};
- const cell=(lab,v,r)=>`<div class="cell"><small>${lab}</small><b class="${cls(v)}">${esc(sgn(v,'KRW'))}</b><i>${esc(rTxt(r)+(acct>0?' · '+(v/acct*100).toFixed(2)+'%':''))}</i></div>`;
+ const cell=(lab,v,r)=>`<div class="cell"><small>${lab}</small><b class="${cls(v)}">${esc(sgn(v,'KRW'))}</b><i>${esc((V195OFF?rTxt(r):v195R(v,r))+(acct>0?' · '+(V195OFF?(v/acct*100).toFixed(2)+'%':v195Pct(v/acct*100)):''))}</i></div>`;
  box.hidden=false;box.innerHTML=`<div class="head"><h2>원화 합계</h2><span class="meta">${S.fx?'USD/KRW '+S.fx.rate.toFixed(2)+' · '+esc(when(S.fx.at))+(Date.now()-S.fx.at>24*3600e3?' · <span class="warn">오래됨</span>':''):'원화만'}<br>USDC·USDT = 1 USD</span></div>
  <div class="row">${cell('오늘(일지별 날짜)',sum('t'),sumR('tr'))}${cell('이번 주',sum('w'),sumR('wr'))}${cell('이번 달',sum('m'),sumR('mr'))}</div>
  <p class="note">합산 자산(1R 기준${pc.on?'':' · 꺼짐'}) ${esc(fmt(acct,'KRW'))} = ${pool.map(x=>esc(x.m.label)+' '+esc(fmt(x.c.acct,x.m.cur))).join(' + ')}${J.filter(m=>['HL','US','NAMUH'].includes(m.scope)&&!pool.some(x=>x.m.scope===m.scope)).map(m=>' · '+esc(m.label)+' 없음').join('')}</p>
  ${bar('합산 하루 손실 한도(일지별 한도 합)',dayUsed,budget)}${bar('합산 주간 손실 한도',wkUsed,wkBudget)}`;}
-function render(){$('cards').innerHTML=J.map(card).join('');total();
+function render(){$('cards').innerHTML=J.map(card).join('');total();try{v195Heat();}catch(e){console.warn('v195 heat',e);}
  const any=J.some(m=>pick(m.scope));$('status').textContent=(S.logged?(S.noSql?'클라우드 요약 표가 없어요(home1.sql 실행 필요) · 이 기기 요약만':'클라우드 + 이 기기 요약'):'로그인 안 됨 · 이 기기 요약만(일지 설정에서 로그인하면 다른 기기 것도)')+(any?'':' · 일지를 한 번씩 열면 요약이 생겨요')+' · 카드를 누르면 그 일지로';
  $('clock').textContent=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date())+' KST';}
-window.homeDebug=()=>({ver:'v192-home',v191:!V191OFF,lighter:v181Show(),logged:S.logged,noSql:S.noSql,cloud:Object.keys(S.cloud),local:J.filter(m=>{try{return !!localStorage.getItem('tj-v174-sum:'+m.scope);}catch{return false;}}).map(m=>m.scope),fx:S.fx,fxErr:S.fxErr,cloudErr:S.cloudErr,n:{...S.n},
+window.homeDebug=()=>({ver:V195OFF?'v192-home':'v195-home',v195:!V195OFF,v191:!V191OFF,lighter:v181Show(),logged:S.logged,noSql:S.noSql,cloud:Object.keys(S.cloud),local:J.filter(m=>{try{return !!localStorage.getItem('tj-v174-sum:'+m.scope);}catch{return false;}}).map(m=>m.scope),fx:S.fx,fxErr:S.fxErr,cloudErr:S.cloudErr,n:{...S.n},
  cards:J.map(m=>{const g=pick(m.scope);if(!g)return {scope:m.scope,none:true};const c=calc(m,g);return {scope:m.scope,src:g.src,today:c.today,t:c.t,w:c.w,m:c.m,tr:c.tr,acct:c.acct,lim0:c.lim[0]||null};})});
 render();Promise.all([loadCloud(),loadFx()]).then(render,render);setInterval(()=>{render();},60000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){Promise.all([loadCloud(),loadFx()]).then(render,render);}});

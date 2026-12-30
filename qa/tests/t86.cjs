@@ -34,7 +34,7 @@ const chk=()=>{const W=document.documentElement.clientWidth,bad=[];const dlg=doc
  await A.evaluate(seed);await A.evaluate(()=>{setPage('calendar');renderAll();});await A.waitForTimeout(800);
  const r={W};
  r.cells=await A.evaluate(()=>[...document.querySelectorAll('.calendar-day .day-r')].map(x=>x.textContent));
- r.week=await A.evaluate(()=>[...document.querySelectorAll('.calendar-week-total span:first-of-type')].map(x=>x.textContent).filter(x=>x.includes('T')));
+ r.week=await A.evaluate(()=>[...document.querySelectorAll('.calendar-week-total span:first-of-type')].map(x=>x.textContent).filter(x=>/\d(T|건)$/.test(x)) /* v195: '3T' → '3건' */);
  r.meta=await A.evaluate(()=>{const b=document.querySelector('[data-calendar-day].loss,[data-calendar-day].profit');if(b)b.click();return $('calendarDayMeta').textContent;});
  await A.waitForTimeout(300);r.meta2=await A.evaluate(()=>$('calendarDayMeta').textContent);
  await A.screenshot({path:process.argv[3]+'/cal-'+W+'.png',fullPage:false});
