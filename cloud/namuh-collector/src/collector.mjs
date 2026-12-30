@@ -22,7 +22,7 @@ export function loadConfig(env){
  const base=String(env.NAMUH_BASE||'https://api.nhplug.com:8443').trim().replace(/\/+$/,'');
  if(base!=='https://api.nhplug.com:8443')throw Error('CONFIG_NAMUH_BASE'); // 운영 조회만(모의투자 계좌 acct_type 03 은 이 일지 대상 아님)
  const int=(v,d,lo,hi)=>{const n=Number(v);return Number.isInteger(n)?Math.min(hi,Math.max(lo,n)):d;};
- return {url,key,token,appkey,appsecret,base,account:String(env.NAMUH_ACCOUNT||'').replace(/\D/g,''),stateDir:String(env.NAMUH_STATE_DIR||'/var/lib/namuh-collector'),
+ return {url,key,token,appkey,appsecret,base,account:String(env.NAMUH_ACCOUNT||'').replace(/[^\d*]/g,'').replace(/\*+/g,'*').replace(/^\*$/,''),stateDir:String(env.NAMUH_STATE_DIR||'/var/lib/namuh-collector'),
   sessionSec:int(env.NH_SESSION_INTERVAL_SEC,60,30,600),offSec:int(env.NH_OFFHOURS_INTERVAL_SEC,900,300,3600),weekendSec:int(env.NH_WEEKEND_INTERVAL_SEC,1800,600,7200),
   pricePushMin:int(env.NH_PRICE_PUSH_MIN,10,1,120),closeOff:env.NH_CLOSE_DISABLED==='1',rates:taxRates(env)};
 }
@@ -138,7 +138,7 @@ export class Collector{
  interval(ph){return ph==='session'?this.cfg.sessionSec:ph==='weekend'?this.cfg.weekendSec:this.cfg.offSec;}
  /* 1.0.2: 진단(--diag) — 조회 전용 경로만 한 번씩. 계좌는 끝 2자리·구분만, 요약(Output_0)은 숫자 칸 이름=값만(계좌번호·이름·코드 칸 뺌). Supabase 전송 없음 */
  async diag(){const out=[],TYPE={'01':'운영 일반','02':'운영 주문대리인','03':'모의투자'};
-  out.push(`나무 수집기 v${VERSION} 진단 · 조회 전용 · NAMUH_ACCOUNT ${this.cfg.account?'끝자리 '+this.cfg.account.slice(-2)+' 지정':'비어 있음'}`);
+  out.push(`나무 수집기 v${VERSION} 진단 · 조회 전용 · NAMUH_ACCOUNT ${this.cfg.account?(this.cfg.account.includes('*')?'앞자리*끝자리 ':'끝자리 ')+this.cfg.account.slice(-2)+' 지정':'비어 있음'}`);
   let a=null;try{a=await this.api.account(this.cfg.account);}catch(e){out.push('계좌 선택 실패 · '+(e.code||e.message)+(e.detail?' · '+e.detail:''));if(e.list)a={list:e.list,failed:true};else{const l=this.api.lastFail;if(l)out.push(`  ${l.path} HTTP ${l.http}${l.code?' '+l.code:''}${l.msg?' '+l.msg:''}`);return out;}}
   out.push(`acctinfo 계좌 ${a.list.length}개:`);for(const [i,x] of a.list.entries())out.push(`  #${i+1} **${x.tail} · acct_type ${x.type||'?'} (${TYPE[x.type]||'알 수 없음'}) · 모양 ${x.shape||'-'} (${x.len}자리)${x.prod?' · '+x.prod:''}${x.keys&&x.keys.length?' · 다른 칸 '+x.keys.join(','):''}${x.dup?' (같은 번호 중복)':''}${!a.failed&&i===a.index?'  ← 선택':''}`);
   if(a.failed)return out;
@@ -174,7 +174,7 @@ export const HELP={NAMUH_AUTH_ERROR:'나무가 접근 토큰을 거부했습니�
  NAMUH_ACCOUNT_TYPE:'.env NAMUH_ACCOUNT 계좌가 운영(acct_type 01·02) 계좌가 아닙니다(03 = 모의투자). --diag 로 계좌 목록을 확인하세요.',
  SUPABASE_REJECTED_account_mismatch:'이 수집기 토큰은 다른 계좌로 이미 연결돼 있습니다(NAMUH_ACCOUNT 를 바꿨다면 README 의 계좌 바꾸기: 앱에서 토큰 해제 → 새 토큰 → .env NH_COLLECTOR_TOKEN).',
  SUPABASE_REJECTED_account_mismatch_existing_rows:'예전 계좌의 스냅샷이 남아 있습니다(README 의 계좌 바꾸기: nh_clear_snapshots 후 새 토큰).',
- NAMUH_RATE_LIMIT:'나무 호출 한도(초당 5건)에 걸렸습니다. 같은 토큰으로 잠시 뒤 다시 합니다.',NAMUH_NO_ACCOUNT:'계좌 목록에 운영 계좌(acct_type 01·02)가 없습니다.',NAMUH_ACCOUNT_PICK:'.env NAMUH_ACCOUNT(계좌 끝자리)와 맞는 운영(01·02) 계좌가 하나가 아닙니다(--diag 로 목록 확인).',
+ NAMUH_RATE_LIMIT:'나무 호출 한도(초당 5건)에 걸렸습니다. 같은 토큰으로 잠시 뒤 다시 합니다.',NAMUH_NO_ACCOUNT:'계좌 목록에 운영 계좌(acct_type 01·02)가 없습니다.',NAMUH_ACCOUNT_PICK:'.env NAMUH_ACCOUNT(계좌 끝자리)와 맞는 운영(01·02) 계좌가 하나가 아닙니다 — 전체 번호 또는 앞자리*끝자리(예: 12345*39)로 지정하세요(--diag 로 목록 확인).',
  NAMUH_ACCOUNT_CHANGED:'처음 연결한 계좌와 다른 계좌가 잡혔습니다. 계좌를 바꾸려면 README 의 계좌 바꾸기를 보세요.',SUPABASE_SQL_NOT_INSTALLED:'Supabase SQL Editor 에서 namuh1.sql 을 먼저 실행하세요.',
  SUPABASE_TOKEN_REJECTED:'수집기 토큰이 거부되었습니다(앱 국내 주식 일지에서 토큰을 새로 만들었다면 .env NH_COLLECTOR_TOKEN 도 바꾸세요).',NAMUH_API_ERROR:'나무가 조회를 거절했습니다(로그의 사유 확인).'};
 

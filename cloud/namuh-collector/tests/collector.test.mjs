@@ -175,7 +175,7 @@ test('1.0.3 NAMUH_ACCOUNT 비어 있음 · 같은 번호 중복 → 운영 계�
  assert.ok(!r.lines.some(l=>/운영 계좌 \d+개/.test(l)));});
 test('1.0.3 끝자리 39 인 서로 다른 번호 2개(01) → 예전처럼 NAMUH_ACCOUNT_PICK',async()=>{
  const r=rig({env:{NAMUH_ACCOUNT:'39'},fail:{acct:A39,accounts:[{acct_no:A39,acct_type:'01'},{acct_no:'20444444439',acct_type:'01'},{acct_no:A39,acct_type:'01'}]}});
- await assert.rejects(r.c.tick(),e=>/NAMUH_ACCOUNT_PICK/.test(e.code||e.message)&&/계좌 2개/.test(e.detail||e.message));});
+ await assert.rejects(r.c.tick(),e=>/NAMUH_ACCOUNT_PICK/.test(e.code||e.message)&&/계좌 2개 · 전체 번호 또는 앞자리\*끝자리\(예: 12345\*39\)로 지정/.test(e.detail||e.message));});
 test('1.0.3 NAMUH_ACCOUNT=47 · 모의투자(03) 같은 번호 3행 → 중복 무시해도 NAMUH_ACCOUNT_TYPE',async()=>{
  const r=rig({env:{NAMUH_ACCOUNT:'47'},fail:{accounts:DUP5}});await assert.rejects(r.c.tick(),/NAMUH_ACCOUNT_TYPE/);});
 test('1.0.3 --diag: 중복 행 (같은 번호 중복) · 첫 39 행 ← 선택 · 선택 줄 · 잔고조회 rsp_cd · 계좌번호 없음',async()=>{
@@ -187,3 +187,20 @@ test('1.0.3 --diag: 중복 행 (같은 번호 중복) · 첫 39 행 ← 선택 �
  assert.match(out,/#4 \*\*47 .* \(같은 번호 중복\)\n/);assert.match(out,/#5 \*\*39 · acct_type 01 \(운영 일반\) · 모양 #########39 \(11자리\) \(같은 번호 중복\)\n/);
  assert.match(out,/선택: \*\*39 \(acct_type 01 운영 일반 · 끝자리\)/);assert.match(out,/잔고조회 \(\/krstock\/inquiry\/v1\/balance\) · rsp_cd 00000/);
  assert.ok(!out.includes(A39)&&!out.includes('20333333347'));assert.equal(r.sb.S.pushes,0);});
+
+/* 1.0.3: 끝자리 39 인 서로 다른 계좌 2개(사용자: 거래 계좌는 앞자리 201-01) → NAMUH_ACCOUNT=앞자리*끝자리 */
+const T39='20101234539',O39='30311111139',REAL5=[{acct_no:O39,acct_type:'01'},{acct_no:'20333333347',acct_type:'03'},{acct_no:'20333333347',acct_type:'03'},{acct_no:'20333333347',acct_type:'03'},{acct_no:T39,acct_type:'01'}];
+test('1.0.3 서로 다른 39 계좌 2개 · NAMUH_ACCOUNT=39 → PICK(안내 문구) / 20101*39 · 201-01*39 → 앞자리+끝자리로 거래 계좌 선택',async()=>{
+ const r0=rig({env:{NAMUH_ACCOUNT:'39'},fail:{acct:T39,accounts:REAL5}});await assert.rejects(r0.c.tick(),e=>/NAMUH_ACCOUNT_PICK/.test(e.code)&&/계좌 2개 · 전체 번호 또는 앞자리\*끝자리/.test(e.detail||e.message));
+ for(const v of ['20101*39','201-01*39',' 201-01 * 39 ']){const r=rig({env:{NAMUH_ACCOUNT:v},fail:{acct:T39,accounts:REAL5}});await r.c.tick();
+  assert.equal(r.sb.S.snaps.get('2026-12-28').account,accountHash(T39),v);assert.ok(r.lines.some(l=>/나무 계좌 \*\*39 사용 \(acct_type 01 · 앞자리\+끝자리\)/.test(l)),v);
+  const all=r.lines.join('\n');assert.ok(!all.includes(T39)&&!all.includes(O39)&&!all.includes('20101'),v);}
+ const r1=rig({env:{NAMUH_ACCOUNT:'30311*39'},fail:{acct:O39,accounts:REAL5}});await r1.c.tick();assert.equal(r1.sb.S.snaps.get('2026-12-28').account,accountHash(O39));
+ const r2=rig({env:{NAMUH_ACCOUNT:'99999*39'},fail:{acct:T39,accounts:REAL5}});await assert.rejects(r2.c.tick(),e=>/NAMUH_ACCOUNT_PICK/.test(e.code)&&/맞는 계좌 없음/.test(e.detail||e.message));
+ const r3=rig({env:{NAMUH_ACCOUNT:T39},fail:{acct:T39,accounts:REAL5}});await r3.c.tick();assert.equal(r3.sb.S.snaps.get('2026-12-28').account,accountHash(T39));assert.ok(r3.lines.some(l=>/acct_type 01 · 전체\)/.test(l)));});
+test('1.0.3 --diag · NAMUH_ACCOUNT=20101*39 → 선택: **39 (앞자리+끝자리) · 5번째 행 ← 선택 · 47 중복 표시 · 목록·헤더에 앞자리 없음 · 잔고조회 rsp_cd',async()=>{
+ const r=rig({env:{NAMUH_ACCOUNT:'20101*39'},fail:{acct:T39,accounts:REAL5}});const out=(await r.c.diag()).join('\n');
+ assert.match(out,/NAMUH_ACCOUNT 앞자리\*끝자리 39 지정/);assert.match(out,/#1 \*\*39 · acct_type 01 \(운영 일반\) · 모양 #########39 \(11자리\)\n/);
+ assert.match(out,/#3 \*\*47 .*\(같은 번호 중복\)\n/);assert.match(out,/#5 \*\*39 · acct_type 01 \(운영 일반\) · 모양 #########39 \(11자리\)  ← 선택/);
+ assert.match(out,/선택: \*\*39 \(acct_type 01 운영 일반 · 앞자리\+끝자리\)/);assert.match(out,/잔고조회 \(\/krstock\/inquiry\/v1\/balance\) · rsp_cd 00000/);
+ assert.ok(!out.includes('20101')&&!out.includes('30311')&&!out.includes(T39),out);assert.equal(r.sb.S.pushes,0);});
