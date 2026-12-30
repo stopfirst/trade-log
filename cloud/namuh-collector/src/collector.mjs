@@ -1,8 +1,10 @@
-// 나무증권 클라우드 수집기 1.0.3 (매매일지 v173 '국내 주식' 일지). Lightsail 에서 systemd 로 돌며
+// 나무증권 클라우드 수집기 1.1.0 (매매일지 v173 '국내 주식' 일지). Lightsail 에서 systemd 로 돌며
 // 나무 Open API 조회 전용 경로(주문체결 조회·잔고·기간손익 상세·계좌 목록)만 읽어 Supabase nh_push RPC 로 올립니다.
 // 주문·정정·취소 API 는 코드에 없음(namuh.mjs READ_PATHS 허용 목록). 앱키·시크릿은 이 서버 .env 에만.
 // Supabase 쪽은 publishable(anon) 키 + 수집기 토큰(kwc_… 형식, 앱 '국내 주식' 일지 설정에서 만듦)만. service_role 키는 거부.
+// 1.1.0: 나무 접근 토큰은 chart-viewer Worker(NH_TOKEN_URL) 한 곳에서 받음(nhtoken.mjs). NH_TOKEN_URL·CF 서비스 토큰이 비면 '설정 필요' — 나무를 전혀 부르지 않음(자체 발급도 안 함).
 import {VERSION,MIN,DAY,MASTER_URL,NamuhClient,NamuhError,TokenStore,accountHash,checkDate,dec,ymd,kstDate,kstParts,parseMaster,normalizeOrder,normalizeRealized,normalizeBalance,accountTotal,fillSummary,taxRates,code} from './namuh.mjs';
+import {TokenBroker,TOKEN_URL_RE} from './nhtoken.mjs';
 import {readFile,writeFile,mkdir,rename,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
@@ -24,12 +26,22 @@ export function loadConfig(env){
  const int=(v,d,lo,hi)=>{const n=Number(v);return Number.isInteger(n)?Math.min(hi,Math.max(lo,n)):d;};
  return {url,key,token,appkey,appsecret,base,account:String(env.NAMUH_ACCOUNT||'').replace(/[^\d*]/g,'').replace(/\*+/g,'*').replace(/^\*$/,''),stateDir:String(env.NAMUH_STATE_DIR||'/var/lib/namuh-collector'),
   sessionSec:int(env.NH_SESSION_INTERVAL_SEC,60,30,600),offSec:int(env.NH_OFFHOURS_INTERVAL_SEC,900,300,3600),weekendSec:int(env.NH_WEEKEND_INTERVAL_SEC,1800,600,7200),
-  pricePushMin:int(env.NH_PRICE_PUSH_MIN,10,1,120),closeOff:env.NH_CLOSE_DISABLED==='1',rates:taxRates(env)};
+  pricePushMin:int(env.NH_PRICE_PUSH_MIN,10,1,120),closeOff:env.NH_CLOSE_DISABLED==='1',rates:taxRates(env),...tokenConfig(env)};
+}
+/* 1.1.0: NH 토큰 Worker 설정. 셋 중 하나라도 비었거나 '여기에_붙여넣기'면 tokenReady=false(= 설정 필요, 나무 호출 없음). 모양이 틀리면 시작 오류 */
+export function tokenConfig(env){
+ const v=k=>{const x=String(env[k]||'').trim();return !x||PLACEHOLDER.test(x)?'':x;};
+ const tokenUrl=v('NH_TOKEN_URL').replace(/\/+$/,''),cfId=v('NH_TOKEN_CF_CLIENT_ID'),cfSecret=v('NH_TOKEN_CF_CLIENT_SECRET');
+ if(tokenUrl&&!TOKEN_URL_RE.test(tokenUrl))throw Error('CONFIG_NH_TOKEN_URL');
+ if(cfId&&!/^[\x21-\x7e]{8,256}$/.test(cfId)||cfSecret&&!/^[\x21-\x7e]{8,512}$/.test(cfSecret))throw Error('CONFIG_NH_TOKEN_CF');
+ const miss=[!tokenUrl&&'NH_TOKEN_URL',!cfId&&'NH_TOKEN_CF_CLIENT_ID',!cfSecret&&'NH_TOKEN_CF_CLIENT_SECRET'].filter(Boolean);
+ return {tokenUrl:tokenUrl||null,cfId,cfSecret,tokenReady:!miss.length,tokenMissing:miss};
 }
 
-export function makeLogger(env,out=l=>console.log(l)){
- const secrets=()=>[env.NAMUH_APPKEY,env.NAMUH_APPSECRET,env.NH_COLLECTOR_TOKEN,env.KW_COLLECTOR_TOKEN,env.SUPABASE_KEY,env.NAMUH_ACCOUNT].filter(x=>typeof x==='string'&&x.trim().length>=4).map(x=>x.trim());
- return (level,msg)=>{let m=String(msg);for(const s of secrets())m=m.split(s).join('[비공개]');m=m.replace(/kwc_[A-Za-z0-9_-]{10,}/g,'kwc_[비공개]').replace(/Bearer\s+\S+/g,'Bearer [비공개]').replace(/[\u0000-\u001f]/g,' ').slice(0,600);out(`${new Date().toISOString()} ${level} ${m}`);};
+export function makeLogger(env,out=l=>console.log(l),extra=()=>[]){
+ const secrets=()=>[env.NAMUH_APPKEY,env.NAMUH_APPSECRET,env.NH_COLLECTOR_TOKEN,env.KW_COLLECTOR_TOKEN,env.SUPABASE_KEY,env.NAMUH_ACCOUNT,env.NH_TOKEN_CF_CLIENT_ID,env.NH_TOKEN_CF_CLIENT_SECRET,...extra()].filter(x=>typeof x==='string'&&x.trim().length>=4&&!PLACEHOLDER.test(x)).map(x=>x.trim());
+ /* 1.1.0: 토큰 값·해시(64자 hex)·JWT 모양도 가림 */
+ return (level,msg)=>{let m=String(msg);for(const s of secrets())m=m.split(s).join('[비공개]');m=m.replace(/kwc_[A-Za-z0-9_-]{10,}/g,'kwc_[비공개]').replace(/Bearer\s+\S+/g,'Bearer [비공개]').replace(/\b[0-9a-fA-F]{40,}\b/g,'[비공개]').replace(/eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}(?:\.[A-Za-z0-9_-]*)?/g,'[비공개]').replace(/[\u0000-\u001f]/g,' ').slice(0,600);out(`${new Date().toISOString()} ${level} ${m}`);};
 }
 
 export class SupabaseRpc{
@@ -58,9 +70,13 @@ export class SupabaseRpc{
 export function phase(ms){const p=kstParts(ms);if(p.wd==='Sat'||p.wd==='Sun')return 'weekend';return p.hm>=7*60+50&&p.hm<=20*60+10?'session':'offhours';}
 
 export class Collector{
- constructor(env,{fetcher=globalThis.fetch,now=Date.now,sleep=ms=>new Promise(r=>setTimeout(r,ms)),log=makeLogger(env),store}={}){
-  this.cfg=loadConfig(env);this.env=env;this.now=now;this.sleep=sleep;this.log=log;this.fetcher=fetcher;
-  this.api=new NamuhClient({appkey:this.cfg.appkey,appsecret:this.cfg.appsecret,base:this.cfg.base,fetcher,now,sleep,store:store||new TokenStore(this.cfg.stateDir),log});
+ constructor(env,{fetcher=globalThis.fetch,now=Date.now,sleep=ms=>new Promise(r=>setTimeout(r,ms)),log=makeLogger(env),store,wfetch}={}){
+  this.cfg=loadConfig(env);this.env=env;this.now=now;this.sleep=sleep;this.fetcher=fetcher;
+  const base=log;this.log=(lv,m)=>base(lv,this.broker?this.broker.mask(m):m); // 1.1.0: 토큰·해시는 어떤 로그 줄에도 안 나감
+  const st=store||new TokenStore(this.cfg.stateDir);
+  this.api=new NamuhClient({appkey:this.cfg.appkey,appsecret:this.cfg.appsecret,base:this.cfg.base,fetcher,now,sleep,store:st,log:this.log});
+  this.broker=new TokenBroker({url:this.cfg.tokenUrl,cfId:this.cfg.cfId,cfSecret:this.cfg.cfSecret,keyHash:this.api.keyHash,issuer:()=>this.api.issue(),store:st,now,log:this.log,...(wfetch?{wfetch}:{})});
+  this.api.broker=this.broker;
   this.rpc=new SupabaseRpc(this.cfg,fetcher,sleep);this.acct=null;this.acctHash=null;this.acctAt=0;this.master=null;this.masterAt=0;this.names=new Map();
   this.sent=new Map();this.lastError=null;this.ticks=0;this.closeDone=null;this.lastBalance=null;
  }
@@ -125,20 +141,34 @@ export class Collector{
   catch(e){if(/SQL_NOT_INSTALLED/.test(e.message)){this.closeDone=p.date;this.log('WARN','장 마감 잔액 함수 없음(namuh1.sql 확인) · 주문 수집은 계속');return null;}throw e;}
  }
  /* 한 번 돌기: 오늘(+ 장 시작 전·마감 직후엔 어제) 스냅샷, 마감 잔액, 상태 보고 */
+ /* 1.1.0: NH 토큰 Worker 설정이 비면 나무를 부르지 않고 30분마다 경고·상태 보고만 */
+ async idle(now,ph){if(!this.idleAt||now-this.idleAt>=30*MIN){this.idleAt=now;
+   this.log('WARN',`설정 필요: .env ${this.cfg.tokenMissing.join('·')} 비어 있음 → 나무 조회·토큰 발급 안 함(장중·장 밖 모두). README '1.1.0 NH 토큰 Worker' 대로 넣고 재시작`);
+   await this.heartbeat({version:VERSION,phase:ph,intervalSec:this.interval(ph),lastError:'NH_TOKEN_CONFIG_MISSING',tokenSource:null,tokenWorker:null,at:now});}
+  return {phase:ph,dates:[],changed:0,idle:true};}
  async tick(){
   this.ticks++;const now=this.now(),today=kstDate(now),ph=phase(now);
+  if(!this.cfg.tokenReady)return this.idle(now,ph);
+  this.broker.newCycle();this.api.lastFail=null;
   const bal=await this.balance();const out={phase:ph,dates:[],changed:0};
   const s=await this.snapshot(today,{balance:bal});const r=await this.push(s);out.dates.push(today);if(r.changed)out.changed++;out.orders=s.orders.length;out.realized=s.realized.rows.length;out.positions=s.positions.length;out.balance=this.balanceText(bal);out.balanceChanged=out.balance!==this.lastBalanceText;this.lastBalanceText=out.balance;
   /* 어제: 5분마다(정정·늦은 손익 반영) */
   const y=kstDate(now-DAY);if(!this.yAt||now-this.yAt>=5*MIN){this.yAt=now;const sy=await this.snapshot(y,{balance:bal});if(sy.orders.length||sy.realized.rows.length||this.sent.has(y)){const ry=await this.push(sy);out.dates.push(y);if(ry.changed)out.changed++;}}
   await this.closeBalance();
-  await this.heartbeat({version:VERSION,phase:ph,intervalSec:this.interval(ph),lastError:this.lastError,accounts:this.acctCount||null,tokens:this.api.issued,requests:this.api.count,at:now});
+  await this.heartbeat({version:VERSION,phase:ph,intervalSec:this.interval(ph),lastError:this.lastError,accounts:this.acctCount||null,tokens:this.api.issued,requests:this.api.count,...this.broker.info(),at:now}); // tokens = 자체 발급 횟수 · tokenSource worker|self · tokenWorker = Worker 마지막 HTTP 상태(토큰·해시 없음)
   this.lastError=null;return out;
  }
+ /* 1.1.0: 토큰을 못 받아 회차가 실패해도 앱에 이유(코드·Worker 상태만)를 보고 */
+ async failBeat(code){const now=this.now(),ph=phase(now);await this.heartbeat({version:VERSION,phase:ph,intervalSec:this.interval(ph),lastError:code,accounts:this.acctCount||null,tokens:this.api.issued,requests:this.api.count,...this.broker.info(),at:now});}
  interval(ph){return ph==='session'?this.cfg.sessionSec:ph==='weekend'?this.cfg.weekendSec:this.cfg.offSec;}
  /* 1.0.2: 진단(--diag) — 조회 전용 경로만 한 번씩. 계좌는 끝 2자리·구분만, 요약(Output_0)은 숫자 칸 이름=값만(계좌번호·이름·코드 칸 뺌). Supabase 전송 없음 */
  async diag(){const out=[],TYPE={'01':'운영 일반','02':'운영 주문대리인','03':'모의투자'};
   out.push(`나무 수집기 v${VERSION} 진단 · 조회 전용 · NAMUH_ACCOUNT ${this.cfg.account?(this.cfg.account.includes('*')?'앞자리*끝자리 ':'끝자리 ')+this.cfg.account.slice(-2)+' 지정':'비어 있음'}`);
+  /* 1.1.0: 토큰도 Worker 에서(장중 자체 발급 금지 같음). 출처와 Worker HTTP 상태만 표시 */
+  if(!this.cfg.tokenReady){out.push(`NH 토큰 설정 필요 · .env ${this.cfg.tokenMissing.join('·')} 비어 있음 → 나무 조회 안 함`);return out;}
+  this.broker.newCycle();
+  try{await this.broker.get();}catch(e){const i=this.broker.info();out.push(`NH 토큰 실패 · ${e.code||e.message} · Worker HTTP ${i.tokenWorker??'-'}${e.detail?' · '+e.detail:''}`);return out;}
+  {const i=this.broker.info();out.push(`NH 토큰 출처 ${i.tokenSource} · Worker HTTP ${i.tokenWorker??'-'}`);}
   let a=null;try{a=await this.api.account(this.cfg.account);}catch(e){out.push('계좌 선택 실패 · '+(e.code||e.message)+(e.detail?' · '+e.detail:''));if(e.list)a={list:e.list,failed:true};else{const l=this.api.lastFail;if(l)out.push(`  ${l.path} HTTP ${l.http}${l.code?' '+l.code:''}${l.msg?' '+l.msg:''}`);return out;}}
   out.push(`acctinfo 계좌 ${a.list.length}개:`);for(const [i,x] of a.list.entries())out.push(`  #${i+1} **${x.tail} · acct_type ${x.type||'?'} (${TYPE[x.type]||'알 수 없음'}) · 모양 ${x.shape||'-'} (${x.len}자리)${x.prod?' · '+x.prod:''}${x.keys&&x.keys.length?' · 다른 칸 '+x.keys.join(','):''}${x.dup?' (같은 번호 중복)':''}${!a.failed&&i===a.index?'  ← 선택':''}`);
   if(a.failed)return out;
@@ -152,25 +182,33 @@ export class Collector{
    catch(e){const l=this.api.lastFail;out.push(`${label} 실패 · ${e.code||e.message}${l?` · ${l.path} HTTP ${l.http}${l.code?' '+l.code:''}${l.msg?' '+l.msg:''}`:''}`);}};
   await show('잔고조회','/krstock/inquiry/v1/balance',{act_no:acct,bnc_bse_cd:'1',ltg_aot_dit_cd:'9',aet_bse:'1',qut_dit_cd:'UNT',aly_qut_cd:'2'},'Output_1');
   await show('자산현황조회','/krstock/inquiry/v1/assetStatus',{act_no:acct,eal_aly_cd:'2',aet_bse:'1',qut_dit_cd:'UNT',aly_qut_cd:'2'},'Output_1');
-  out.push(`토큰 새로 받음 ${this.api.issued}번 · 요청 ${this.api.count}건`);return out;}
+  out.push(`NH 토큰 출처 ${this.broker.info().tokenSource??'-'} · 자체 발급 ${this.broker.selfIssued}번 · 요청 ${this.api.count}건`);return out;}
  /* 과거 채우기: 평일만, 오래된 날짜부터. 주문·실현 둘 다 없으면 안 올림(pushEmpty 면 올림) */
  async backfill(from,to,{pushEmpty=false,delayMs=1500,includeWeekends=false}={}){
   checkDate(from);checkDate(to);if(from>to)throw Error('BACKFILL_RANGE');const minD=kstDate(this.now()-364*DAY);if(from<minD)throw Error('BACKFILL_TOO_OLD '+minD);
+  if(!this.cfg.tokenReady)throw new NamuhError('NH_TOKEN_CONFIG_MISSING');this.broker.newCycle();
   const bal=await this.balance();const done=[],failed=[];
   for(let d=from;d<=to;d=new Date(Date.parse(d+'T00:00:00Z')+DAY).toISOString().slice(0,10)){
    const wd=new Date(d+'T00:00:00Z').getUTCDay();if(!includeWeekends&&(wd===0||wd===6))continue;
    try{const s=await this.snapshot(d,{balance:bal});if(!pushEmpty&&!s.orders.length&&!s.realized.rows.length){this.log('INFO',d+' · 거래 없음(건너뜀)');}
     else{await this.push(s,true);done.push(d);this.log('INFO',`${d} · 주문 ${s.orders.length} · 실현 ${s.realized.rows.length}종목 · 합계 ${s.realized.reportedTotal}원`);}}
-   catch(e){const c=e.code||String(e.message).split(' ')[0];if(/AUTH|TOKEN_REJECTED|SQL_NOT_INSTALLED/.test(c))throw e;failed.push(d+' '+c);this.log('WARN',d+' 실패 · '+c);if(c==='NAMUH_RATE_LIMIT')await this.sleep(60000);}
+   catch(e){const c=e.code||String(e.message).split(' ')[0];if(/AUTH|TOKEN_REJECTED|SQL_NOT_INSTALLED|NHTOKEN|NH_TOKEN/.test(c))throw e;failed.push(d+' '+c);this.log('WARN',d+' 실패 · '+c);if(c==='NAMUH_RATE_LIMIT')await this.sleep(60000);}
    await this.sleep(delayMs);}
   return {done,failed};
  }
 }
 
 const BACKOFF={NAMUH_AUTH_ERROR:[30*MIN,60*MIN],NAMUH_RATE_LIMIT:[2*MIN,15*MIN],NAMUH_NETWORK_ERROR:[MIN,10*MIN],NAMUH_UNAVAILABLE:[2*MIN,15*MIN],NAMUH_GATEWAY_ERROR:[5*MIN,30*MIN],
- SUPABASE_TOKEN_REJECTED:[10*MIN,30*MIN],SUPABASE_SQL_NOT_INSTALLED:[10*MIN,30*MIN],NAMUH_ACCOUNT_CHANGED:[60*MIN,60*MIN],NAMUH_NO_ACCOUNT:[60*MIN,60*MIN],NAMUH_ACCOUNT_PICK:[60*MIN,60*MIN]};
-export function backoffFor(code,failures){const [a,b]=BACKOFF[code]||[MIN,10*MIN];return Math.min(b,a*2**Math.max(0,failures-1));}
-export const HELP={NAMUH_AUTH_ERROR:'나무가 접근 토큰을 거부했습니다(새로 받은 토큰도 거부되면 앱키·시크릿이 틀렸거나 만료/해지 — .env NAMUH_APPKEY·NAMUH_APPSECRET 확인). 토큰은 30분 뒤에 다시 받습니다(재발급마다 보안 알림이 가므로 자주 받지 않음).',
+ SUPABASE_TOKEN_REJECTED:[10*MIN,30*MIN],NHTOKEN_FORBIDDEN:[5*MIN,30*MIN],NHTOKEN_REDIRECT:[5*MIN,30*MIN],NHTOKEN_BAD_REQUEST:[10*MIN,60*MIN],NHTOKEN_BAD_RESPONSE:[2*MIN,15*MIN],
+ NHTOKEN_UNREACHABLE:[MIN,10*MIN],NHTOKEN_BUSY:[MIN,5*MIN],NHTOKEN_COOLDOWN:[MIN,15*MIN],NHTOKEN_STILL_VALID:[MIN,5*MIN],SUPABASE_SQL_NOT_INSTALLED:[10*MIN,30*MIN],NAMUH_ACCOUNT_CHANGED:[60*MIN,60*MIN],NAMUH_NO_ACCOUNT:[60*MIN,60*MIN],NAMUH_ACCOUNT_PICK:[60*MIN,60*MIN]};
+export function backoffFor(code,failures,retryAfterMs){const [a,b]=BACKOFF[code]||[MIN,10*MIN];const w=Math.min(b,a*2**Math.max(0,failures-1));return Number.isFinite(retryAfterMs)&&retryAfterMs>0?Math.min(60*MIN,Math.max(w,retryAfterMs)):w;}
+export const HELP={NAMUH_AUTH_ERROR:'나무가 접근 토큰을 거부했습니다. 토큰은 Worker 가 관리합니다(무효 알림은 토큰당 1번·1분에 1번). 계속되면 Worker 쪽 나무 토큰 상태를 확인하세요.',
+ NHTOKEN_FORBIDDEN:'Worker 가 수집기 요청을 거부(403)했습니다 — Cloudflare Zero Trust 서비스 토큰 namuh-collector 가 chart-viewer 앱 Service Auth 정책에 있는지, Worker 비밀 ALLOWED_NHTOKEN_CLIENT_ID 가 그 Client ID 인지, .env NH_TOKEN_CF_CLIENT_ID/SECRET 이 맞는지 확인하세요. 자체 발급은 하지 않습니다.',
+ NHTOKEN_REDIRECT:'Worker 대신 Cloudflare Access 로그인 페이지로 돌려보냈습니다 — .env NH_TOKEN_CF_CLIENT_ID/SECRET 이 틀렸거나 그 서비스 토큰이 chart-viewer Service Auth 정책에 없습니다. 자체 발급은 하지 않습니다.',
+ NHTOKEN_UNREACHABLE:'NH 토큰 Worker 에 닿지 않습니다. 평일 08:20–16:00 KST 에는 기다리고, 그 밖 시간에만 예비 자체 발급(10분에 1번)합니다.',
+ NHTOKEN_COOLDOWN:'Worker 가 나무 토큰 재발급 쿨다운 중입니다(재발급마다 보안 알림). 알려 준 시간 뒤에 다시 받습니다. 자체 발급은 하지 않습니다.',NHTOKEN_BUSY:'Worker 가 바쁩니다(rate·probe·token_busy). 1분 뒤 다시 받습니다.',
+ NHTOKEN_STILL_VALID:'Worker 확인 결과 토큰은 아직 유효 — 토큰 문제가 아닌 나무 쪽 일시 오류로 보고 다음 회차에 그대로 다시 합니다.',NHTOKEN_BAD_REQUEST:'Worker 가 요청 형식 오류(400)라고 합니다(수집기 버그) — 로그를 매매일지 프로젝트에 알려 주세요.',
+ NH_TOKEN_CONFIG_MISSING:'.env 에 NH_TOKEN_URL·NH_TOKEN_CF_CLIENT_ID·NH_TOKEN_CF_CLIENT_SECRET 를 넣고 재시작하세요(README).',
  NAMUH_ACCOUNT_TYPE:'.env NAMUH_ACCOUNT 계좌가 운영(acct_type 01·02) 계좌가 아닙니다(03 = 모의투자). --diag 로 계좌 목록을 확인하세요.',
  SUPABASE_REJECTED_account_mismatch:'이 수집기 토큰은 다른 계좌로 이미 연결돼 있습니다(NAMUH_ACCOUNT 를 바꿨다면 README 의 계좌 바꾸기: 앱에서 토큰 해제 → 새 토큰 → .env NH_COLLECTOR_TOKEN).',
  SUPABASE_REJECTED_account_mismatch_existing_rows:'예전 계좌의 스냅샷이 남아 있습니다(README 의 계좌 바꾸기: nh_clear_snapshots 후 새 토큰).',
@@ -179,25 +217,28 @@ export const HELP={NAMUH_AUTH_ERROR:'나무가 접근 토큰을 거부했습니�
  SUPABASE_TOKEN_REJECTED:'수집기 토큰이 거부되었습니다(앱 국내 주식 일지에서 토큰을 새로 만들었다면 .env NH_COLLECTOR_TOKEN 도 바꾸세요).',NAMUH_API_ERROR:'나무가 조회를 거절했습니다(로그의 사유 확인).'};
 
 async function main(){
- const argv=process.argv.slice(2),log=makeLogger(process.env);const once=argv.includes('--once');
+ const argv=process.argv.slice(2);let log=makeLogger(process.env);const once=argv.includes('--once');
  let c;try{c=new Collector(process.env,{log});}catch(e){
-  const m={CONFIG_SECRET_KEY_REFUSED:'SUPABASE_KEY 에 secret/service_role 키는 쓸 수 없습니다. Publishable key 를 넣으세요.',CONFIG_NAMUH_KEY:'.env 에 NAMUH_APPKEY / NAMUH_APPSECRET 를 넣으세요(sudo nano /opt/namuh-collector/.env).',CONFIG_COLLECTOR_TOKEN:'.env 의 NH_COLLECTOR_TOKEN 이 비었거나 형식이 틀렸습니다(앱 국내 주식 일지 → 설정 → 수집 · 토큰 만들기).',CONFIG_NAMUH_BASE:'NAMUH_BASE 는 운영 주소(https://api.nhplug.com:8443)만 됩니다.'}[e.message];
+  const m={CONFIG_SECRET_KEY_REFUSED:'SUPABASE_KEY 에 secret/service_role 키는 쓸 수 없습니다. Publishable key 를 넣으세요.',CONFIG_NAMUH_KEY:'.env 에 NAMUH_APPKEY / NAMUH_APPSECRET 를 넣으세요(sudo nano /opt/namuh-collector/.env).',CONFIG_COLLECTOR_TOKEN:'.env 의 NH_COLLECTOR_TOKEN 이 비었거나 형식이 틀렸습니다(앱 국내 주식 일지 → 설정 → 수집 · 토큰 만들기).',CONFIG_NAMUH_BASE:'NAMUH_BASE 는 운영 주소(https://api.nhplug.com:8443)만 됩니다.',CONFIG_NH_TOKEN_URL:'NH_TOKEN_URL 은 https://chart-viewer.stopfirst-cv.workers.dev/api/kr/nhtoken 모양이어야 합니다.',CONFIG_NH_TOKEN_CF:'NH_TOKEN_CF_CLIENT_ID / NH_TOKEN_CF_CLIENT_SECRET 모양이 이상합니다(공백·따옴표 없이 값만).'}[e.message];
   log('ERROR','설정 오류 '+e.message+(m?' · '+m:''));process.exit(78);}
+ log=c.log; // 1.1.0: main 의 로그도 토큰·해시 가림
  if(argv.includes('--diag')){try{for(const l of await c.diag())log('INFO',l);process.exit(0);}catch(e){log('ERROR','진단 실패 '+(e.code||e.message));process.exit(1);}}
  const bi=argv.indexOf('--backfill');
  if(bi>=0){const from=argv[bi+1],to=argv[bi+2]&&!argv[bi+2].startsWith('--')?argv[bi+2]:kstDate(Date.now()-DAY);const di=argv.indexOf('--delay-ms');
   try{const r=await c.backfill(from,to,{pushEmpty:argv.includes('--push-empty'),includeWeekends:argv.includes('--include-weekends'),delayMs:di>=0?Math.max(300,Number(argv[di+1])||1500):1500});
    log('INFO',`백필 끝 · 올린 날짜 ${r.done.length}일${r.failed.length?' · 실패 '+r.failed.join(', '):''}`);process.exit(r.failed.length?1:0);}
   catch(e){const code=e.code||String(e.message).split(' ')[0];log('ERROR','백필 중단 '+code+(HELP[code]?' · '+HELP[code]:''));process.exit(1);}}
- log('INFO',`나무 수집기 v${VERSION} 시작 · 국내 주식 조회 전용 · 장중(평일 07:50–20:10 KST) ${c.cfg.sessionSec}초 · 장외 ${Math.round(c.cfg.offSec/60)}분 · 주말 ${Math.round(c.cfg.weekendSec/60)}분`);
+ log(c.cfg.tokenReady?'INFO':'WARN',`나무 수집기 v${VERSION} 시작 · 국내 주식 조회 전용 · NH 토큰 ${c.cfg.tokenReady?'Worker('+c.broker.host+')':'설정 필요('+c.cfg.tokenMissing.join('·')+' 비어 있음)'} · 장중(평일 07:50–20:10 KST) ${c.cfg.sessionSec}초 · 장외 ${Math.round(c.cfg.offSec/60)}분 · 주말 ${Math.round(c.cfg.weekendSec/60)}분`);
  let stopping=false,timer=null,wake=null,failures=0;const stop=()=>{stopping=true;if(timer)clearTimeout(timer);wake?.();};process.on('SIGTERM',stop);process.on('SIGINT',stop);
  while(!stopping){
   let wait=c.interval(phase(Date.now()))*1000;
   try{const r=await c.tick();failures=0;
-   if(r.changed||r.balanceChanged||c.ticks===1||c.ticks%60===0)log('INFO',`${r.dates.join('·')} · 주문 ${r.orders} · 실현 ${r.realized}종목 · 보유 ${r.positions}종목 · ${r.balance}${r.changed?' · 전송':' · 변경 없음'}`);}
+   if(r.idle){/* 설정 필요: 경고는 tick 이 30분마다 */}
+   else if(r.changed||r.balanceChanged||c.ticks===1||c.ticks%60===0)log('INFO',`${r.dates.join('·')} · 주문 ${r.orders} · 실현 ${r.realized}종목 · 보유 ${r.positions}종목 · ${r.balance}${r.changed?' · 전송':' · 변경 없음'}`);}
   catch(e){const code=e.code||String(e.message||'').split(' ')[0];failures++;c.lastError=code;
    const d=c.api.lastFail?` · ${c.api.lastFail.path} HTTP ${c.api.lastFail.http}${c.api.lastFail.code?' '+c.api.lastFail.code:''}${c.api.lastFail.msg?' '+c.api.lastFail.msg:''}`:'';
-   wait=backoffFor(code,failures);log(failures>=3?'ERROR':'WARN',`수집 실패 ${code}${HELP[code]?' · '+HELP[code]:''}${d} · ${Math.round(wait/MIN)}분 뒤 다시`);}
+   wait=backoffFor(code,failures,e.retryAfterMs);log(failures>=3?'ERROR':'WARN',`수집 실패 ${code}${/^NH/.test(code)&&e.detail?' · '+e.detail:''}${HELP[code]?' · '+HELP[code]:''}${/^NH/.test(code)?'':d} · ${Math.round(wait/MIN)}분 뒤 다시`);
+   if(/^NH/.test(code))await c.failBeat(code);}
   if(once)break;
   await new Promise(r=>{wake=r;timer=setTimeout(r,wait);});
  }

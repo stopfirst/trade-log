@@ -3,11 +3,14 @@ import test from 'node:test';import assert from 'node:assert/strict';
 import fs from 'node:fs';import crypto from 'node:crypto';import os from 'node:os';import path from 'node:path';
 import {dec,units,ustr,add,parseMaster,normalizeOrder,normalizeRealized,normalizeBalance,accountTotal,taxRates,sellTaxBp,marketOf,NamuhClient,TokenStore,READ_PATHS,code,accountHash,tokenRejected,VERSION,fillSummary} from '../src/namuh.mjs';
 import {loadConfig,makeLogger,Collector,backoffFor,phase} from '../src/collector.mjs';
-import {APPKEY,APPSECRET,ACCT,server,master} from './mock.mjs';
+import {APPKEY,APPSECRET,ACCT,server,master,worker,CF_ID,CF_SECRET} from './mock.mjs';
+import {TokenBroker,selfBlocked,sha256,invalidWorthy,workerHttp} from '../src/nhtoken.mjs';
+const K=(d,h)=>Date.parse(d+'T'+h+':00+09:00'); // 한국 시각
 
 const TOKEN='kwc_'+'B'.repeat(43);
 const tmp=()=>fs.mkdtempSync(path.join(os.tmpdir(),'nh-'));
-const ENV=d=>({SUPABASE_URL:'https://abcd.supabase.co',SUPABASE_KEY:'sb_publishable_xyz123',NH_COLLECTOR_TOKEN:TOKEN,NAMUH_APPKEY:APPKEY,NAMUH_APPSECRET:APPSECRET,NAMUH_STATE_DIR:d});
+const WURL='https://cv.example.test/api/kr/nhtoken';
+const ENV=d=>({SUPABASE_URL:'https://abcd.supabase.co',SUPABASE_KEY:'sb_publishable_xyz123',NH_COLLECTOR_TOKEN:TOKEN,NAMUH_APPKEY:APPKEY,NAMUH_APPSECRET:APPSECRET,NAMUH_STATE_DIR:d,NH_TOKEN_URL:WURL,NH_TOKEN_CF_CLIENT_ID:CF_ID,NH_TOKEN_CF_CLIENT_SECRET:CF_SECRET});
 function memSupabase(){const S={snaps:new Map(),pushes:0,beats:[],bal:new Map()};
  return {S,fetcher:async(url,init)=>{const name=url.split('/rpc/')[1],b=JSON.parse(init.body);assert.equal(b.p_token,TOKEN);
   const R=o=>({status:200,ok:true,text:async()=>JSON.stringify(o)});
@@ -15,10 +18,12 @@ function memSupabase(){const S={snaps:new Map(),pushes:0,beats:[],bal:new Map()}
   if(name==='nh_heartbeat'){S.beats.push(b.p_info);return R({ok:true});}
   if(name==='nh_push_balance'){const had=S.bal.has(b.p_day);if(!had)S.bal.set(b.p_day,b.p_value);return R({ok:true,stored:!had});}
   return {status:404,ok:false,text:async()=>'{}'};}};}
-function rig(opt={}){let t=opt.now||Date.parse('2026-12-28T14:00:00+09:00');const now=()=>t;const nh=server({now,fail:opt.fail});const sb=memSupabase();const dir=opt.dir||tmp();
+function rig(opt={}){let t=opt.now||K('2026-12-28','14:00');const now=()=>t;const nh=opt.nh||server({now,fail:opt.fail});const sb=opt.sb||memSupabase();const dir=opt.dir||tmp();
+ const w=opt.w||worker(nh,{now,...(opt.worker||{})});
  const fetcher=(url,init)=>String(url).includes('supabase.co')?sb.fetcher(url,init):nh.fetcher(url,init);const lines=[];
- const c=new Collector({...ENV(dir),...(opt.env||{})},{fetcher,now,sleep:async ms=>{t+=ms;},log:makeLogger(ENV(dir),l=>lines.push(l))});
- return {c,nh,sb,lines,dir,adv:ms=>{t+=ms;},now};}
+ const env={...ENV(dir),...(opt.env||{})};
+ const c=new Collector(env,{fetcher,now,sleep:async ms=>{t+=ms;},log:makeLogger(env,l=>lines.push(l)),wfetch:w.wfetch});
+ return {c,nh,w,sb,lines,dir,adv:ms=>{t+=ms;},set:ms=>{t=ms;},now};}
 
 test('숫자: 문자열·숫자 → 소수 문자열, 합계는 정수 단위로 정확',()=>{
  assert.equal(dec(70000),'70000');assert.equal(dec('1,234.500'),'1234.5');assert.equal(dec('-0.0'),'0');assert.equal(dec(''),null);assert.equal(dec('abc'),null);assert.equal(dec(null),null);
@@ -47,7 +52,7 @@ test('잔고: 순자산 = 계좌 기준액',()=>{const b=normalizeBalance({tot_e
 test('조회 경로만: 주문 경로 부르면 예외(네트워크 안 감)',async()=>{let hit=0;const c=new NamuhClient({appkey:APPKEY,appsecret:APPSECRET,fetcher:async()=>{hit++;throw Error('no');}});
  for(const p of ['/krstock/order/v1/cashBuy','/krstock/order/v1/cashSell','/krstock/order/v1/cancel','/krstock/order/v1/modify','/krstock/order/v1/reservedOrder','/oauth2/token'])await assert.rejects(c.post(p,{}),/NAMUH_PATH_NOT_ALLOWED/);
  assert.equal(hit,0);assert.ok(READ_PATHS.every(p=>!/order\/v1/.test(p)));
- const src=fs.readFileSync(new URL('../src/namuh.mjs',import.meta.url),'utf8')+fs.readFileSync(new URL('../src/collector.mjs',import.meta.url),'utf8');
+ const src=['namuh','collector','nhtoken'].map(f=>fs.readFileSync(new URL('../src/'+f+'.mjs',import.meta.url),'utf8')).join('\n');
  assert.ok(!/cashBuy|cashSell|creditBuy|creditSell|shortSell|reservedOrder|\/order\/v1\//.test(src.replace(/\/\/.*$/mg,'')),'주문 경로 문자열 없음');
 });
 test('설정: service_role 거부, 키 비면 거부, 운영 주소만',()=>{const d=tmp();
@@ -66,20 +71,21 @@ test('한 회차: 01 계좌 선택·cts 2쪽·스냅샷 모양·전송·상태 �
  assert.equal(s.source,'namuh');assert.equal(s.account,accountHash(ACCT));assert.equal(s.orders.length,3,'두 쪽 합침');assert.equal(s.orders[0].name,'삼성전자');
  assert.deepEqual(s.realized.rows.map(x=>[x.symbol,x.quantity,x.reportedNet,x.commission,x.tax]),[['005930','10','8439','141','1420']]);assert.equal(s.realized.reportedTotal,'8439');
  assert.equal(s.positions[0].symbol,'035720');assert.equal(s.summary.netAsset,'1213369');assert.equal(s.summary.currency,'KRW');
- assert.equal(r.nh.st.token,1);assert.equal(r.sb.S.beats.length,1);assert.equal(r.sb.S.beats[0].phase,'session');
+ assert.equal(r.nh.st.token,0,'자체 발급 0');assert.equal(r.w.st.gets,1,'Worker GET 1번');assert.equal(r.sb.S.beats.length,1);assert.equal(r.sb.S.beats[0].phase,'session');
+ assert.equal(r.sb.S.beats[0].tokenSource,'worker');assert.equal(r.sb.S.beats[0].tokenWorker,'200');assert.equal(r.sb.S.beats[0].tokens,0);
  assert.ok(!r.nh.st.paths.has('/krstock/order/v1/cashBuy'));
- /* 다음 회차: 같은 내용 → 전송 안 함, 토큰 재사용 */
- r.adv(60000);await r.c.tick();assert.equal(r.nh.st.token,1,'토큰 재사용');
+ /* 다음 회차: 같은 내용 → 전송 안 함, 토큰 재사용(Worker GET 안 함) */
+ r.adv(60000);await r.c.tick();assert.equal(r.w.st.gets,1,'토큰 재사용');assert.equal(r.nh.st.token,0);
  const before=r.sb.S.pushes;r.adv(60000);await r.c.tick();assert.equal(r.sb.S.pushes,before,'변경 없음');
 });
-test('토큰 파일 캐시: 새 프로세스(새 Collector)도 재사용 — 재발급 없음',async()=>{const d=tmp();const a=rig({dir:d});await a.c.tick();assert.equal(a.nh.st.token,1);
- const f=JSON.parse(fs.readFileSync(path.join(d,'token.json'),'utf8'));assert.ok(f.token&&f.expiresAt>a.now());assert.equal((fs.statSync(path.join(d,'token.json')).mode&0o777),0o600);
- const nh=a.nh;const sb=a.sb;let t=a.now()+3600e3;const c2=new Collector(ENV(d),{fetcher:(u,i)=>String(u).includes('supabase.co')?sb.fetcher(u,i):nh.fetcher(u,i),now:()=>t,sleep:async ms=>{t+=ms;},log:()=>{}});
- await c2.tick();assert.equal(nh.st.token,1,'두 번째 프로세스도 같은 토큰');
+test('1.1.0 토큰 파일 캐시(600, source=worker): 새 프로세스는 시작 때 Worker GET 1번 — 발급 없음(Worker 가 같은 토큰)',async()=>{const d=tmp();const a=rig({dir:d});await a.c.tick();assert.equal(a.w.st.gets,1);
+ const f=JSON.parse(fs.readFileSync(path.join(d,'token.json'),'utf8'));assert.ok(f.token&&f.expiresAt>a.now());assert.equal(f.source,'worker');assert.equal((fs.statSync(path.join(d,'token.json')).mode&0o777),0o600);
+ const b=rig({dir:d,nh:a.nh,w:a.w,sb:a.sb,now:a.now()+3600e3});await b.c.tick();assert.equal(a.w.st.gets,2,'시작 때 GET');assert.equal(a.nh.st.minted,1,'Worker 도 재발급 없음');assert.equal(a.nh.st.token,0);
 });
-test('401 → 한 번만 재발급 / 429 → 같은 토큰으로 다시',async()=>{const r=rig({fail:{rate429:2}});await r.c.tick();assert.equal(r.nh.st.token,1,'429 는 재발급 안 함');
- const r2=rig({fail:{auth401:1}});await r2.c.tick();assert.equal(r2.nh.st.token,2,'401 뒤 1번 재발급');
- const r3=rig({fail:{auth401:5}});await assert.rejects(r3.c.tick(),/NAMUH_AUTH_ERROR/);assert.ok(r3.nh.st.token<=2,'연속 401 이면 재발급 반복 안 함 ('+r3.nh.st.token+')');
+test('1.1.0 401 → Worker invalid 1번(renewed) → 1번만 다시 / 429 → invalid 안 부름·같은 토큰',async()=>{const r=rig({fail:{rate429:2}});await r.c.tick();assert.equal(r.w.st.invalids.length,0,'429 는 invalid 안 부름');assert.equal(r.nh.st.minted,1);assert.equal(r.nh.st.token,0);
+ const r2=rig({fail:{auth401:1}});await r2.c.tick();assert.equal(r2.w.st.invalids.length,1,'401 뒤 invalid 1번');assert.equal(r2.nh.st.minted,2,'Worker 가 새로 발급');assert.equal(r2.nh.st.token,0,'수집기 자체 발급 0');
+ assert.equal(r2.w.st.invalids[0].token_hash,sha256('wtok1_'+'w'.repeat(40)));assert.deepEqual(Object.keys(r2.w.st.invalids[0]),['token_hash']);assert.ok(r2.sb.S.snaps.get('2026-12-28'));
+ const r3=rig({fail:{auth401:5}});await assert.rejects(r3.c.tick(),/NAMUH_AUTH_ERROR/);assert.equal(r3.w.st.invalids.length,1,'연속 401 이어도 invalid 1번 ('+r3.w.st.invalids.length+')');assert.equal(r3.nh.st.token,0);
 });
 test('장 마감 잔액: 20:10 KST 뒤 하루 한 번',async()=>{const r=rig({now:Date.parse('2026-12-28T20:15:00+09:00')});await r.c.tick();assert.equal(r.sb.S.bal.get('2026-12-28'),1213369);
  r.adv(60000);await r.c.tick();assert.equal(r.sb.S.bal.size,1);
@@ -108,29 +114,31 @@ test('1.0.1 자산현황조회도 실패 → 수집은 계속 · 계좌 금액 �
  assert.equal(r.lines.filter(l=>/자산현황 조회 실패/.test(l)).length,1);});
 
 test('1.0.2 토큰 거부 판정: 401 · 400/403 IGW 토큰 코드 · 토큰 무효/만료 메시지만(일반 400·IGW 유량 코드는 아님)',()=>{
- assert.equal(VERSION,'1.0.3');
+ assert.equal(VERSION,'1.1.0');
+ assert.equal(invalidWorthy(401,null),true);assert.equal(invalidWorthy(400,'IGW40043'),true);assert.equal(invalidWorthy(403,'igw40043'),true);assert.equal(invalidWorthy(400,'IGW00001'),false);assert.equal(invalidWorthy(429,'IGW42902'),false);assert.equal(invalidWorthy(500,'IGW40043'),false);
  assert.equal(tokenRejected(401,null,''),true);assert.equal(tokenRejected(400,'IGW40043',''),true);assert.equal(tokenRejected(400,'igw00002',''),true);assert.equal(tokenRejected(403,'IGW00001',''),true);
  assert.equal(tokenRejected(400,'IGW49999','접근 토큰이 만료되었습니다'),true);assert.equal(tokenRejected(400,null,'Invalid access token'),true);
  assert.equal(tokenRejected(400,'40001','계좌번호를 확인하세요.'),false);assert.equal(tokenRejected(400,'IGW00201','초당 거래건수를 초과하였습니다.'),false);assert.equal(tokenRejected(500,'IGW40043',''),false);assert.equal(tokenRejected(429,null,'token rate'),false);
 });
-test('1.0.2 HTTP 400 IGW40043 → 캐시 지우고 한 번만 재발급 · 다시 해서 성공',async()=>{const r=rig({fail:{tok400:1}});await r.c.tick();
- assert.equal(r.nh.st.token,2,'400 뒤 1번 재발급');assert.ok(r.sb.S.snaps.get('2026-12-28'),'수집 계속');
- const f=JSON.parse(fs.readFileSync(path.join(r.dir,'token.json'),'utf8'));assert.equal(f.token,r.nh.st.issued.at(-1),'새 토큰 캐시');
- assert.ok(r.lines.some(l=>/토큰 거부\(HTTP 400 IGW40043\)/.test(l)));assert.ok(!r.lines.join('\n').includes('tok1_')&&!r.lines.join('\n').includes('tok2_'),'로그에 토큰 없음');
- r.adv(60000);await r.c.tick();assert.equal(r.nh.st.token,2,'다음 회차는 재사용');});
-test('1.0.2 재시작 뒤 캐시에 남은 죽은 토큰(400 IGW40043) → 한 번 재발급하고 계속(영원히 막히지 않음)',async()=>{const d=tmp();
+test('1.1.0 HTTP 400 IGW40043 → Worker invalid 1번 → 새 토큰으로 1번 다시 · 캐시에 새 토큰 · 로그에 토큰 없음',async()=>{const r=rig({fail:{tok400:1}});await r.c.tick();
+ assert.equal(r.w.st.invalids.length,1);assert.equal(r.nh.st.minted,2);assert.equal(r.nh.st.token,0);assert.ok(r.sb.S.snaps.get('2026-12-28'),'수집 계속');
+ const f=JSON.parse(fs.readFileSync(path.join(r.dir,'token.json'),'utf8'));assert.equal(f.token,r.nh.st.issued.at(-1),'새 토큰 캐시');assert.equal(f.source,'worker');
+ assert.ok(r.lines.some(l=>/NH 토큰 거부\(HTTP 400 IGW40043\) → Worker 에 무효 알림 1번/.test(l)));assert.ok(r.lines.some(l=>/Worker 새로 발급\(renewed\) → 실패한 요청 1번만 다시/.test(l)));
+ assert.ok(!r.lines.join('\n').includes('wtok'),'로그에 토큰 없음');
+ r.adv(60000);await r.c.tick();assert.equal(r.w.st.invalids.length,1,'다음 회차는 재사용');assert.equal(r.w.st.gets,1);});
+test('1.1.0 재시작 뒤 캐시에 남은 1.0.x 자체 토큰(출처 없음) → 장중엔 버리고 Worker GET · 자체 발급 0',async()=>{const d=tmp();
  const kh=crypto.createHash('sha256').update(APPKEY).digest('hex').slice(0,16);
- fs.writeFileSync(path.join(d,'token.json'),JSON.stringify({token:'deadtoken_'+'z'.repeat(40),expiresAt:Date.parse('2026-12-29T00:00:00Z'),keyHash:kh,issuedAt:0}),{mode:0o600});
- const r=rig({dir:d,fail:{stale400:true}});await r.c.tick();assert.equal(r.nh.st.token,1,'한 번만 새로 받음');assert.ok(r.sb.S.snaps.get('2026-12-28'));
- assert.equal(JSON.parse(fs.readFileSync(path.join(d,'token.json'),'utf8')).token,r.nh.st.issued[0]);assert.ok(!r.lines.join('\n').includes('deadtoken'));});
-test('1.0.2 계속 400 IGW40043 → NAMUH_AUTH_ERROR · 재발급 반복 없음(10분 안 다시 안 받음 · 계좌번호·토큰 로그 없음)',async()=>{const r=rig({fail:{tok400:99}});
- await assert.rejects(r.c.tick(),/NAMUH_AUTH_ERROR/);assert.equal(r.nh.st.token,2,'처음 1 + 재발급 1');
- assert.equal(r.c.api.lastFail.http,400);assert.equal(r.c.api.lastFail.code,'IGW40043');assert.ok(!JSON.stringify(r.c.api.lastFail).includes('tok'+'2_'));
- r.adv(60000);await assert.rejects(r.c.tick(),/NAMUH_AUTH_ERROR/);assert.equal(r.nh.st.token,2,'10분 안: 재발급 안 함');
- assert.ok(fs.existsSync(path.join(r.dir,'token.json')),'10분 안엔 캐시도 안 지움(다음 회차가 몰래 새로 받지 않게)');
- r.adv(60000);await assert.rejects(r.c.tick(),/NAMUH_AUTH_ERROR/);assert.equal(r.nh.st.token,2);
- r.adv(11*60000);await assert.rejects(r.c.tick(),/NAMUH_AUTH_ERROR/);assert.equal(r.nh.st.token,3,'10분 지나면 딱 1번 더');
- const all=r.lines.join('\n');assert.ok(!all.includes(ACCT)&&!/tok\d+_x/.test(all));});
+ fs.writeFileSync(path.join(d,'token.json'),JSON.stringify({token:'deadtoken_'+'z'.repeat(40),expiresAt:K('2026-12-29','09:00'),keyHash:kh,issuedAt:0}),{mode:0o600});
+ const r=rig({dir:d,fail:{stale400:true}});await r.c.tick();assert.equal(r.nh.st.token,0);assert.equal(r.w.st.gets,1);assert.equal(r.w.st.invalids.length,0);assert.ok(r.sb.S.snaps.get('2026-12-28'));
+ assert.equal(JSON.parse(fs.readFileSync(path.join(d,'token.json'),'utf8')).source,'worker');assert.ok(!r.lines.join('\n').includes('deadtoken'));});
+test('1.1.0 계속 400 IGW40043 → invalid 토큰당 1번·전체 1분에 1번 · 자체 발급 0 · 계좌번호·토큰 로그 없음',async()=>{const r=rig({fail:{tok400:99}});
+ await assert.rejects(r.c.tick(),/NAMUH_AUTH_ERROR/);assert.equal(r.w.st.invalids.length,1,'처음 토큰 1번');
+ assert.equal(r.c.api.lastFail.http,400);assert.equal(r.c.api.lastFail.code,'IGW40043');
+ await assert.rejects(r.c.tick(),/NAMUH_AUTH_ERROR/);assert.equal(r.w.st.invalids.length,1,'1분 안: 새 토큰도 알리지 않음');
+ r.adv(61000);await assert.rejects(r.c.tick(),/NAMUH_AUTH_ERROR/);assert.equal(r.w.st.invalids.length,2,'1분 지나 새 토큰 1번');
+ r.adv(61000);await assert.rejects(r.c.tick());r.adv(61000);await assert.rejects(r.c.tick());
+ const hs=r.w.st.invalids.map(x=>x.token_hash);assert.equal(new Set(hs).size,hs.length,'같은 토큰 두 번 안 알림');assert.equal(r.nh.st.token,0,'자체 발급 0');
+ const all=r.lines.join('\n');assert.ok(!all.includes(ACCT)&&!/wtok\d+_w/.test(all));});
 
 const A39='20111111139',A12='20222222212';
 test('1.0.2 NAMUH_ACCOUNT=39 → 끝자리 39 계좌(acct_type 02 주문대리인도 운영) 선택 · 스냅샷 계좌 해시 · 경고 없음',async()=>{
@@ -204,3 +212,99 @@ test('1.0.3 --diag · NAMUH_ACCOUNT=20101*39 → 선택: **39 (앞자리+끝자�
  assert.match(out,/#3 \*\*47 .*\(같은 번호 중복\)\n/);assert.match(out,/#5 \*\*39 · acct_type 01 \(운영 일반\) · 모양 #########39 \(11자리\)  ← 선택/);
  assert.match(out,/선택: \*\*39 \(acct_type 01 운영 일반 · 앞자리\+끝자리\)/);assert.match(out,/잔고조회 \(\/krstock\/inquiry\/v1\/balance\) · rsp_cd 00000/);
  assert.ok(!out.includes('20101')&&!out.includes('30311')&&!out.includes(T39),out);assert.equal(r.sb.S.pushes,0);});
+
+/* ================= 1.1.0: NH 토큰은 Worker 한 곳에서 (chart-viewer docs/NH_TOKEN.md) ================= */
+const MKT=K('2026-12-28','14:00'),NIGHT=K('2026-12-28','21:00'),SUN=K('2026-12-27','11:00');
+const noSecrets=(r,extra='')=>{const all=r.lines.join('\n')+JSON.stringify(r.sb.S.beats)+JSON.stringify([...r.sb.S.snaps.values()])+extra;
+ for(const t of r.nh.st.all){const h=sha256(t);assert.ok(!all.includes(t),'토큰 값 노출');assert.ok(!all.includes(h)&&!all.includes(h.slice(0,16)),'토큰 해시 노출');}
+ assert.ok(!all.includes(CF_SECRET)&&!all.includes(CF_ID),'CF 서비스 토큰 노출');assert.ok(!all.includes(APPSECRET)&&!all.includes(APPKEY));};
+test('1.1.0 장중 판정: 평일 08:20–16:00 KST 자체 발급·자체 토큰 금지(주말 아님)',()=>{
+ assert.equal(selfBlocked(K('2026-12-28','08:19')),false);assert.equal(selfBlocked(K('2026-12-28','08:20')),true);assert.equal(selfBlocked(K('2026-12-28','08:30')),true);
+ assert.equal(selfBlocked(K('2026-12-28','15:59')),true);assert.equal(selfBlocked(K('2026-12-28','16:00')),false);assert.equal(selfBlocked(SUN),false);assert.equal(selfBlocked(K('2026-12-26','10:00')),false);});
+test('1.1.0 Worker 요청 헤더 = CF-Access-Client-Id/Secret 만(GET) · POST 는 + Content-Type · 쿠키·Origin·Sec-Fetch 없음',async()=>{const r=rig({fail:{auth401:1}});await r.c.tick();
+ const [g,p]=[r.w.st.headers[0],r.w.st.headers.find(h=>h['Content-Type'])];assert.deepEqual(Object.keys(g).sort(),['CF-Access-Client-Id','CF-Access-Client-Secret']);
+ assert.deepEqual(Object.keys(p).sort(),['CF-Access-Client-Id','CF-Access-Client-Secret','Content-Type']);assert.deepEqual(r.w.st.urls,[WURL,WURL+'/invalid']);noSecrets(r);});
+test('1.1.0 Worker 403 → NHTOKEN_FORBIDDEN · 장 밖이어도 자체 발급 안 함 · 원인 로그 한 줄(반복 회차에도 1줄)',async()=>{
+ for(const now of [MKT,NIGHT]){const r=rig({now,worker:{mode:403}});
+  await assert.rejects(r.c.tick(),e=>e.code==='NHTOKEN_FORBIDDEN');r.adv(5*60000);await assert.rejects(r.c.tick(),e=>e.code==='NHTOKEN_FORBIDDEN');
+  assert.equal(r.nh.st.token,0,'자체 발급 0');assert.equal(r.nh.st.calls.filter(p=>p!=='/instruments/m_new_stock.mst').length,0,'나무 호출 없음');
+  const l=r.lines.filter(x=>/Worker HTTP 403/.test(x));assert.equal(l.length,1);assert.match(l[0],/WARN NH 토큰: Worker HTTP 403 — Cloudflare Access 서비스 토큰\(NH_TOKEN_CF_CLIENT_ID\/SECRET\)·chart-viewer Service Auth 정책·Worker ALLOWED_NHTOKEN_CLIENT_ID 확인 · 자체 발급 안 함/);
+  assert.equal(r.c.broker.info().tokenWorker,'403');await r.c.failBeat('NHTOKEN_FORBIDDEN');const hb=r.sb.S.beats.at(-1);assert.equal(hb.lastError,'NHTOKEN_FORBIDDEN');assert.equal(hb.tokenWorker,'403');assert.equal(hb.tokenSource,null);noSecrets(r);}});
+test('1.1.0 Worker 302(리다이렉트) → NHTOKEN_REDIRECT · 자체 발급 안 함 / Worker 400 → NHTOKEN_BAD_REQUEST',async()=>{
+ const r=rig({now:NIGHT,worker:{mode:'redirect'}});await assert.rejects(r.c.tick(),e=>e.code==='NHTOKEN_REDIRECT');assert.equal(r.nh.st.token,0);assert.ok(r.lines.some(l=>/리다이렉트\(HTTP 302/.test(l)));
+ const r2=rig({now:NIGHT,worker:{mode:400}});await assert.rejects(r2.c.tick(),e=>e.code==='NHTOKEN_BAD_REQUEST');assert.equal(r2.nh.st.token,0);});
+test('1.1.0 Worker 503 token_cooldown → retry_after 뒤에만 GET · 자체 발급 금지(장 밖이어도)',async()=>{const r=rig({now:NIGHT,worker:{mode:'cooldown',cooldownSec:420}});
+ let err;await assert.rejects(r.c.tick(),e=>{err=e;return e.code==='NHTOKEN_COOLDOWN';});assert.equal(err.retryAfterMs,420000);assert.equal(backoffFor('NHTOKEN_COOLDOWN',1,err.retryAfterMs),420000);
+ assert.equal(r.w.st.gets,1);r.w.st.mode='ok';r.adv(60000);await assert.rejects(r.c.tick(),e=>e.code==='NHTOKEN_COOLDOWN');assert.equal(r.w.st.gets,1,'쿨다운 중 GET 안 함');
+ r.adv(361000);await r.c.tick();assert.equal(r.w.st.gets,2);assert.equal(r.nh.st.token,0,'자체 발급 0');assert.ok(r.sb.S.snaps.get('2026-12-28'));});
+test('1.1.0 Worker 503 rate·probe·token_busy → 1분 뒤 GET · 자체 발급 안 함',async()=>{for(const m of ['rate','probe','token_busy']){const r=rig({now:NIGHT,worker:{mode:m}});
+ let err;await assert.rejects(r.c.tick(),e=>{err=e;return e.code==='NHTOKEN_BUSY';});assert.equal(err.retryAfterMs,60000);assert.equal(r.nh.st.token,0,m);
+ r.adv(30000);await assert.rejects(r.c.tick());assert.equal(r.w.st.gets,1,m+' 1분 안 GET 안 함');r.w.st.mode='ok';r.adv(31000);await r.c.tick();assert.equal(r.w.st.gets,2);assert.equal(r.nh.st.token,0);}});
+test('1.1.0 장중 Worker 연결 실패·타임아웃·5xx → 자체 발급 0회(회차 건너뜀)',async()=>{for(const m of ['net','timeout',500,502]){const r=rig({worker:{mode:m}});
+ for(let i=0;i<5;i++){await assert.rejects(r.c.tick(),e=>e.code==='NHTOKEN_UNREACHABLE'&&/장중\(평일 08:20–16:00 KST\)이라 자체 발급 안 함/.test(e.detail));r.adv(60000);}
+ assert.equal(r.nh.st.token,0,String(m));assert.equal(r.w.st.gets,5);}});
+test('1.1.0 장 밖 Worker 연결 실패 → 예비 자체 발급(10분 1번) · 자체 토큰엔 invalid 안 부름 · Worker 돌아오면 자체 토큰 버림',async()=>{
+ const r=rig({now:NIGHT,worker:{mode:'net'}});await r.c.tick();assert.equal(r.nh.st.token,1,'자체 발급 1');assert.ok(r.sb.S.snaps.get('2026-12-28'));
+ assert.equal(r.sb.S.beats.at(-1).tokenSource,'self');assert.equal(r.sb.S.beats.at(-1).tokens,1);assert.equal(JSON.parse(fs.readFileSync(path.join(r.dir,'token.json'),'utf8')).source,'self');
+ assert.ok(r.lines.some(l=>/Worker 연결 실패 → 예비로 자체 발급\(source=self · 장 밖만 · 10분에 1번 · Worker 에 알리지 않음\)/.test(l)));
+ r.adv(60000);await r.c.tick();assert.equal(r.w.st.gets,2,'자체 토큰 보유 중엔 매 회차 Worker GET 먼저');assert.equal(r.nh.st.token,1,'자체 토큰 재사용');
+ /* 자체 토큰이 무효(Worker 가 발급했다 치고) → invalid 안 부름, Worker GET(실패), 10분 안이라 자체 발급 안 함 */
+ r.nh.st.issued=[];r.adv(60000);await assert.rejects(r.c.tick(),e=>e.code==='NHTOKEN_UNREACHABLE'&&/10분에 1번/.test(e.detail));assert.equal(r.w.st.invalids.length,0);assert.equal(r.nh.st.token,1);
+ r.adv(10*60000);await r.c.tick();assert.equal(r.nh.st.token,2,'10분 지나 자체 발급 1번 더');assert.equal(r.w.st.invalids.length,0);
+ r.w.st.mode='ok';r.adv(60000);await r.c.tick();assert.equal(r.c.broker.cur.source,'worker');assert.equal(r.nh.st.token,2);assert.ok(r.lines.some(l=>/Worker 200 → 자체 토큰 버리고 Worker 토큰 사용/.test(l)));
+ assert.equal(r.sb.S.beats.at(-1).tokenSource,'worker');noSecrets(r);});
+test('1.1.0 장 밖 Worker 5xx(알려진 503 아님) → 예비 자체 발급 / 주말도 장 밖',async()=>{for(const [now,m] of [[NIGHT,500],[NIGHT,502],[SUN,'timeout']]){const r=rig({now,worker:{mode:m}});await r.c.tick();assert.equal(r.nh.st.token,1,String(m));}});
+test('1.1.0 08:20 전에 들고 있던 자체 토큰은 버리고 Worker GET · 그 뒤 장중엔 자체 발급 안 함',async()=>{const r=rig({now:K('2026-12-29','08:00'),worker:{mode:'net'}});
+ await r.c.tick();assert.equal(r.nh.st.token,1);r.adv(20*60000);await assert.rejects(r.c.tick(),e=>e.code==='NHTOKEN_UNREACHABLE');assert.equal(r.nh.st.token,1,'장중 자체 발급 0');
+ assert.ok(r.lines.some(l=>/장 전\(평일 08:20–16:00 KST\) 자체 토큰 버림/.test(l)));assert.ok(!fs.existsSync(path.join(r.dir,'token.json')),'캐시도 지움');
+ r.w.st.mode='ok';r.adv(60000);await r.c.tick();assert.equal(r.c.broker.cur.source,'worker');});
+test('1.1.0 장중 재시작 · Worker 닿지 않음 · 캐시된 Worker 토큰 → 발급 없이 그 토큰 사용',async()=>{const d=tmp();const a=rig({dir:d});await a.c.tick();
+ a.w.st.mode='net';const b=rig({dir:d,nh:a.nh,w:a.w,now:a.now()+600e3});await b.c.tick();assert.equal(a.nh.st.token,0);assert.equal(a.nh.st.minted,1);assert.equal(b.c.broker.cur.source,'worker');
+ assert.ok(b.lines.some(l=>/Worker 연결 실패 · 갖고 있는 토큰\(worker\) 계속 사용/.test(l)));});
+test('1.1.0 still_valid → 이번 회차만 오류 · 다음 회차 같은 토큰 · invalid 다시 안 부름',async()=>{const r=rig({fail:{flaky401:2},worker:{invalid:'still'}});
+ await assert.rejects(r.c.tick(),e=>e.code==='NHTOKEN_STILL_VALID');assert.equal(r.w.st.invalids.length,1);
+ r.adv(61000);await assert.rejects(r.c.tick(),e=>e.code==='NHTOKEN_STILL_VALID');assert.equal(r.w.st.invalids.length,1,'같은 토큰 다시 안 알림');
+ r.adv(61000);await r.c.tick();assert.equal(r.w.st.invalids.length,1);assert.equal(r.nh.st.minted,1,'토큰 그대로');assert.equal(r.w.st.gets,1);assert.ok(r.sb.S.snaps.get('2026-12-28'));
+ assert.ok(r.lines.some(l=>/아직 유효\(still_valid\)/.test(l)));});
+test('1.1.0 invalid 응답: renewed:false(이미 다른 토큰) → 그 토큰으로 1번 다시 / 503 token_cooldown → 자체 발급 금지 · 대기',async()=>{
+ const r=rig();await r.c.balance();r.nh.mint();/* Worker 가 다른 곳 때문에 이미 바꿔 둔 상태 */
+ const other=r.nh.st.all.at(-1);r.w.st.stored={token:other,issued_at:new Date(r.now()).toISOString(),expires_at:new Date(r.now()+86400e3).toISOString()};
+ r.nh.st.auth401=1;await r.c.tick();assert.equal(r.w.st.invalids.length,1);assert.equal(r.nh.st.minted,2);assert.equal(r.c.broker.cur.token,other);assert.ok(r.lines.some(l=>/이미 다른 토큰\(renewed:false\)/.test(l)));
+ const r2=rig({now:NIGHT,fail:{auth401:1},worker:{invalid:'cooldown',cooldownSec:300}});let err;await assert.rejects(r2.c.tick(),e=>{err=e;return e.code==='NHTOKEN_COOLDOWN';});assert.equal(err.retryAfterMs,300000);
+ r2.adv(60000);await assert.rejects(r2.c.tick(),e=>e.code==='NHTOKEN_COOLDOWN');assert.equal(r2.nh.st.token,0,'쿨다운이면 장 밖이어도 자체 발급 안 함');assert.equal(r2.w.st.gets,1);
+ r2.adv(241000);await r2.c.tick();assert.equal(r2.w.st.gets,2);assert.equal(r2.nh.st.token,0);});
+test('1.1.0 invalid 는 401·IGW40043 에만: 400 IGW00001·429 에는 안 부름',async()=>{const r=rig({fail:{badTok400:1}});await assert.rejects(r.c.tick(),e=>e.code==='NAMUH_AUTH_ERROR'&&/Worker 에 알리지 않음/.test(e.message));assert.equal(r.w.st.invalids.length,0);
+ r.adv(60000);await r.c.tick();assert.equal(r.w.st.invalids.length,0);assert.equal(r.w.st.gets,1);
+ const r2=rig({fail:{rate429:3}});await r2.c.tick();assert.equal(r2.w.st.invalids.length,0);assert.equal(r2.w.st.gets,1);});
+test('1.1.0 만료 5분 전에만 다시 GET(매 조회마다 GET 안 함 · 곧 만료 토큰을 또 주면 1분에 1번까지)',async()=>{const r=rig({worker:{ttlMs:60*60000}});await r.c.tick();assert.equal(r.w.st.gets,1);
+ const exp=r.c.broker.cur.expiresAt;let n=0;while(r.now()+90000<exp-5*60000){r.adv(60000);await r.c.tick();n++;}assert.ok(n>=45);assert.equal(r.w.st.gets,1,n+'회차 동안 GET 1번');
+ r.set(exp-5*60000+1000);await r.c.tick();assert.equal(r.w.st.gets,2,'만료 5분 전 다시 GET(목 Worker 는 같은 토큰)');
+ r.adv(30000);await r.c.tick();assert.equal(r.w.st.gets,2,'1분 안 또 GET 안 함');r.adv(31000);await r.c.tick();assert.equal(r.w.st.gets,3);assert.equal(r.nh.st.token,0);
+ r.adv(5*60000);await r.c.tick();assert.ok(r.w.st.gets<=5);assert.ok(r.c.broker.cur.expiresAt>r.now()+50*60000,'만료 뒤 Worker 새 토큰 '+[(r.c.broker.cur.expiresAt-r.now())/1000,r.w.st.gets,r.nh.st.minted]);assert.equal(r.nh.st.token,0);});
+test('1.1.0 로그·하트비트·스냅샷에 토큰·해시·CF 비밀 없음(여러 흐름) · 로거가 64자 hex·JWT 가림',async()=>{
+ const r=rig({fail:{tok400:1,auth401:0}});await r.c.tick();r.adv(61000);r.nh.st.auth401=1;await r.c.tick();noSecrets(r);
+ const r2=rig({now:NIGHT,worker:{mode:'net'}});await r2.c.tick();r2.w.st.mode='ok';r2.adv(60000);await r2.c.tick();noSecrets(r2,(await r2.c.diag()).join('\n'));
+ const out=[];const log=makeLogger(ENV(tmp()),l=>out.push(l));const h=sha256('x');log('INFO',`h=${h} jwt=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghij cf=${CF_SECRET}`);
+ assert.ok(!out[0].includes(h)&&!out[0].includes('eyJhbGci')&&!out[0].includes(CF_SECRET),out[0]);});
+test('1.1.0 NH_TOKEN_URL 비었음(또는 CF 값 비었음·여기에_붙여넣기) → 설정 필요: 나무·Worker 호출 0 · 30분마다 경고·상태 보고',async()=>{
+ for(const env of [{NH_TOKEN_URL:''},{NH_TOKEN_CF_CLIENT_ID:'여기에_붙여넣기'},{NH_TOKEN_CF_CLIENT_SECRET:''}]){for(const now of [MKT,NIGHT]){const r=rig({now,env});
+  const o=await r.c.tick();assert.equal(o.idle,true);r.adv(60000);await r.c.tick();
+  assert.equal(r.nh.st.calls.length,0,'나무 호출 0');assert.equal(r.nh.st.token,0);assert.equal(r.w.st.gets,0);
+  const w=r.lines.filter(l=>/설정 필요/.test(l));assert.equal(w.length,1);assert.match(w[0],/WARN 설정 필요: \.env (NH_TOKEN_URL|NH_TOKEN_CF_CLIENT_ID|NH_TOKEN_CF_CLIENT_SECRET) 비어 있음 → 나무 조회·토큰 발급 안 함\(장중·장 밖 모두\)/);
+  assert.equal(r.sb.S.beats.length,1);assert.equal(r.sb.S.beats[0].lastError,'NH_TOKEN_CONFIG_MISSING');
+  r.adv(30*60000);await r.c.tick();assert.equal(r.lines.filter(l=>/설정 필요/.test(l)).length,2);assert.equal(r.sb.S.beats.length,2);
+  const d=(await r.c.diag()).join('\n');assert.match(d,/NH 토큰 설정 필요 · \.env .* 비어 있음 → 나무 조회 안 함/);assert.equal(r.nh.st.calls.length,0);
+  await assert.rejects(r.c.backfill('2026-12-21','2026-12-22'),/NH_TOKEN_CONFIG_MISSING/);}}
+ assert.throws(()=>loadConfig({...ENV(tmp()),NH_TOKEN_URL:'http://cv.example.test/api/kr/nhtoken'}),/CONFIG_NH_TOKEN_URL/);
+ assert.throws(()=>loadConfig({...ENV(tmp()),NH_TOKEN_URL:'https://cv.example.test/other'}),/CONFIG_NH_TOKEN_URL/);
+ assert.throws(()=>loadConfig({...ENV(tmp()),NH_TOKEN_CF_CLIENT_SECRET:'a b'}),/CONFIG_NH_TOKEN_CF/);
+ assert.equal(loadConfig({...ENV(tmp()),NH_TOKEN_URL:WURL+'/'}).tokenUrl,WURL);assert.equal(loadConfig(ENV(tmp())).tokenReady,true);});
+test('1.1.0 --diag: Worker 토큰 사용 · 출처·Worker 상태만 표시 · 장중 Worker 실패면 자체 발급 안 함',async()=>{
+ const r=rig({env:{NAMUH_ACCOUNT:'39'},fail:{acct:A39,accounts:[{acct_no:A39,acct_type:'01'}]}});const out=(await r.c.diag()).join('\n');
+ assert.match(out,/NH 토큰 출처 worker · Worker HTTP 200\n/);assert.match(out,/NH 토큰 출처 worker · 자체 발급 0번 · 요청 \d+건$/);assert.equal(r.nh.st.token,0);noSecrets(r,out);
+ const r2=rig({worker:{mode:403}});const o2=(await r2.c.diag()).join('\n');assert.match(o2,/NH 토큰 실패 · NHTOKEN_FORBIDDEN · Worker HTTP 403/);assert.equal(r2.nh.st.calls.length,0);
+ const r3=rig({worker:{mode:'net'}});const o3=(await r3.c.diag()).join('\n');assert.match(o3,/NH 토큰 실패 · NHTOKEN_UNREACHABLE · Worker HTTP net · Worker 연결 실패 · 장중/);assert.equal(r3.nh.st.token,0);
+ const r4=rig({now:NIGHT,worker:{mode:'net'}});const o4=(await r4.c.diag()).join('\n');assert.match(o4,/NH 토큰 출처 self · Worker HTTP net/);assert.equal(r4.nh.st.token,1);});
+test('1.1.0 백필: Worker 403 이면 바로 중단(자체 발급 없음)',async()=>{const r=rig({now:K('2026-12-30','22:00'),worker:{mode:403}});await assert.rejects(r.c.backfill('2026-12-28','2026-12-29',{delayMs:10}),e=>e.code==='NHTOKEN_FORBIDDEN');assert.equal(r.nh.st.token,0);});
+test('1.1.0 소스: nhtoken.mjs 에 주문 경로·나무 주소 없음(나무는 issuer 로만)',()=>{const src=fs.readFileSync(new URL('../src/nhtoken.mjs',import.meta.url),'utf8');
+ assert.ok(!/cashBuy|cashSell|creditBuy|creditSell|shortSell|reservedOrder|\/order\/v1\/|nhplug/.test(src.replace(/\/\/.*$/mg,'')));});

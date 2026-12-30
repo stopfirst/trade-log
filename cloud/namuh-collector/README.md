@@ -1,4 +1,41 @@
-# 나무증권 클라우드 수집기 (매매일지 v173 '국내 주식' · 수집기 1.0.3)
+# 나무증권 클라우드 수집기 (매매일지 v173 '국내 주식' · 수집기 1.1.0)
+
+## 1.1.0 (2026-12-30) — NH 접근 토큰은 chart-viewer Worker 한 곳에서
+같은 앱키(앱키당 유효 토큰 1개)를 Worker 와 수집기가 따로 발급하면 서로 무효화(IGW40043)되어 12/30 10시대 한국 시세가 끊겼습니다.
+이제 **Worker 가 유일한 발급처**이고 수집기는 Worker 에서 토큰을 받습니다(계약: chart-viewer `docs/NH_TOKEN.md`).
+- **받기**: `GET NH_TOKEN_URL` (헤더는 `CF-Access-Client-Id`·`CF-Access-Client-Secret` 만 — 쿠키·Origin·Sec-Fetch 없음, 3xx 는 따라가지 않고 오류, 20초 타임아웃).
+  시작할 때 1번, `expires_at` 5분 전에 1번. 그 사이는 메모리 + `/var/lib/namuh-collector/token.json`(600, `source` worker/self) 재사용.
+- **무효 알리기**: 나무가 **401, 또는 400/403 + IGW40043** 일 때만 `POST NH_TOKEN_URL/invalid {"token_hash":…}` — 그 토큰에 1번, 전체 1분에 1번. 429·네트워크·5xx·그 밖 오류엔 안 부름.
+  응답 `renewed:true/false` → 받은 토큰으로 실패 요청 1번만 다시 · `still_valid:true` → 이번 회차만 오류, 다음 회차 같은 토큰(다시 안 알림) · `503 token_cooldown` → `retry_after_sec` 뒤 GET · `503 rate/probe/token_busy` → 1분 뒤 GET · `400`·`403` → 로그 한 줄, 자체 발급 안 함.
+- **예비 자체 발급**(앱키·시크릿 사용): 평일 **08:20–16:00 KST 금지**(계약 08:30 + 장 전에 자체 토큰을 버리는 10분 여유, 휴장 평일도), 그 밖 시간에 Worker 가 **연결 실패·타임아웃·5xx**(알려진 503 token_cooldown·rate·probe·token_busy 제외)일 때만, **10분에 1번**, `source=self`.
+  자체 토큰은 Worker 에 알리지 않고(invalid 안 부름), 들고 있는 동안 매 회차 Worker GET 을 먼저 시도해 200 이면 버림. 평일 08:20 에 자체 토큰을 들고 있으면 버리고 Worker GET.
+  Worker 에 닿지 않아도 아직 안 끝난 캐시 토큰(Worker 것)이 있으면 발급 없이 그것을 씀.
+- 1.0.2 의 'IGW40043 마다 자체 재발급'은 없앰.
+- **`NH_TOKEN_URL`·`NH_TOKEN_CF_CLIENT_ID`·`NH_TOKEN_CF_CLIENT_SECRET` 중 하나라도 비었으면(또는 `여기에_붙여넣기`) '설정 필요'**: 장중·장 밖 모두 나무를 부르지 않고(자체 발급도 안 함) 30분마다 경고 한 줄 + 상태 보고(`lastError NH_TOKEN_CONFIG_MISSING`). 프로세스는 살아 있음(재시작 반복 없음).
+- 토큰 값·해시는 로그·상태 보고·Supabase 에 남지 않음. 상태 보고에는 `tokenSource`(worker/self)·`tokenWorker`(Worker 마지막 HTTP 상태)·`tokens`(자체 발급 횟수)만.
+- `--diag` 도 Worker 토큰을 씀(장중 자체 발급 금지 같음) · `NH 토큰 출처 worker · Worker HTTP 200` 줄.
+
+### 사용자 할 일 (Cloudflare 대시보드 · 값은 채팅·GitHub 에 쓰지 말 것)
+1. Zero Trust → Access → Service credentials → Service Tokens → **Create Service Token**, 이름 `namuh-collector`, Non-expiring(또는 1년). Client ID·Secret 을 바로 복사(한 번만 보임).
+2. Zero Trust → Access → Applications → chart-viewer 앱 → Policies: martin-alert 토큰이 있는 **Service Auth** 정책에 Include → Service Token → `namuh-collector` 추가.
+3. Workers & Pages → chart-viewer → Settings → Variables and Secrets → Add → **Type: Secret**, 이름 `ALLOWED_NHTOKEN_CLIENT_ID`, 값 = 1번 Client ID(`….access`).
+
+### Lightsail 업데이트
+```
+curl -fsSL https://raw.githubusercontent.com/stopfirst/trade-log/main/cloud/namuh-collector/install.sh | sudo bash
+sudo nano /opt/namuh-collector/.env
+sudo systemctl restart namuh-collector
+sudo journalctl -u namuh-collector -n 30 --no-pager
+```
+업데이트 스크립트가 `.env` 끝에 아래 3줄이 없으면 덧붙이고(기존 줄은 그대로), 두 값이 `여기에_붙여넣기` 인 동안 수집기를 멈춰 둡니다. nano 에서 두 값만 채우세요:
+```
+NH_TOKEN_URL=https://chart-viewer.stopfirst-cv.workers.dev/api/kr/nhtoken
+NH_TOKEN_CF_CLIENT_ID=<1번 Client ID, ….access>
+NH_TOKEN_CF_CLIENT_SECRET=<1번 Client Secret>
+```
+기대 로그: `나무 수집기 v1.1.0 시작 · … · NH 토큰 Worker(chart-viewer.stopfirst-cv.workers.dev) · …` → `NH 토큰 Worker 에서 받음(source=worker · 만료 … KST)`.
+Worker 403 이면 `NH 토큰: Worker HTTP 403 — Cloudflare Access 서비스 토큰(NH_TOKEN_CF_CLIENT_ID/SECRET)·chart-viewer Service Auth 정책·Worker ALLOWED_NHTOKEN_CLIENT_ID 확인 · 자체 발급 안 함`,
+302 면 `NH 토큰: Worker 가 리다이렉트(HTTP 302, Access 로그인 페이지) — …`.
 
 ## 1.0.3 (2026-12-30)
 - **`NAMUH_ACCOUNT` 에 `앞자리*끝자리` 지정 추가** — 끝자리가 같은 서로 다른 계좌가 둘 이상일 때(예: 끝자리 39 계좌 2개) `NAMUH_ACCOUNT=20101*39`(또는 `201-01*39`, 하이픈·공백 무시)처럼 계좌번호 앞자리와 끝자리로 고름(숫자 번호가 앞자리로 시작하고 끝자리로 끝나는 계좌). 전체 번호·끝자리 지정은 그대로. 고른 방식은 로그·`--diag` 선택 줄에 `앞자리+끝자리` 로 표시(목록에 앞자리는 안 보임).
@@ -28,8 +65,7 @@
 매매일지 앱의 **국내 주식** 일지(`?journal=namuh`)는 로그인 상태에서 그 행을 읽어 미국 주식(키움) 일지와 같은 방식으로 반영합니다.
 
 쓰는 API (필드명은 nhplug `llms-full.txt`, API명세서 261218 기준)
-- `POST /oauth2/token` — 접근 토큰(24시간). **파일 캐시**(`/var/lib/namuh-collector/token.json`, 권한 600)해서 재사용하고,
-  새로 받는 경우는 캐시 없음·만료·**토큰 거부**(401, 또는 400/403 `IGW40043` 등 토큰 코드) 뿐입니다(재발급마다 나무가 보안 알림을 보냄). 토큰 거부 뒤 재발급은 10분에 한 번까지, **429**(유량)는 같은 토큰으로 기다렸다 다시.
+- 접근 토큰: **1.1.0 부터 chart-viewer Worker `GET /api/kr/nhtoken`** 에서 받음(위 1.1.0). `POST /oauth2/token` 은 예비 자체 발급(장 밖·Worker 에 닿지 않을 때·10분에 1번)에만. **429**(유량)는 같은 토큰으로 기다렸다 다시.
 - `POST /n2/acctinfo` — 계좌 목록에서 운영 계좌(`acct_type` **01** 일반 · **02** 주문대리인) 선택(여러 개면 `.env` `NAMUH_ACCOUNT` 끝자리·전체 번호·`앞자리*끝자리`, 비면 첫 01).
 - `POST /krstock/inquiry/v1/dailyOrderExecution` — 주문일별 체결(HTS 8110, 과거 1년, 응답 헤더 `cts`·`cts_flag` 연속조회).
 - `POST /common/inquiry/v1/periodPnlDetail` — 주문일·종목별 실현손익·매매수수료·매매세금(HTS 8224, 국내 `fc_sec_trd_nat_cd=000`·`cur_cd=KRW`).
@@ -46,7 +82,7 @@
 - 계좌 기준액 = 잔고조회 **순자산금액**(`nas_amt`), 없으면 주식 평가금액 + D+2 예수금.
 - 장 마감 잔액: 평일 **20:10 KST** 이후 첫 회차에 `nh_push_balance` → `nh_days`(하루 첫 값만). 끄기 `NH_CLOSE_DISABLED=1`.
 - Supabase 쓰기: Publishable key + 수집기 토큰(`kwc_…` 형식, 국내 주식 일지 설정에서 만듦 — 키움 수집기 토큰과 **따로**)으로 `nh_push`·`nh_heartbeat`·`nh_push_balance` RPC만. service_role 키 거부.
-- 나무 앱키·시크릿·계좌번호는 이 서버 `/opt/namuh-collector/.env`에만(스냅샷에는 계좌번호 해시 16자리만).
+- 나무 앱키·시크릿·계좌번호·Cloudflare 서비스 토큰은 이 서버 `/opt/namuh-collector/.env`에만(스냅샷에는 계좌번호 해시 16자리만).
 
 ## 설치 (Lightsail 브라우저 SSH)
 먼저 Supabase SQL Editor에서 `cloud/namuh1.sql`을 실행하고, 앱 국내 주식 일지 → 설정 → 나무증권 클라우드 수집 → **수집기 토큰 만들기**로 3줄을 복사해 두세요.
@@ -72,7 +108,7 @@ sudo systemctl start namuh-collector
 - 1회 점검: `sudo systemctl stop namuh-collector && sudo -u nhcollector env NAMUH_STATE_DIR=/var/lib/namuh-collector node --env-file=/opt/namuh-collector/.env /opt/namuh-collector/src/collector.mjs --once ; sudo systemctl start namuh-collector`
 - 멈춤 `sudo systemctl disable --now namuh-collector`
 - 계좌 바꾸기: 앱 국내 주식 설정에서 토큰 해제 → (필요하면 SQL `select public.nh_clear_snapshots();` 로그인 상태에서) → 새 토큰.
-- 테스트(개발): `node --test tests/*.test.mjs` (모의 나무 API) · SQL `node tests/namuh1-sql.pglite.mjs ..` (@electric-sql/pglite 필요)
+- 테스트(개발): `node --test tests/*.test.mjs` (모의 나무 API·모의 Worker, `nhtoken-http` 는 로컬 https 목 서버·openssl) · SQL `node tests/namuh1-sql.pglite.mjs ..` (@electric-sql/pglite 필요)
 
 ## 확인 못 한 것(실제 계좌 호출 없이 문서·모의 데이터로만 만듦)
 - 응답이 0건일 때 `rsp_msg` 문구(‘조회할 내역이 없습니다’ 류로 판정), 매매구분명 값(‘현금매수’/‘매도’ 등 — ‘매수’·‘매도’ 글자로 판정).
