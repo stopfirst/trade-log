@@ -2,7 +2,7 @@
    node tests/namuh1-sql.pglite.mjs <cloud 폴더>   (@electric-sql/pglite 필요: NODE_PATH 또는 node_modules)
    (cloud.sql, kiwoom-collector.sql, lighter1.sql 를 먼저 적용해 실제 순서와 같게) */
 import {PGlite} from '@electric-sql/pglite';import fs from 'node:fs';import path from 'node:path';import os from 'node:os';import {createHash,randomBytes} from 'node:crypto';
-import {Collector,makeLogger} from '../src/collector.mjs';import {accountHash} from '../src/namuh.mjs';import {APPKEY,APPSECRET,ACCT,server} from './mock.mjs';
+import {Collector,makeLogger} from '../src/collector.mjs';import {accountHash} from '../src/namuh.mjs';import {APPKEY,APPSECRET,ACCT,server,worker,CF_ID,CF_SECRET} from './mock.mjs';
 const C=process.argv[2];if(!C){console.error('usage: node tests/namuh1-sql.pglite.mjs <cloud dir>');process.exit(2);}
 const read=f=>fs.readFileSync(path.join(C,f),'utf8');
 const U1='11111111-1111-1111-1111-111111111111',U2='22222222-2222-2222-2222-222222222222';
@@ -55,9 +55,13 @@ const sbFetch=async(url,init)=>{const name=url.split('/rpc/')[1];const b=JSON.pa
 const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const nh=server({});const fetcher=(url,init)=>{if(String(url).includes('supabase.co'))return sbFetch(url,init);if(init&&init.body){try{const b=JSON.parse(init.body);if(b.Input_0&&b.Input_0.orr_dt===today.replaceAll('-',''))init={...init,body:JSON.stringify({Input_0:{...b.Input_0,orr_dt:'20261228'}})};}catch{}}return nh.fetcher(url,init);};
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'nhsql-'));
-const ENV={SUPABASE_URL:'https://abcd.supabase.co',SUPABASE_KEY:'sb_publishable_xyz123',NH_COLLECTOR_TOKEN:T1,NAMUH_APPKEY:APPKEY,NAMUH_APPSECRET:APPSECRET,NAMUH_STATE_DIR:dir,NH_CLOSE_DISABLED:'1'}; // 평일 20:10 이후 실행해도 tick 이 마감 잔액을 먼저 넣지 않게(아래 직접 저장 검사)
-const col=new Collector(ENV,{fetcher,sleep:async()=>{},log:makeLogger(ENV,()=>{})});
+const ENV={SUPABASE_URL:'https://abcd.supabase.co',SUPABASE_KEY:'sb_publishable_xyz123',NH_COLLECTOR_TOKEN:T1,NAMUH_APPKEY:APPKEY,NAMUH_APPSECRET:APPSECRET,NAMUH_STATE_DIR:dir,NH_CLOSE_DISABLED:'1',NH_TOKEN_URL:'https://cv.example.test/api/kr/nhtoken',NH_TOKEN_CF_CLIENT_ID:CF_ID,NH_TOKEN_CF_CLIENT_SECRET:CF_SECRET}; // 평일 20:10 이후 실행해도 tick 이 마감 잔액을 먼저 넣지 않게(아래 직접 저장 검사)
+const wk=worker(nh,{now:Date.now}); // 1.1.0: 토큰은 목 Worker 에서
+const col=new Collector(ENV,{fetcher,sleep:async()=>{},log:makeLogger(ENV,()=>{}),wfetch:wk.wfetch});
 const r1=await col.tick();ok(r1.orders===3&&r1.realized===1,'수집기 한 회차: 주문 3 · 실현 1종목');
+ok(nh.st.token===0&&wk.st.gets===1,'1.1.0 토큰은 Worker GET 1번 · 자체 발급 0');
+{const li=(await db.query(`select last_info from public.nh_collector where token_hash=$1`,[hash(T1)])).rows[0]?.last_info;const t=JSON.stringify(li);
+ ok(li&&li.tokenSource==='worker'&&li.tokenWorker==='200'&&!t.includes('wtok')&&!/[0-9a-f]{64}/.test(t),'1.1.0 상태 보고(last_info): 토큰 출처·Worker 상태만, 토큰·해시 없음');}
 const snap=(await as(U1,'select snapshot from public.nh_snapshots where order_date=$1::date',[today]))[0];
 ok(snap&&snap.snapshot.source==='namuh'&&snap.snapshot.account===accountHash(ACCT),'앱(U1): 스냅샷 읽힘');
 ok((await as(U2,'select count(*)::int n from public.nh_snapshots'))[0].n===0,'다른 사용자(U2): 0 (RLS)');
