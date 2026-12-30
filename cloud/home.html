@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-oNKXyq8jJ6qK00PjXhZFrbNp2fT7ZuDKWpnCINA78cA='; style-src 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; connect-src https://*.supabase.co https://scanner.tradingview.com; base-uri 'none'; form-action 'none'; object-src 'none'"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#182a2e" data-v="v191-home"><title>전체 · 트레이딩 저널</title>
+<html lang="ko"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-cY+z6HK0Ff6dPBTB7opFkVI5Wsybvmb5HhCYFl86jeg='; style-src 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; connect-src https://*.supabase.co https://scanner.tradingview.com; base-uri 'none'; form-action 'none'; object-src 'none'"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#182a2e" data-v="v192-home"><title>전체 · 트레이딩 저널</title>
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png">
 <style>
 :root{--bg:#f3f5f7;--card:#fff;--ink:#1b2d35;--muted:#7b8992;--line:#e4e9ed;--nav:#182a2e;--accent:#187f72;--red:#c65363;--amber:#b28439;--sans:-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif;--mono:ui-monospace,SFMono-Regular,Consolas,'Noto Sans KR',monospace}
@@ -93,11 +93,12 @@ function v188Stable(cur){return cur==='USDC'||cur==='USDT';}
 function v188Px(v,cur){if(!Number.isFinite(v))return '—';if(v188Stable(cur))return v23Px(v)+' '+cur;return v182Px(v,cur);}
 function v191Unit(m,n){if(m.scope==='US'||m.scope==='NAMUH')return '주';const s=String(n||''),b=s.includes(':')?s.slice(s.lastIndexOf(':')+1):s;return /^[A-Za-z0-9]{1,6}$/.test(b)?' '+b:'개';}
 function v191Qty(m,o){const q=Number(o.q);if(!Number.isFinite(q))return esc(String(o.q??'—'));return esc(Math.abs(q).toLocaleString('en-US',{maximumFractionDigits:6})+v191Unit(m,o.n));}
-function v191Stop(o,d,used){if(o&&Object.prototype.hasOwnProperty.call(o,'st')){const v=o.st==null?NaN:Number(o.st);return Number.isFinite(v)&&v>0?{v}:{none:true};}
+/* v192-home: 스톱 주문이 만료·취소돼 현재 스탑이 빈 국내 보유(요약 open[].sx 또는 heat 행 exp) → '스탑 없음(만료)' */
+function v191Stop(o,d,used){if(o&&Object.prototype.hasOwnProperty.call(o,'st')){const v=o.st==null?NaN:Number(o.st);return Number.isFinite(v)&&v>0?{v}:{none:true,exp:!!o.sx};}
  const H=d&&d.heat&&Array.isArray(d.heat.rows)?d.heat.rows:null;if(!H)return null;const k=String(o.n||'').toUpperCase(),sd=o.s==='short'?'short':'long';
- const i=H.findIndex((r,j)=>r&&!used.has(j)&&String(r.n||'').slice(0,24).toUpperCase()===k&&(r.s==='short'?'short':'long')===sd);if(i<0)return null;used.add(i);const v=H[i].stop==null?NaN:Number(H[i].stop);return Number.isFinite(v)&&v>0?{v}:{none:true};}
+ const i=H.findIndex((r,j)=>r&&!used.has(j)&&String(r.n||'').slice(0,24).toUpperCase()===k&&(r.s==='short'?'short':'long')===sd);if(i<0)return null;used.add(i);const v=H[i].stop==null?NaN:Number(H[i].stop);return Number.isFinite(v)&&v>0?{v}:{none:true,exp:!!H[i].exp};}
 function v191Ops(m,d){const O=(Array.isArray(d.open)?d.open:[]).filter(o=>o&&typeof o==='object'),used=new Set();const show=O.slice(0,3);
- let h=show.map(o=>{const st=v191Stop(o,d,used);const sp=!st?'':st.none?'<small class="st no">스탑 없음</small>':`<small class="st">스탑 ${esc(v188Px(st.v,m.cur))}</small>`;
+ let h=show.map(o=>{const st=v191Stop(o,d,used);const sp=!st?'':st.none?(st.exp?'<small class="st no" title="스톱 주문 만료·취소 — 살아 있는 스톱 없음">스탑 없음(만료)</small>':'<small class="st no">스탑 없음</small>'):`<small class="st">스탑 ${esc(v188Px(st.v,m.cur))}</small>`;
   return `<li class="op"><span>${esc(o.n)} · ${o.s==='short'?'숏':'롱'}</span><span><b>${v191Qty(m,o)}</b>${sp}${o.risk!=null?'<small class="rk"> · 위험 '+esc(fmt(o.risk,m.cur))+'</small>':''}</span></li>`;}).join('');
  const N=Math.max(Number(d.openN)||0,O.length),more=N-show.length;if(h&&more>0)h+=`<li class="more"><span>+${more}개 더</span><span>일지에서 보기</span></li>`;return h;}
 function toKrw(v,cur){if(cur==='KRW')return v;return S.fx?v*S.fx.rate:NaN;}
@@ -128,7 +129,7 @@ function total(){const box=$('total');const rows=J.map(m=>({m,g:pick(m.scope)}))
 function render(){$('cards').innerHTML=J.map(card).join('');total();
  const any=J.some(m=>pick(m.scope));$('status').textContent=(S.logged?(S.noSql?'클라우드 요약 표가 없어요(home1.sql 실행 필요) · 이 기기 요약만':'클라우드 + 이 기기 요약'):'로그인 안 됨 · 이 기기 요약만(일지 설정에서 로그인하면 다른 기기 것도)')+(any?'':' · 일지를 한 번씩 열면 요약이 생겨요')+' · 카드를 누르면 그 일지로';
  $('clock').textContent=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date())+' KST';}
-window.homeDebug=()=>({ver:'v191-home',v191:!V191OFF,lighter:v181Show(),logged:S.logged,noSql:S.noSql,cloud:Object.keys(S.cloud),local:J.filter(m=>{try{return !!localStorage.getItem('tj-v174-sum:'+m.scope);}catch{return false;}}).map(m=>m.scope),fx:S.fx,fxErr:S.fxErr,cloudErr:S.cloudErr,n:{...S.n},
+window.homeDebug=()=>({ver:'v192-home',v191:!V191OFF,lighter:v181Show(),logged:S.logged,noSql:S.noSql,cloud:Object.keys(S.cloud),local:J.filter(m=>{try{return !!localStorage.getItem('tj-v174-sum:'+m.scope);}catch{return false;}}).map(m=>m.scope),fx:S.fx,fxErr:S.fxErr,cloudErr:S.cloudErr,n:{...S.n},
  cards:J.map(m=>{const g=pick(m.scope);if(!g)return {scope:m.scope,none:true};const c=calc(m,g);return {scope:m.scope,src:g.src,today:c.today,t:c.t,w:c.w,m:c.m,tr:c.tr,acct:c.acct,lim0:c.lim[0]||null};})});
 render();Promise.all([loadCloud(),loadFx()]).then(render,render);setInterval(()=>{render();},60000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){Promise.all([loadCloud(),loadFx()]).then(render,render);}});
