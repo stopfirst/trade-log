@@ -1,4 +1,12 @@
-# 나무증권 클라우드 수집기 (매매일지 v173 '국내 주식' · 수집기 1.1.2)
+# 나무증권 클라우드 수집기 (매매일지 v173 '국내 주식' · 수집기 1.1.3)
+
+## 1.1.3 (2026-12-30)
+- **스톱지정가(호가유형 16) 주문 → 일지 스탑**: 주문체결조회를 체결(`ost_cns_dit 1`)에 더해 전체(`0`)로 한 번 더 읽고, 호가유형명에 '스톱'이 든 주문만 주문 행으로 더함(이미 있는 주문번호·취소·거부·일반 지정가 미체결은 안 더함).
+  그 주문 행에 `stopPrice`·`stopPriceSource`·`stopKind: stop_limit`·`orderType`·`limitPrice` — 키움 수집기 1.4.0 의 미국 STOP 과 같은 칸이라 앱(v169·v172 '최초 손절' 채우기)이 그대로 받음(새 SQL·앱 수정 없음).
+  가격: 나무 주문체결조회 명세에 정지조건가(`sop_cnd_pr`) 칸이 없어 **주문가격 `orr_pr`(스톱지정가의 지정가)** 를 씀(`stopPriceSource: orr_pr`, 스냅샷 경고 1줄). 이름에 sop·stop·cnd 가 든 가격 칸이 실제로 오면 그 값이 우선.
+  전체 조회가 실패해도 체결 스냅샷은 그대로 올림(WARN 1줄). 끄기 `NH_STOPS_DISABLED=1`. 장중 로그 줄에 `· 스톱 n`(미체결 스톱 주문 수).
+- `--diag` 에 **주문체결조회(오늘, 한국 날짜)**: 전체·체결·미체결 행 수, 행마다 호가유형·매매구분·주문수량@주문가격·미체결·취소·체결·종목코드 모양·주문시장(스톱 먼저, 20행) · 정지조건가처럼 보이는 칸 이름=값 · 명세 밖 칸 이름 · `→ 앱으로 보낼 미체결 스톱지정가 매도 n건 · 스톱 가격 출처 …`. 종목명·계좌·주문번호는 안 나옴.
+- 메모·직접 넣은 스탑은 앱이 안 덮음(앱 v169: 최초 손절이 비어 있을 때만, 한 번 채운 뒤 지우면 다시 안 채움, 손실 쪽 스톱만).
 
 ## 1.1.2 (2026-12-30)
 - 당일 매수 보유(미결제) 누락 고침: 보유 수량 = 잔량수량 `rsdl_qty`>0 이면 그것, 아니면 `itg_bnc_qty`>0(미결제수량 `ny_stl_qty` 는 안 씀 — 오늘 사서 다 판 종목도 양수). 12/30 실제 `--diag` 기준 · 보유 0 WARN 에 '그중 평가액 있음 n' 추가.
@@ -40,7 +48,7 @@ NH_TOKEN_URL=https://chart-viewer.stopfirst-cv.workers.dev/api/kr/nhtoken
 NH_TOKEN_CF_CLIENT_ID=<1번 Client ID, ….access>
 NH_TOKEN_CF_CLIENT_SECRET=<1번 Client Secret>
 ```
-기대 로그: `나무 수집기 v1.1.1 시작 · … · NH 토큰 Worker(chart-viewer.stopfirst-cv.workers.dev) · …` → `NH 토큰 Worker 에서 받음(source=worker · 만료 … KST)`.
+기대 로그: `나무 수집기 v1.1.3 시작 · … · NH 토큰 Worker(chart-viewer.stopfirst-cv.workers.dev) · …` → `NH 토큰 Worker 에서 받음(source=worker · 만료 … KST)`.
 Worker 403 이면 `NH 토큰: Worker HTTP 403 — Cloudflare Access 서비스 토큰(NH_TOKEN_CF_CLIENT_ID/SECRET)·chart-viewer Service Auth 정책·Worker ALLOWED_NHTOKEN_CLIENT_ID 확인 · 자체 발급 안 함`,
 302 면 `NH 토큰: Worker 가 리다이렉트(HTTP 302, Access 로그인 페이지) — …`.
 

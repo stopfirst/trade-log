@@ -5,7 +5,7 @@ import {createHash} from 'node:crypto';
 import {readFile,writeFile,rename,mkdir,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 
-export const VERSION='1.1.2';
+export const VERSION='1.1.3';
 export const BASE='https://api.nhplug.com:8443';
 export const MASTER_URL='https://www.nhplug.com/instruments/m_new_stock.mst';
 export const MIN=60000,DAY=86400000;
@@ -69,6 +69,17 @@ export function sellTaxBp(mk,rates){return mk==='ETF'?0:mk==='KOSPI'?rates.kospi
 
 /* ---------- 정규화: 응답 행 → 일지 스냅샷 행 ---------- */
 export function sideOf(nm){const s=String(nm||'');if(/매수/.test(s))return '매수';if(/매도/.test(s))return '매도';return null;}
+/* 1.1.3: 스톱지정가(호가유형 16) 주문 → 주문 행에 stopPrice(앱 v169·v172 '키움 STOP → 최초 손절' 경로가 그대로 읽음).
+   나무 주문체결조회 Output_0 명세에는 정지조건가(sop_cnd_pr) 칸이 없음 → 이름에 sop·stop·cnd 가 든 가격 칸이 실제로 오고 0보다 크면 그 값(출처 = 칸 이름),
+   아니면 주문가격 orr_pr(스톱지정가의 지정가, 출처 'orr_pr'). 취소·거부 주문에는 안 붙임 */
+export const STOP_KEY=/sop|stop|cnd/i;
+export function isStopRow(row){return /스톱|stop/i.test(String(row&&row.nmn_pr_tp_cd_nm||''));}
+export function stopCandidates(row){const out=[];if(!row||typeof row!=='object')return out;
+ for(const [k,v] of Object.entries(row)){if(!STOP_KEY.test(k)||/(_nm|_cd|_yn|_gb|_tp|_dit)$/i.test(k))continue;const d=dec(v);if(d!=null)out.push([k,d]);}return out;}
+export function stopInfo(row){if(!isStopRow(row))return null;
+ const c=stopCandidates(row).find(([,d])=>Number(d)>0);const lim=dec(row.orr_pr);
+ if(c)return {stopPrice:c[1],stopPriceSource:c[0],limitPrice:lim&&Number(lim)>0?lim:null};
+ if(lim&&Number(lim)>0)return {stopPrice:lim,stopPriceSource:'orr_pr',limitPrice:lim};return null;}
 /* 주식일별주문체결조회 Output_0 행 → 주문 행(키움 수집기 주문 행과 같은 모양 + name·venue·market). 매수/매도 아니면 null(정정·취소 표시 행 등) */
 export function normalizeOrder(row,date,names){
  checkDate(date);if(!row||typeof row!=='object'||Array.isArray(row))throw new NamuhError('NAMUH_SCHEMA_CHANGED','주문 행');
@@ -80,8 +91,11 @@ export function normalizeOrder(row,date,names){
  const status=rej?'거부 '+rej:q==='0'?(Number(can)>0?'취소':'미체결'):(Number(ny)>0?'부분체결':'체결');
  return {key:date+':'+sym+':'+orderId,orderDate:date,orderId,symbol:sym,name:names.get(sym)||txt(row.iem_nm)||sym,side,currency:'KRW',
   orderQuantity:dec(row.orr_qty),reportedQuantity:q,reportedPrice:q==='0'?null:px,remaining:ny,status,reportedTime:null,granularity:'order_snapshot',fee:null,executionId:null,executionDate:null,timeZone:null,
-  venue:txt(row.rmt_mkt_cd,3)||null,market:txt(row.orr_mkt_cd_nm,20)||null,credit:txt(row.cfd_lon_cd,2)||null,originalOrderId:dec(row.org_itg_orr_no)&&dec(row.org_itg_orr_no)!=='0'?dec(row.org_itg_orr_no):null};
+  venue:txt(row.rmt_mkt_cd,3)||null,market:txt(row.orr_mkt_cd_nm,20)||null,credit:txt(row.cfd_lon_cd,2)||null,originalOrderId:dec(row.org_itg_orr_no)&&dec(row.org_itg_orr_no)!=='0'?dec(row.org_itg_orr_no):null,
+  ...stopFields(row,status)};
 }
+function stopFields(row,status){if(/^(취소|거부)/.test(status))return {};const s=stopInfo(row);if(!s)return {};
+ return {orderType:txt(row.nmn_pr_tp_cd_nm,30)||'스톱지정가',stopKind:'stop_limit',stopPrice:s.stopPrice,stopPriceSource:s.stopPriceSource,limitPrice:s.limitPrice};}
 /* 기간손익 상세 Output_0(주문일·종목·매매구분별) → 종목별 일별 실현 행(매도 행만 합침).
    reportedNet = 실현손익(rzt_pls_amt) 합, commission = 매매수수료(fc_sby_fee)+매입수수료(fc_phs_fee), tax = 매매세금(fc_sby_trd_tax).
    브로커가 세금·수수료 칸을 안 주면 추정(taxEstimated·feeEstimated 표시). 실현손익 칸이 없으면 매도금액 − 매입금액 − 비용으로 계산. */

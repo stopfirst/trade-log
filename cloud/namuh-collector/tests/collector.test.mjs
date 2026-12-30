@@ -114,7 +114,7 @@ test('1.0.1 자산현황조회도 실패 → 수집은 계속 · 계좌 금액 �
  assert.equal(r.lines.filter(l=>/자산현황 조회 실패/.test(l)).length,1);});
 
 test('1.0.2 토큰 거부 판정: 401 · 400/403 IGW 토큰 코드 · 토큰 무효/만료 메시지만(일반 400·IGW 유량 코드는 아님)',()=>{
- assert.equal(VERSION,'1.1.2');
+ assert.equal(VERSION,'1.1.3');
  assert.equal(invalidWorthy(401,null),true);assert.equal(invalidWorthy(400,'IGW40043'),true);assert.equal(invalidWorthy(403,'igw40043'),true);assert.equal(invalidWorthy(400,'IGW00001'),false);assert.equal(invalidWorthy(429,'IGW42902'),false);assert.equal(invalidWorthy(500,'IGW40043'),false);
  assert.equal(tokenRejected(401,null,''),true);assert.equal(tokenRejected(400,'IGW40043',''),true);assert.equal(tokenRejected(400,'igw00002',''),true);assert.equal(tokenRejected(403,'IGW00001',''),true);
  assert.equal(tokenRejected(400,'IGW49999','접근 토큰이 만료되었습니다'),true);assert.equal(tokenRejected(400,null,'Invalid access token'),true);
@@ -382,3 +382,49 @@ test('1.1.2 수집: 실제 3행 → 보유 1종목(tick.positions=1 → 로그 \
  const r=rig({fail:{balRows:D1230}});const o=await r.c.tick();assert.equal(o.positions,1);
  assert.equal(r.lines.filter(l=>/보유 0 —/.test(l)).length,0);const sn=r.sb.S.snaps.get('2026-12-28');assert.ok(sn);assert.equal(sn.positions.length,1);
  assert.deepEqual([sn.positions[0].symbol,sn.positions[0].quantity,sn.positions[0].averagePrice],['222222','100','77700']);noSecrets(r);});
+
+/* ================= 1.1.3: 스톱지정가(호가유형 16) 매도 → 주문 행 stopPrice(앱 v169·v172 최초 손절 경로) ================= */
+const O=(no,o)=>({itg_orr_no:no,orr_mkt_cd_nm:'거래소',org_itg_orr_no:0,iem_cd:'222222',iem_nm:'나종목',sby_dit_cd_nm:'현금매도',cfd_lon_cd:'00',nmn_pr_tp_cd_nm:'보통가',orr_cnd_dit_cd_nm:'없음',orr_qty:100,orr_pr:0,tot_cns_qty:0,cns_avg_uit_pr:0,cns_amt:0,cns_cnt:0,ny_cns_qty:0,can_qty:0,orr_mdi:'MTS',orr_rjt_rsn_cd_nm:'',rmt_mkt_cd:'KRX',sor_mkt_sli_yn:'N',...o});
+const S1230=[
+ O(201,{sby_dit_cd_nm:'현금매수',orr_pr:77700,tot_cns_qty:100,cns_avg_uit_pr:77700,cns_amt:7770000,cns_cnt:1}),            // 오늘 매수 체결
+ O(202,{nmn_pr_tp_cd_nm:'스톱지정가',orr_pr:77200,ny_cns_qty:100}),                                                       // 스톱지정가 매도 미체결 ← 이것
+ O(203,{orr_pr:79000,ny_cns_qty:100}),                                                                                      // 일반 지정가 매도 미체결(안 더함)
+ O(204,{nmn_pr_tp_cd_nm:'스톱지정가',orr_qty:50,orr_pr:76000,can_qty:50}),                                                 // 스톱 취소(안 더함)
+ O(206,{iem_cd:'035720',iem_nm:'카카오',orr_mkt_cd_nm:'코스닥',nmn_pr_tp_cd_nm:'스톱지정가',orr_qty:5,orr_pr:39000,tot_cns_qty:5,cns_avg_uit_pr:39000,cns_amt:195000,cns_cnt:1})]; // 발동·체결된 스톱
+const R1230=(o={})=>rig({now:K('2026-12-30','13:30'),...o,fail:{balRows:D1230,orders:{'20261230':o.rows||S1230}, ...(o.fail||{})}});
+test('1.1.3 normalizeOrder: 스톱지정가 → stopPrice(orr_pr, 출처 orr_pr) · 정지조건가 칸이 오면 그 값 우선 · 취소·거부·일반 지정가엔 없음',()=>{const N=new Map();
+ const a=normalizeOrder(S1230[1],'2026-12-30',N);
+ assert.deepEqual([a.side,a.status,a.remaining,a.reportedQuantity,a.reportedPrice,a.orderType,a.stopKind,a.stopPrice,a.stopPriceSource,a.limitPrice],['매도','미체결','100','0',null,'스톱지정가','stop_limit','77200','orr_pr','77200']);
+ const b=normalizeOrder({...S1230[1],sop_cnd_pr:'77,500.000'},'2026-12-30',N);assert.deepEqual([b.stopPrice,b.stopPriceSource,b.limitPrice],['77500','sop_cnd_pr','77200']);
+ const b0=normalizeOrder({...S1230[1],sop_cnd_pr:0},'2026-12-30',N);assert.deepEqual([b0.stopPrice,b0.stopPriceSource],['77200','orr_pr'],'정지조건가 0 → 주문가격');
+ for(const r of [S1230[0],S1230[2],S1230[3],{...S1230[1],orr_rjt_rsn_cd_nm:'잔고부족'}]){const x=normalizeOrder(r,'2026-12-30',N);assert.ok(!('stopPrice' in x),r.itg_orr_no+' '+x.status);}
+ assert.equal(normalizeOrder(S1230[4],'2026-12-30',N).stopPrice,'39000','발동·체결된 스톱도 표시(앱은 첫 STOP 만 씀)');});
+test('1.1.3 수집: 체결(1) + 전체(0) 조회 → 미체결 스톱지정가 매도만 더함(일반 지정가·취소 안 더함) · stopPrice 77200 · 경고 1줄 · 로그 \'스톱 1\' · 앱 검증 칸 그대로',async()=>{
+ const r=R1230();const o=await r.c.tick();const sn=r.sb.S.snaps.get('2026-12-30');assert.ok(sn);
+ assert.deepEqual(r.nh.st.oce.slice(0,4),['1','1','0','0'],'체결 2쪽 + 전체 2쪽(cts)');
+ assert.deepEqual(sn.orders.map(x=>x.orderId).sort(),['0000000201','0000000202','0000000206']);
+ const st=sn.orders.find(x=>x.orderId==='0000000202');assert.deepEqual([st.symbol,st.side,st.status,st.remaining,st.stopPrice,st.stopPriceSource,st.reportedQuantity],['222222','매도','미체결','100','77200','orr_pr','0']);
+ assert.ok(!('stopPrice' in sn.orders.find(x=>x.orderId==='0000000201')));
+ assert.ok(sn.warnings.some(w=>/스톱지정가 가격은 나무 주문가격\(지정가\)/.test(w)));
+ assert.equal(o.stops,1);assert.equal(o.orders,3);assert.match(fs.readFileSync(new URL('../src/collector.mjs',import.meta.url),'utf8'),/주문 \$\{r\.orders\}\$\{r\.stops\?' · 스톱 '\+r\.stops:''\}/,'main 로그 줄에 스톱 n');
+ /* 앱(kiwoom validate) 조건: key 중복 없음·orderDate 같음·매수/매도·reportedQuantity 0 이면 가격 null 허용 */
+ const keys=new Set(sn.orders.map(x=>x.key));assert.equal(keys.size,sn.orders.length);for(const x of sn.orders){assert.equal(x.orderDate,'2026-12-30');assert.ok(['매수','매도'].includes(x.side));assert.ok(Number(x.reportedQuantity)===0||Number(x.reportedPrice)>0);}
+ noSecrets(r);});
+test('1.1.3 같은 값이면 다시 안 보냄 · 스톱 가격 바뀌면(정정) 바로 전송',async()=>{const rows=S1230.map(x=>({...x}));const r=R1230({rows});await r.c.tick();const n=r.sb.S.pushes;
+ r.adv(60000);await r.c.tick();assert.equal(r.sb.S.pushes,n,'변경 없음');rows[1].orr_pr=77100;r.adv(60000);const o=await r.c.tick();assert.equal(o.changed,1);assert.equal(r.sb.S.snaps.get('2026-12-30').orders.find(x=>x.orderId==='0000000202').stopPrice,'77100');});
+test('1.1.3 전체(0) 조회 실패 → WARN 1줄 · 체결 스냅샷은 그대로 전송 · NH_STOPS_DISABLED=1 이면 전체 조회 안 함',async()=>{
+ const r=R1230({fail:{oceFail:['0']}});const o=await r.c.tick();assert.equal(o.orders,2);assert.equal(o.stops,0);assert.ok(r.sb.S.snaps.get('2026-12-30'));
+ assert.equal(r.lines.filter(l=>/WARN 주문 전체\(스톱지정가\) 조회 실패 · NAMUH_API_ERROR · 체결 수집은 계속/.test(l)).length,1);r.adv(60000);await r.c.tick();assert.equal(r.lines.filter(l=>/스톱지정가\) 조회 실패/.test(l)).length,1,'같은 이유 반복 안 씀');
+ const r2=R1230({env:{NH_STOPS_DISABLED:'1'}});const o2=await r2.c.tick();assert.ok(!r2.nh.st.oce.includes('0'));assert.equal(o2.stops,0);assert.equal(o2.orders,2);});
+test('1.1.3 기존 픽스처(12/28 체결만) 회귀: 주문 3개 그대로 · stopPrice 없음 · 스톱 경고 없음',async()=>{const r=rig();await r.c.tick();const sn=r.sb.S.snaps.get('2026-12-28');
+ assert.equal(sn.orders.length,3);assert.ok(sn.orders.every(x=>!('stopPrice' in x)));assert.ok(!sn.warnings.some(w=>/스톱/.test(w)));});
+test('1.1.3 --diag 주문체결조회: 전체·체결·미체결 행 수 · 스톱 먼저 행 요약 · 정지조건가 후보·명세 밖 칸 · 종목명·주문번호·계좌 없음',async()=>{
+ const rows=[...S1230.slice(0,1),{...S1230[1],sop_cnd_pr:77500,stop_efforn_gb:'1'},...S1230.slice(2)];const r=R1230({rows});const out=(await r.c.diag()).join('\n');
+ assert.match(out,/\n주문체결조회 2026-12-30 \(\/krstock\/inquiry\/v1\/dailyOrderExecution\) · 전체\(0\) 5행 · 체결\(1\) 2행 · 미체결\(2\) 2행\n/);
+ assert.match(out,/\n  주문#1 호가유형 스톱지정가 · 현금매도 · 주문 100주 @77200 · 미체결 100 · 취소 0 · 체결 0 · 종목코드 999999 · 주문시장 거래소\/KRX\n  주문#1  정지조건가 후보 sop_cnd_pr=77500\n  주문#1  명세 밖 칸: sop_cnd_pr,stop_efforn_gb\n/);
+ assert.match(out,/\n  주문#2 호가유형 스톱지정가 · 현금매도 · 주문 50주 @76000 · 미체결 0 · 취소 50 · 체결 0 · /);
+ assert.match(out,/\n  주문#4 호가유형 보통가 · 현금매수 · 주문 100주 @77700 · 미체결 0 · 취소 0 · 체결 100 · /);
+ assert.match(out,/\n→ 앱으로 보낼 미체결 스톱지정가 매도 1건 · 스톱 가격 출처 sop_cnd_pr\n/);
+ for(const x of ['나종목','카카오','0000000202','202 ','orr_mdi=','MTS',ACCT])assert.ok(!out.includes(x),x);noSecrets(r,out);
+ const r2=R1230();const o2=(await r2.c.diag()).join('\n');assert.match(o2,/→ 앱으로 보낼 미체결 스톱지정가 매도 1건 · 스톱 가격 출처 orr_pr\(주문가격 = 지정가\)/);
+ const r3=R1230({rows:[S1230[0]]});assert.match((await r3.c.diag()).join('\n'),/→ 미체결 스톱지정가 매도 없음 — 효력 발생 전 스톱 주문이 이 조회에 안 나오는 것일 수 있음/);});

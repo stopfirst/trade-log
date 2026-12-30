@@ -41,7 +41,10 @@ export function server({now,fail={}}={}){
   const body=JSON.parse(init.body||'{}'),I=body.Input_0||{};const cts=(init.headers||{}).cts||null;
   if(u.pathname==='/n2/acctinfo')return J({rsp_cd:'00000',rsp_msg:'정상처리 되었습니다.',cust_no:'123',Output_0:fail.accounts||[{acct_no:MOCK_ACCT,acct_type:'03'},{acct_no:ACCT,acct_type:'01'}]});
   if(I.act_no&&I.act_no!==(fail.acct||ACCT))return J({rsp_cd:'40001',rsp_msg:'계좌번호를 확인하세요.'});
-  if(u.pathname==='/krstock/inquiry/v1/dailyOrderExecution'){const rows=orders[I.orr_dt]||[];if(!rows.length)return J({rsp_cd:'00310',rsp_msg:'조회할 내역이 없습니다.'});
+  if(u.pathname==='/krstock/inquiry/v1/dailyOrderExecution'){/* 1.1.3: fail.orders = 날짜별 행 바꾸기 · ost_cns_dit 1 체결(총체결>0) · 2 미체결(미체결>0) · 0/없음 전체 */
+   st.oce=st.oce||[];st.oce.push(I.ost_cns_dit??'');const k=String(I.ost_cns_dit??'0');
+   if(fail.oceFail&&fail.oceFail.includes(k))return J({rsp_cd:'99',rsp_msg:'처리 중 오류가 발생했습니다'});
+   const rows=((fail.orders||orders)[I.orr_dt]||[]).filter(r=>k==='1'?Number(r.tot_cns_qty)>0:k==='2'?Number(r.ny_cns_qty)>0:true);if(!rows.length)return J({rsp_cd:'00310',rsp_msg:'조회할 내역이 없습니다.'});
    /* 2쪽으로 나눔: 첫 쪽 2행 + cts */
    if(!cts)return J({rsp_cd:'00000',rsp_msg:'조회가 완료되었습니다.',Output_0:rows.slice(0,2)},200,{cts:'NEXT1',cts_flag:'Y'});
    return J({rsp_cd:'00000',rsp_msg:'조회가 완료되었습니다.',Output_0:rows.slice(2)},200,{cts:'',cts_flag:'N'});}
