@@ -1,7 +1,9 @@
-// 나무증권 클라우드 수집기 1.1.5 (매매일지 v173 '국내 주식' 일지). Lightsail 에서 systemd 로 돌며
+// 나무증권 클라우드 수집기 1.1.6 (매매일지 v173 '국내 주식' 일지). Lightsail 에서 systemd 로 돌며
 // 나무 Open API 조회 전용 경로(주문체결 조회·잔고·기간손익 상세·계좌 목록)만 읽어 Supabase nh_push RPC 로 올립니다.
 // 주문·정정·취소 API 는 코드에 없음(namuh.mjs READ_PATHS 허용 목록). 앱키·시크릿은 이 서버 .env 에만.
 // Supabase 쪽은 publishable(anon) 키 + 수집기 토큰(kwc_… 형식, 앱 '국내 주식' 일지 설정에서 만듦)만. service_role 키는 거부.
+// 1.1.6: 나무 주문체결 조회에 체결 시각 칸이 없음(API명세서 261218, 실시간 체결통보 d2 의 conctime 만 있음) → 장중 매분 조회에서 체결수량이 처음 늘어난 회차를 기억(fills-seen.json)해
+//        주문 행 fillTimeApprox(이번 조회 응답 시각) · fillTimeAfter(앞 조회 요청 시각) = '이 사이에 체결'. 앞 조회가 없거나 멀면(꺼져 있던 구간) 창 없이 fillSeenAt 만. 나무 호출 수는 그대로.
 // 1.1.0: 나무 접근 토큰은 chart-viewer Worker(NH_TOKEN_URL) 한 곳에서 받음(nhtoken.mjs). NH_TOKEN_URL·CF 서비스 토큰이 비면 '설정 필요' — 나무를 전혀 부르지 않음(자체 발급도 안 함).
 import {VERSION,CALL_GAP_MS,MIN,DAY,MASTER_URL,NamuhClient,NamuhError,TokenStore,accountHash,checkDate,dec,ymd,kstDate,kstParts,parseMaster,normalizeOrder,normalizeRealized,normalizeBalance,accountTotal,fillSummary,taxRates,code,isStopRow,stopInfo,stopCandidates} from './namuh.mjs';
 import {TokenBroker,TOKEN_URL_RE} from './nhtoken.mjs';
@@ -26,7 +28,7 @@ export function loadConfig(env){
  const int=(v,d,lo,hi)=>{const n=Number(v);return Number.isInteger(n)?Math.min(hi,Math.max(lo,n)):d;};
  return {url,key,token,appkey,appsecret,base,account:String(env.NAMUH_ACCOUNT||'').replace(/[^\d*]/g,'').replace(/\*+/g,'*').replace(/^\*$/,''),stateDir:String(env.NAMUH_STATE_DIR||'/var/lib/namuh-collector'),
   sessionSec:int(env.NH_SESSION_INTERVAL_SEC,60,30,600),offSec:int(env.NH_OFFHOURS_INTERVAL_SEC,900,300,3600),weekendSec:int(env.NH_WEEKEND_INTERVAL_SEC,1800,600,7200),
-  pricePushMin:int(env.NH_PRICE_PUSH_MIN,10,1,120),callGapMs:int(env.NH_CALL_GAP_MS,CALL_GAP_MS,300,2000),tickOffsetSec:int(env.NH_TICK_OFFSET_SEC,37,0,59),closeOff:env.NH_CLOSE_DISABLED==='1',stopsOff:env.NH_STOPS_DISABLED==='1',rates:taxRates(env),...tokenConfig(env)};
+  pricePushMin:int(env.NH_PRICE_PUSH_MIN,10,1,120),callGapMs:int(env.NH_CALL_GAP_MS,CALL_GAP_MS,300,2000),tickOffsetSec:int(env.NH_TICK_OFFSET_SEC,37,0,59),closeOff:env.NH_CLOSE_DISABLED==='1',stopsOff:env.NH_STOPS_DISABLED==='1',fillsOff:env.NH_FILLS_DISABLED==='1',rates:taxRates(env),...tokenConfig(env)};
 }
 /* 1.1.0: NH 토큰 Worker 설정. 셋 중 하나라도 비었거나 '여기에_붙여넣기'면 tokenReady=false(= 설정 필요, 나무 호출 없음). 모양이 틀리면 시작 오류 */
 export function tokenConfig(env){
@@ -71,6 +73,9 @@ export class SupabaseRpc{
    매분 정각(:00)에 몰리는 다른 호출(Cron·중계 주기)과 겹치지 않게. 남은 시간이 주기 절반 미만이면 한 주기 뒤(재시작 직후 두 번 연달아 부르지 않게) */
 export function nextDelay(now,intervalSec,offsetSec=37){const P=Math.max(1,Number(intervalSec)||60)*1000,off=((Number(offsetSec)||0)%60)*1000;
  let t=Math.floor((now-off)/P)*P+off+P;while(t-now<Math.max(1000,P/2))t+=P;return t-now;}
+/* 1.1.6: 'YYYY-MM-DDTHH:MM:SS+09:00'(한국 시각, 초까지) — toISOString 에 기대지 않음 */
+export function kstIso(ms){const d=new Date(Math.floor(ms/1000)*1000+9*3600000),p=(v,n=2)=>String(v).padStart(n,'0');
+ return `${p(d.getUTCFullYear(),4)}-${p(d.getUTCMonth()+1)}-${p(d.getUTCDate())}T${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())}+09:00`;}
 export function phase(ms){const p=kstParts(ms);if(p.wd==='Sat'||p.wd==='Sun')return 'weekend';return p.hm>=7*60+50&&p.hm<=20*60+10?'session':'offhours';}
 
 export class Collector{
@@ -102,8 +107,8 @@ export class Collector{
  }
  /* 한 주문일 스냅샷(주문 + 실현 + 지금 잔고) */
  async snapshot(date,{balance}={}){
-  checkDate(date);const acct=await this.account();const master=await this.loadMaster();const warnings=['주문일(한국 날짜) 기준 조회입니다. 나무 주문체결 조회에는 체결 시각이 없어 시각은 비워 둡니다.','실현손익·수수료·세금은 나무 기간손익 상세(HTS 8224) 보고값입니다(나무 설명: 수수료율 가정 계산이라 실제와 다를 수 있음).','보유잔고는 조회 시점 값입니다.'];
-  const o=await this.api.pages('/krstock/inquiry/v1/dailyOrderExecution',{orr_dt:ymd(date),act_no:acct,orr_mkt_cd:'00',ost_cns_dit:'1'},'Output_0');
+  checkDate(date);const acct=await this.account();const master=await this.loadMaster();const warnings=['주문일(한국 날짜) 기준 조회입니다. 나무 주문체결 조회에는 체결 시각이 없어 시각은 비워 둡니다(1.1.6: 장중 매분 조회에서 체결을 처음 본 구간을 fillTimeAfter~fillTimeApprox 로 붙임).','실현손익·수수료·세금은 나무 기간손익 상세(HTS 8224) 보고값입니다(나무 설명: 수수료율 가정 계산이라 실제와 다를 수 있음).','보유잔고는 조회 시점 값입니다.'];
+  const fReq=this.now();const o=await this.api.pages('/krstock/inquiry/v1/dailyOrderExecution',{orr_dt:ymd(date),act_no:acct,orr_mkt_cd:'00',ost_cns_dit:'1'},'Output_0');const fAt=this.now();
   for(const r of o.rows){const c=code(r&&r.iem_cd);if(c&&r.iem_nm&&!this.names.has(c))this.names.set(c,String(r.iem_nm).trim().slice(0,60));}
   const orders=new Map(),hints={},cancelled=new Set();let stopFail=false;
   for(const raw of o.rows){const row=normalizeOrder(raw,date,this.names);if(!row)continue;if(row.market)hints[row.symbol]=row.market;const old=orders.get(row.key);
@@ -118,6 +123,8 @@ export class Collector{
   /* 1.1.5: 그날 한 번이라도 본 스톱 주문은 스냅샷에서 안 사라지게(장 마감 뒤 나무가 당일 스톱지정가를 취소·만료로 바꾸거나 조회에서 빼면 회차마다 통째로 다시 만드는 주문 목록에서 stopPrice 가 없어져 앱 최초 손절 근거가 사라졌음) */
   let kept=0;if(!this.cfg.stopsOff){try{kept=await this.keepStops(date,orders,cancelled,stopFail);}catch(e){if(!this.keepErr){this.keepErr=true;this.log('WARN','지난 스톱 기억 실패 · '+(e.code||e.message)+' · 수집은 계속');}}}
   if(kept)warnings.push(`이날 앞서 본 스톱 주문 ${kept}건이 지금 나무 조회에서 사라지거나 취소로 바뀌어 마지막으로 본 값으로 남겨 둡니다(stopLive:false — 최초 손절 근거로만, 현재 스탑 아님).`);
+  /* 1.1.6: 체결 첫 관측 구간(오늘 날짜만 새로 관측 · 다른 날짜는 기억한 값만 다시 붙임 — 스냅샷을 통째로 덮어써도 안 사라지게) */
+  if(!this.cfg.fillsOff){try{await this.fillSeen(date,orders,fReq,fAt);}catch(e){if(!this.fillErr){this.fillErr=true;this.log('WARN','체결 관측 기억 실패 · '+(e.code||e.message)+' · 수집은 계속');}}}
   if([...orders.values()].some(o=>o.stopPriceSource==='orr_pr'))warnings.push('스톱지정가 가격은 나무 주문가격(지정가)입니다 — 나무 주문체결 조회에 정지조건가 칸이 없습니다.');
   const p=await this.api.pages('/common/inquiry/v1/periodPnlDetail',{act_no:acct,bnc_tp_cd:'0',iqr_dit:'1',orr_dt:ymd(date),fc_sec_trd_nat_cd:'000',cur_cd:'KRW'},'Output_0');
   for(const r of p.rows){const c=code(r&&r.iem_cd);if(c&&r.iem_nm&&!this.names.has(c))this.names.set(c,String(r.iem_nm).trim().slice(0,60));}
@@ -150,6 +157,33 @@ export class Collector{
    const rec={...o};delete rec.stopLive;const old=seen.get(o.key);if(!old||JSON.stringify(old)!==JSON.stringify(rec)){seen.set(o.key,rec);changed=true;}}
   if(changed){mem.set(date,seen);await this.stopSave();}
   return kept;}
+ /* 1.1.6: 체결 관측 기억(stateDir/fills-seen.json, 0600, 계좌 해시별, 최근 10일). {v:1,account,days:{날짜:{last:{req,at},o:{주문키:{q,a,f,s}}}}}
+    q = 마지막으로 본 체결수량, a = 처음 본 조회 응답 시각, f = 그 앞 조회 요청 시각(창 시작, 없으면 null), s = 수량이 늘어난 단계 [[q,f,a]…] */
+ async fillMem(){if(this.seenFills&&this.fillAcct===this.acctHash)return this.seenFills;this.seenFills=new Map();this.fillAcct=this.acctHash;
+  try{const j=JSON.parse(await readFile(join(this.cfg.stateDir,'fills-seen.json'),'utf8'));
+   if(j&&j.v===1&&j.account===this.acctHash&&j.days&&typeof j.days==='object')for(const [d,x] of Object.entries(j.days)){if(!/^\d{4}-\d{2}-\d{2}$/.test(d)||!x||typeof x!=='object')continue;
+    const last=x.last&&Number.isFinite(x.last.req)&&Number.isFinite(x.last.at)?{req:x.last.req,at:x.last.at}:null,o=new Map();
+    for(const [k,r] of Object.entries(x.o||{}))if(k.startsWith(d+':')&&r&&Number.isFinite(r.a)&&Number(r.q)>0)o.set(k,{q:String(r.q),a:r.a,f:Number.isFinite(r.f)?r.f:null,s:Array.isArray(r.s)?r.s.slice(-10):[]});
+    this.seenFills.set(d,{last,o});}}catch{}
+  return this.seenFills;}
+ async fillSave(){const m=this.seenFills;if(!m)return;const min=kstDate(this.now()-10*DAY);for(const d of [...m.keys()])if(d<min)m.delete(d);
+  const body=JSON.stringify({v:1,account:this.acctHash,days:Object.fromEntries([...m].map(([d,x])=>[d,{last:x.last,o:Object.fromEntries(x.o)}]))});
+  await mkdir(this.cfg.stateDir,{recursive:true,mode:0o700});const f=join(this.cfg.stateDir,'fills-seen.json'),tmp=f+'.'+process.pid+'.tmp';
+  try{await writeFile(tmp,body,{mode:0o600});await rename(tmp,f);}finally{await rm(tmp,{force:true}).catch(()=>{});}}
+ /* 앞 조회(같은 날짜)가 이번 요청 시작보다 gapMax 안이면 창 [앞 조회 요청, 이번 응답] — 그보다 멀면(수집기 꺼짐·회차 실패 2번 넘게) 창 없음 */
+ fillGapMax(){return this.cfg.sessionSec*1000*2+30000;}
+ async fillSeen(date,orders,req,at){const mem=await this.fillMem();let x=mem.get(date);if(!x){x={last:null,o:new Map()};mem.set(date,x);}
+  const live=date===kstDate(at),iso=kstIso;
+  const from=live&&x.last&&req-x.last.req<=this.fillGapMax()&&req>x.last.req?x.last.req:null;let changed=false,n=0;
+  for(const o of orders.values()){const q=Number(o.reportedQuantity);if(!(q>0)||o.stopGone)continue;let r=x.o.get(o.key);
+   if(live){if(!r){r={q:String(o.reportedQuantity),a:at,f:from,s:[[String(o.reportedQuantity),from,at]]};x.o.set(o.key,r);changed=true;n++;}
+    else if(q>Number(r.q)){r.s.push([String(o.reportedQuantity),from,at]);r.s=r.s.slice(-10);r.q=String(o.reportedQuantity);changed=true;}
+    else if(q<Number(r.q)){r.q=String(o.reportedQuantity);changed=true;}}
+   if(!r)continue;
+   o.fillSeenAt=iso(r.a);if(r.f!=null){o.fillTimeApprox=iso(r.a);o.fillTimeAfter=iso(r.f);o.fillTimeSource='collector_poll';}
+   if(r.s.length>1)o.fillSteps=r.s.map(([sq,sf,sa])=>({quantity:sq,after:sf==null?null:iso(sf),seenAt:iso(sa)}));}
+  if(live){x.last={req,at};changed=true;}
+  if(changed)await this.fillSave();this.fillNew=(this.fillNew||0)+n;return n;}
  async balance(){const acct=await this.account();
   const b=await this.api.pages('/krstock/inquiry/v1/balance',{act_no:acct,bnc_bse_cd:'1',ltg_aot_dit_cd:'9',aet_bse:'1',qut_dit_cd:'UNT',aly_qut_cd:'2'},'Output_1');
   /* 요약(Output_0 객체)은 잔고를 다 조회한 뒤(마지막 페이지)에 옴 */
@@ -193,7 +227,7 @@ export class Collector{
   if(!this.cfg.tokenReady)return this.idle(now,ph);
   this.broker.newCycle();this.api.lastFail=null;
   const bal=await this.balance();const out={phase:ph,dates:[],changed:0};
-  const s=await this.snapshot(today,{balance:bal});const r=await this.push(s);out.dates.push(today);if(r.changed)out.changed++;out.orders=s.orders.length;out.stops=s.orders.filter(o=>Number(o.stopPrice)>0&&Number(o.remaining)>0).length;out.stopsKept=s.orders.filter(o=>o.stopGone||o.stopKept).length;out.realized=s.realized.rows.length;out.positions=s.positions.length;out.balance=this.balanceText(bal);out.balanceChanged=out.balance!==this.lastBalanceText;this.lastBalanceText=out.balance;
+  const s=await this.snapshot(today,{balance:bal});const r=await this.push(s);out.dates.push(today);if(r.changed)out.changed++;out.orders=s.orders.length;out.stops=s.orders.filter(o=>Number(o.stopPrice)>0&&Number(o.remaining)>0).length;out.stopsKept=s.orders.filter(o=>o.stopGone||o.stopKept).length;out.fillWin=s.orders.filter(o=>o.fillTimeApprox).length;out.fillNoWin=s.orders.filter(o=>o.fillSeenAt&&!o.fillTimeApprox).length;out.realized=s.realized.rows.length;out.positions=s.positions.length;out.balance=this.balanceText(bal);out.balanceChanged=out.balance!==this.lastBalanceText;this.lastBalanceText=out.balance;
   /* 어제: 5분마다(정정·늦은 손익 반영) */
   const y=kstDate(now-DAY);if(!this.yAt||now-this.yAt>=5*MIN){this.yAt=now;const sy=await this.snapshot(y,{balance:bal});if(sy.orders.length||sy.realized.rows.length||this.sent.has(y)){const ry=await this.push(sy);out.dates.push(y);if(ry.changed)out.changed++;}}
   await this.closeBalance();
@@ -302,7 +336,7 @@ async function main(){
   let wait=nextDelay(Date.now(),c.interval(phase(Date.now())),c.cfg.tickOffsetSec); /* 1.1.4: 정각 피해 :37초(NH_TICK_OFFSET_SEC) */
   try{const r=await c.tick();failures=0;
    if(r.idle){/* 설정 필요: 경고는 tick 이 30분마다 */}
-   else if(r.changed||r.balanceChanged||c.ticks===1||c.ticks%60===0)log('INFO',`${r.dates.join('·')} · 주문 ${r.orders}${r.stops?' · 스톱 '+r.stops:''}${r.stopsKept?' · 지난 스톱 '+r.stopsKept+'(만료·취소 보존)':''} · 실현 ${r.realized}종목 · 보유 ${r.positions}종목 · ${r.balance}${r.changed?' · 전송':' · 변경 없음'}`);}
+   else if(r.changed||r.balanceChanged||c.ticks===1||c.ticks%60===0)log('INFO',`${r.dates.join('·')} · 주문 ${r.orders}${r.stops?' · 스톱 '+r.stops:''}${r.stopsKept?' · 지난 스톱 '+r.stopsKept+'(만료·취소 보존)':''}${r.fillWin||r.fillNoWin?' · 체결 시각 관측 '+r.fillWin+(r.fillNoWin?'(창 없음 '+r.fillNoWin+')':''):''} · 실현 ${r.realized}종목 · 보유 ${r.positions}종목 · ${r.balance}${r.changed?' · 전송':' · 변경 없음'}`);}
   catch(e){const code=e.code||String(e.message||'').split(' ')[0];failures++;c.lastError=code;
    const d=c.api.lastFail?` · ${c.api.lastFail.path} HTTP ${c.api.lastFail.http}${c.api.lastFail.code?' '+c.api.lastFail.code:''}${c.api.lastFail.msg?' '+c.api.lastFail.msg:''}`:'';
    wait=backoffFor(code,failures,e.retryAfterMs);log(failures>=3?'ERROR':'WARN',`수집 실패 ${code}${/^NH/.test(code)&&e.detail?' · '+e.detail:''}${HELP[code]?' · '+HELP[code]:''}${/^NH/.test(code)?'':d} · ${Math.round(wait/MIN)}분 뒤 다시`);

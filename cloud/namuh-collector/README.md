@@ -1,4 +1,12 @@
-# 나무증권 클라우드 수집기 (매매일지 v173 '국내 주식' · 수집기 1.1.5)
+# 나무증권 클라우드 수집기 (매매일지 v173 '국내 주식' · 수집기 1.1.6)
+
+## 1.1.6 (2026-12-30)
+- **체결 시각(가까운 값)**: 나무 Open API 조회(주문체결·잔고·기간손익 등, API명세서 261218)에는 체결 시각 칸이 없음 — 시각이 있는 건 실시간 체결통보(웹소켓 `d2` 의 `conctime`)뿐이라 수집기(조회 전용)는 못 받음.
+  그래서 장중 매분 회차의 체결 조회에서 **체결수량이 처음 늘어난 회차**를 `fills-seen.json`(상태 폴더, 0600, 계좌 해시별, 최근 10일)에 기억해 주문 행에 붙임:
+  `fillTimeAfter`(앞 회차 조회 요청 시각) ~ `fillTimeApprox`(이번 조회 응답 시각) = '이 사이에 체결'(보통 1분 남짓), `fillTimeSource:'collector_poll'`, `fillSeenAt`(처음 본 시각), 분할 체결은 `fillSteps`.
+  앞 회차가 2.5분보다 멀면(수집기가 꺼져 있던 구간·회차 실패 여러 번) 창 없이 `fillSeenAt` 만. 오늘 날짜만 새로 관측하고, 어제·백필 날짜는 기억한 값만 다시 붙임. 재시작해도 유지.
+  나무 호출 수는 그대로(같은 체결 조회 1건). 앱 v193 이 차트 ▲ 를 그 창 안 봉에 찍고 '1분 이내 관측'으로 표시. 장중 로그에 `· 체결 시각 관측 n`. 끄기 `NH_FILLS_DISABLED=1`.
+- 1.1.6 을 설치하기 **전에** 난 체결(12/30 등)은 시각을 알 수 없음 → 앱 거래 상세 차트 아래 시각 단추로 직접 입력.
 
 ## 1.1.5 (2026-12-30)
 - **그날 본 스톱 주문은 사라지지 않게**: 수집기는 회차마다 그날 주문 목록을 새로 만들어 통째로 올리는데(서버도 날짜별로 덮어씀), 장 마감 뒤 나무가 당일 스톱지정가를 취소·만료로 바꾸거나 조회에서 빼면 `stopPrice` 가 사라져 앱 '최초 손절' 근거가 없어졌음(12/30 삼현 77,200 — 14:03 진단엔 있었고 22:40 앱에는 없음).
@@ -61,7 +69,7 @@ NH_TOKEN_URL=https://chart-viewer.stopfirst-cv.workers.dev/api/kr/nhtoken
 NH_TOKEN_CF_CLIENT_ID=<1번 Client ID, ….access>
 NH_TOKEN_CF_CLIENT_SECRET=<1번 Client Secret>
 ```
-기대 로그: `나무 수집기 v1.1.5 시작 · … · NH 토큰 Worker(chart-viewer.stopfirst-cv.workers.dev) · …` → `NH 토큰 Worker 에서 받음(source=worker · 만료 … KST)`.
+기대 로그: `나무 수집기 v1.1.6 시작 · … · NH 토큰 Worker(chart-viewer.stopfirst-cv.workers.dev) · …` → `NH 토큰 Worker 에서 받음(source=worker · 만료 … KST)`.
 Worker 403 이면 `NH 토큰: Worker HTTP 403 — Cloudflare Access 서비스 토큰(NH_TOKEN_CF_CLIENT_ID/SECRET)·chart-viewer Service Auth 정책·Worker ALLOWED_NHTOKEN_CLIENT_ID 확인 · 자체 발급 안 함`,
 302 면 `NH 토큰: Worker 가 리다이렉트(HTTP 302, Access 로그인 페이지) — …`.
 
