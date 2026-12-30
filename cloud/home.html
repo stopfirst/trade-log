@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-430ItlDCeUdpl85bgYKyArcf5PQYPfpVebh7mVTvuuc='; style-src 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; connect-src https://*.supabase.co https://scanner.tradingview.com; base-uri 'none'; form-action 'none'; object-src 'none'"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#182a2e" data-v="v175-home"><title>전체 · 트레이딩 저널</title>
+<html lang="ko"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-lUWts5nNmSTrvNIKBOBY4xS0Sw6DhS9xHS6fYgmoPEM='; style-src 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; connect-src https://*.supabase.co https://scanner.tradingview.com; base-uri 'none'; form-action 'none'; object-src 'none'"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#182a2e" data-v="v175-home"><title>전체 · 트레이딩 저널</title>
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png">
 <style>
 :root{--bg:#f3f5f7;--card:#fff;--ink:#1b2d35;--muted:#7b8992;--line:#e4e9ed;--nav:#182a2e;--accent:#187f72;--red:#c65363;--amber:#b28439;--sans:-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif;--mono:ui-monospace,SFMono-Regular,Consolas,'Noto Sans KR',monospace}
@@ -34,7 +34,7 @@ ul{list-style:none;margin:6px 0 0;padding:0}li{display:flex;justify-content:spac
 /* v174-home · v175-pool: 네 일지(HL·미국 주식·국내 주식·Lighter) 요약을 한눈에. 각 일지가 자기 행에 써 둔 요약(이 기기 localStorage 'tj-v174-sum:<scope>' ·
    Supabase journal_digest — cloud/home1.sql)만 읽음(일지 데이터는 안 건드림). 원화 합계 = TradingView FX_IDC:USDKRW(USDC·USDT = 1 USD), 환율 못 받으면 합계 숨김.
    진단 window.homeDebug(). */
-const J=[{scope:'HL',label:'Hyperliquid',j:'hyperliquid',cur:'USDC',tz:'UTC'},{scope:'US',label:'미국 주식',j:'us',cur:'USD',tz:'America/New_York'},{scope:'NAMUH',label:'국내 주식',j:'namuh',cur:'KRW',tz:'Asia/Seoul'},{scope:'LIGHTER',label:'Lighter',j:'lighter',cur:'USDC',tz:'UTC'}];
+const J=[{scope:'HL',label:'Hyperliquid',j:'hyperliquid',cur:'USDC',tz:'UTC'},{scope:'US',label:'미국 주식',j:'us',cur:'USD',tz:'UTC'},{scope:'NAMUH',label:'국내 주식',j:'namuh',cur:'KRW',tz:'Asia/Seoul'},{scope:'LIGHTER',label:'Lighter',j:'lighter',cur:'USDC',tz:'UTC'}];
 /* v181-nolighter (사용자 요청 2026-12-29 "Lighter는 제외해줘"): 기본 = Lighter 버튼·카드·원화 합계 숨김(데이터는 그대로). 다시 보기 = 일지 설정 '다른 일지' 줄 'Lighter 일지 표시'(이 기기 'tj-v175-v181-lighter') 또는 ?v181=0 */
 const V181OFF=/[?&]v181=0(&|$)/.test(location.search);function v181Show(){if(V181OFF)return true;try{return localStorage.getItem('tj-v175-v181-lighter')==='1';}catch{return false;}}
 if(!v181Show()){for(let k=J.length-1;k>=0;k--)if(J[k].scope==='LIGHTER')J.splice(k,1);try{const a=document.querySelector('#sw a[href="./?journal=lighter"]');if(a)a.remove();}catch{}}
@@ -72,7 +72,11 @@ function fday(d,tz){const f=d&&d.fresh;if(!f||!f.on||!(Number(f.cutoff)>0))retur
 function pick(sc){let loc=null;try{loc=JSON.parse(localStorage.getItem('tj-v174-sum:'+sc)||'null');}catch{}const cl=S.cloud[sc]||null;const ok=d=>d&&d.scope===sc&&Number.isFinite(d.at);
  const a=ok(loc)?loc:null,b=ok(cl)?cl:null;if(a&&b){const fa=fg(a),fb=fg(b);if(fa!==fb)return fa>fb?{d:a,src:'이 기기'}:{d:b,src:'클라우드'};return a.at>=b.at?{d:a,src:'이 기기'}:{d:b,src:'클라우드'};}return a?{d:a,src:'이 기기'}:b?{d:b,src:'클라우드'}:null;}
 /* 한 일지 계산: 그 일지 날짜 기준 오늘·이번 주(월~일)·이번 달 */
-function calc(m,g){const d=g.d,now=Date.now(),today=dayIn(m.tz,now),wk=weekKey(today),mo=today.slice(0,7),days=d.days||{},rd=d.rd||{};
+/* v188: 미국 주식 하루 = UTC 날짜(한국시간 09:00 경계, HL 과 같음). 요약(digest)이 자기 tz 를 적었으면 그 기준(예전 기기 요약 = 미국 동부) · ?v188=0 → 미국 동부 */
+function v188Tz(m,d){if(m.scope!=='US')return m.tz;if(/[?&]v188=0(&|$)/.test(location.search||''))return 'America/New_York';const z=d&&d.tz;return z==='UTC'||z==='America/New_York'?z:'UTC';}
+/* v188: 새 출발 표시 날짜 = 한국 날짜(기준 시각 KST) */
+function fkst(d,fd){const f=d&&d.fresh,c=Number(f&&f.cutoff);if(c>0){const x=new Date(c+9*3600e3);return String(x.getUTCMonth()+1).padStart(2,'0')+'/'+String(x.getUTCDate()).padStart(2,'0');}return fd?fd.slice(5).replace('-','/'):'';}
+function calc(m0,g){const d=g.d,m={...m0,tz:v188Tz(m0,g.d)},now=Date.now(),today=dayIn(m.tz,now),wk=weekKey(today),mo=today.slice(0,7),days=d.days||{},rd=d.rd||{};
  const fd=fday(d,m.tz);let t=0,w=0,mm=0,tr=0,wr=0,mr=0;for(const [k,v] of Object.entries(days)){if(k>today||(fd&&k<fd))continue;if(k===today)t+=v;if(weekKey(k)===wk)w+=v;if(k.slice(0,7)===mo)mm+=v;}
  for(const [k,v] of Object.entries(rd)){if(k>today||(fd&&k<fd))continue;if(k===today)tr+=v;if(weekKey(k)===wk)wr+=v;if(k.slice(0,7)===mo)mr+=v;}
  const same=d.today===today;const lim=(d.lim||[]).map((x,i)=>{const sum=same?x.sum:(i===0?t:i===1?w:mm);const budget=Number(x.budget)>0?x.budget:(Number(x.limit)>0&&d.acct>0?d.acct*x.limit/100:null);
@@ -87,7 +91,7 @@ function card(m){const g=pick(m.scope);const href='./?journal='+m.j;
  const tags=[`<span class="tag">열린 포지션 ${d.openN||0}</span>`];if(d.gaps!=null)tags.push(`<span class="tag${d.gaps?' w':''}">일지 빈 칸 ${d.gaps}</span>`);if(d.review!=null)tags.push(`<span class="tag${d.review?' w':''}">복기 필요 ${d.review}</span>`);
  const op=(d.open||[]).slice(0,3).map(o=>`<li><span>${esc(o.n)} · ${o.s==='short'?'숏':'롱'}</span><span>${esc(String(o.q))}${o.risk!=null?' · 위험 '+esc(fmt(o.risk,m.cur)):''}</span></li>`).join('');
  const rc=(d.recent||[]).slice(0,3).map(r=>`<li><span>${esc(r.d.slice(5))} ${esc(r.n)}</span><span class="${cls(r.pnl)}">${esc(sgn(r.pnl,m.cur))}${r.R!=null?' · '+esc(rTxt(r.R)):''}</span></li>`).join('');
- return `<a class="card" href="${href}" data-j="${m.j}"><div class="head"><h2>${esc(m.label)}</h2><span class="meta">${m.cur} · 계좌 ${esc(fmt(c.acct,m.cur))}<br>${esc(g.src)} ${esc(when(d.at))}${c.stale?' · <span class="warn">오래됨</span>':''}${c.fd?'<br>새 출발 '+esc(c.fd.slice(5).replace('-','/'))+' 이후':''}</span></div>
+ return `<a class="card" href="${href}" data-j="${m.j}"><div class="head"><h2>${esc(m.label)}</h2><span class="meta">${m.cur} · 계좌 ${esc(fmt(c.acct,m.cur))}<br>${esc(g.src)} ${esc(when(d.at))}${c.stale?' · <span class="warn">오래됨</span>':''}${c.fd?'<br>새 출발 '+esc(fkst(d,c.fd))+' 이후':''}</span></div>
  <div class="row">${cell('오늘 '+c.today.slice(5),c.t,c.tr)}${cell('이번 주',c.w,c.wr)}${cell('이번 달',c.m,c.mr)}</div>${L}<div class="tags">${tags.join('')}</div>
  ${op?`<div class="sec">열린 포지션</div><ul>${op}</ul>`:''}${rc?`<div class="sec">최근 거래</div><ul>${rc}</ul>`:''}</a>`;}
 function poolCfg(){let c={on:true,lighter:false};try{const o=JSON.parse(localStorage.getItem('tj-v175-pool')||'null');if(o){if(typeof o.on==='boolean')c.on=o.on;if(typeof o.lighter==='boolean')c.lighter=o.lighter;}}catch{}if(!v181Show())c.lighter=false;return c;}
@@ -106,7 +110,7 @@ function total(){const box=$('total');const rows=J.map(m=>({m,g:pick(m.scope)}))
 function render(){$('cards').innerHTML=J.map(card).join('');total();
  const any=J.some(m=>pick(m.scope));$('status').textContent=(S.logged?(S.noSql?'클라우드 요약 표가 없어요(home1.sql 실행 필요) · 이 기기 요약만':'클라우드 + 이 기기 요약'):'로그인 안 됨 · 이 기기 요약만(일지 설정에서 로그인하면 다른 기기 것도)')+(any?'':' · 일지를 한 번씩 열면 요약이 생겨요')+' · 카드를 누르면 그 일지로';
  $('clock').textContent=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date())+' KST';}
-window.homeDebug=()=>({ver:'v184-home',lighter:v181Show(),logged:S.logged,noSql:S.noSql,cloud:Object.keys(S.cloud),local:J.filter(m=>{try{return !!localStorage.getItem('tj-v174-sum:'+m.scope);}catch{return false;}}).map(m=>m.scope),fx:S.fx,fxErr:S.fxErr,cloudErr:S.cloudErr,n:{...S.n},
+window.homeDebug=()=>({ver:'v188-home',lighter:v181Show(),logged:S.logged,noSql:S.noSql,cloud:Object.keys(S.cloud),local:J.filter(m=>{try{return !!localStorage.getItem('tj-v174-sum:'+m.scope);}catch{return false;}}).map(m=>m.scope),fx:S.fx,fxErr:S.fxErr,cloudErr:S.cloudErr,n:{...S.n},
  cards:J.map(m=>{const g=pick(m.scope);if(!g)return {scope:m.scope,none:true};const c=calc(m,g);return {scope:m.scope,src:g.src,today:c.today,t:c.t,w:c.w,m:c.m,tr:c.tr,acct:c.acct,lim0:c.lim[0]||null};})});
 render();Promise.all([loadCloud(),loadFx()]).then(render,render);setInterval(()=>{render();},60000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){Promise.all([loadCloud(),loadFx()]).then(render,render);}});

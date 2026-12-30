@@ -1,5 +1,5 @@
 /* v149 '같은 날 연속 손실 3회' → '그날 신규 거래 실현손실 −1%면 신규 진입 중지' QA — 모의 거래(체결 시각 고정, 계좌 10,000, 수량 10·수수료 0, 진입가 100).
-   QA 시계 = 2026-10-31 12:00 KST → HL 오늘 = 2026-10-31(UTC), US 오늘 = 2026-10-30(미국 동부).
+   QA 시계 = 2026-10-31 12:00 KST → HL 오늘 = 2026-10-31(UTC), US 오늘 = 2026-10-31(v188: UTC 날짜, 예전 미국 동부 10/30).
    HL: K 이월(10-30 20:00 UTC 진입 → 10-31 00:00 UTC 청산 −150) · N1 00:30→00:40 −40 · N2 01:00→01:10 −70 · N3 01:30 진입(열림, 미실현 제외) · 진입 간격 20분 이상(쿨다운 15분 표시 없음)
        → 신규 합 −110 = −1.10% (이월 K 제외) → 도달 · N3만 'newloss' (K 를 넣었으면 N2 도 걸림 — 이월 제외 확인)
    US: 같은 꼴을 ET 벽시계로(K 10-29 진입 → 10-30 09:30 청산 −150, N1 10:00→10:10 −40, N2 10:30→10:40 −70, N3 11:00 열림).
@@ -13,7 +13,8 @@ const init=()=>{const J=(v,s=200)=>new Response(JSON.stringify(v),{status:s,head
  window.fetch=async(u,o={})=>{u=String(u);if(u.startsWith('https://api.hyperliquid.xyz')){let b={};try{b=JSON.parse(o.body||'{}');}catch{}if(b.type==='spotMetaAndAssetCtxs')return J([{universe:[],tokens:[]},[]]);return J([]);}return J({message:'not found'},404);};};
 /* [id, 종목, 진입 'YYYY-MM-DD HH:MM:SS', 청산(없으면 열림), 청산가] — HL 은 UTC, US 는 미국 동부 */
 const SPEC={HL:[['K','BTC','2026-10-30 20:00:00','2026-10-31 00:00:00',85],['N1','ETH','2026-10-31 00:30:00','2026-10-31 00:40:00',96],['N2','SOL','2026-10-31 01:00:00','2026-10-31 01:10:00',93],['N3','BTC','2026-10-31 01:30:00',null,0]],
- US:[['K','AAPL','2026-10-29 10:00:00','2026-10-30 09:30:00',85],['N1','MSFT','2026-10-30 10:00:00','2026-10-30 10:10:00',96],['N2','NVDA','2026-10-30 10:30:00','2026-10-30 10:40:00',93],['N3','AAPL','2026-10-30 11:00:00',null,0]]};
+ /* v188: 미국 '오늘' = UTC 날짜(10/31) → 미국 동부 10/30 20:00~21:30(= 10/31 00:00~01:30 UTC, HL 과 같은 순간) */
+ US:[['K','AAPL','2026-10-29 10:00:00','2026-10-30 20:00:00',85],['N1','MSFT','2026-10-30 20:30:00','2026-10-30 20:40:00',96],['N2','NVDA','2026-10-30 21:00:00','2026-10-30 21:10:00',93],['N3','AAPL','2026-10-30 21:30:00',null,0]]};
 const seed=async(sp)=>{
  const ev=(id,dt,sh,px,fill)=>{const date=dt.slice(0,10),time=dt.slice(11);const ts=HL?Date.parse(date+'T'+time+'Z'):null;
   return {id,date,time,...(ts!=null?{timestamp:ts}:{}),shares:sh,price:px,fee:0,seq:(ts??Date.parse(date+'T'+time+'Z'))/1000,...(fill?{fillId:fill,sourceKey:'hyperliquid:abc:'+fill,planKey:'other',planned:'',actual:'',compliance:'unreviewed'}:{})};};
