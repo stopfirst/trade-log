@@ -1,4 +1,7 @@
-# 나무증권 클라우드 수집기 (매매일지 v173 '국내 주식' · 수집기 1.1.0)
+# 나무증권 클라우드 수집기 (매매일지 v173 '국내 주식' · 수집기 1.1.1)
+
+## 1.1.1 (2026-12-30)
+- Worker 400·403(·401) 이면 로그 한 줄에 `응답 본문: <앞 100자, 개행 제거·32자+ 영숫자 가림> · cf-ray: <값>` 덧붙임 · Worker 403(`NHTOKEN_FORBIDDEN`) 재시도는 고정 5분(예전 5→30분 늘림, 장중 자체 발급 금지 그대로) · Worker 요청은 쿠키 저장·전송 없음(Set-Cookie 무시) 테스트 추가.
 
 ## 1.1.0 (2026-12-30) — NH 접근 토큰은 chart-viewer Worker 한 곳에서
 같은 앱키(앱키당 유효 토큰 1개)를 Worker 와 수집기가 따로 발급하면 서로 무효화(IGW40043)되어 12/30 10시대 한국 시세가 끊겼습니다.
@@ -33,7 +36,7 @@ NH_TOKEN_URL=https://chart-viewer.stopfirst-cv.workers.dev/api/kr/nhtoken
 NH_TOKEN_CF_CLIENT_ID=<1번 Client ID, ….access>
 NH_TOKEN_CF_CLIENT_SECRET=<1번 Client Secret>
 ```
-기대 로그: `나무 수집기 v1.1.0 시작 · … · NH 토큰 Worker(chart-viewer.stopfirst-cv.workers.dev) · …` → `NH 토큰 Worker 에서 받음(source=worker · 만료 … KST)`.
+기대 로그: `나무 수집기 v1.1.1 시작 · … · NH 토큰 Worker(chart-viewer.stopfirst-cv.workers.dev) · …` → `NH 토큰 Worker 에서 받음(source=worker · 만료 … KST)`.
 Worker 403 이면 `NH 토큰: Worker HTTP 403 — Cloudflare Access 서비스 토큰(NH_TOKEN_CF_CLIENT_ID/SECRET)·chart-viewer Service Auth 정책·Worker ALLOWED_NHTOKEN_CLIENT_ID 확인 · 자체 발급 안 함`,
 302 면 `NH 토큰: Worker 가 리다이렉트(HTTP 302, Access 로그인 페이지) — …`.
 

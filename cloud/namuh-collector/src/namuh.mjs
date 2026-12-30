@@ -5,7 +5,7 @@ import {createHash} from 'node:crypto';
 import {readFile,writeFile,rename,mkdir,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 
-export const VERSION='1.1.0';
+export const VERSION='1.1.1';
 export const BASE='https://api.nhplug.com:8443';
 export const MASTER_URL='https://www.nhplug.com/instruments/m_new_stock.mst';
 export const MIN=60000,DAY=86400000;

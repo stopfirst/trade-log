@@ -64,14 +64,14 @@ export function server({now,fail={}}={}){
 /* 1.1.0: 목 chart-viewer Worker(GET /api/kr/nhtoken · POST /api/kr/nhtoken/invalid). workerHttp 와 같은 모양(wfetch) — 외부 연결 없음.
    w.mode: 'ok' | 403 | 400 | 500 | 'redirect' | 'net' | 'timeout' | 'cooldown' | 'rate' | 'probe' | 'token_busy'
    w.invalid: 'renew'(기본: 저장 토큰과 같으면 새로 발급 renewed:true, 다르면 renewed:false 저장 토큰) | 'still' | 'cooldown' | 'rate' | 403 | 400 | 'net'
-   w.ttlMs = 발급 토큰 수명(기본 24시간) */
+   w.ttlMs = 발급 토큰 수명(기본 24시간) · 1.1.1: w.ray = 403·400 의 cf-ray(기본 8f2c1a0b3d4e5f60-ICN, null 이면 없음) · w.body403/body400 = 그 응답 본문 */
 export const CF_ID='cfid0123456789abcdef.access',CF_SECRET='cfsecret_'+'S'.repeat(48);
-export function worker(nh,{now,mode='ok',invalid='renew',ttlMs=86400000,cooldownSec=420}={}){
- const st={mode,invalid,ttlMs,gets:0,invalids:[],headers:[],stored:null,urls:[]};
+export function worker(nh,{now,mode='ok',invalid='renew',ttlMs=86400000,cooldownSec=420,ray='8f2c1a0b3d4e5f60-ICN',body403,body400}={}){
+ const st={mode,invalid,ttlMs,ray,body403,body400,gets:0,invalids:[],headers:[],stored:null,urls:[]};
  const issue=()=>{const t=nh.mint();st.stored={token:t,issued_at:new Date(now()).toISOString(),expires_at:new Date(now()+st.ttlMs).toISOString()};return st.stored;};
  const R=(o,status=200)=>({status,text:JSON.stringify(o)});
  const err=m=>{if(m==='redirect')throw Object.assign(Error('worker redirect'),{kind:'redirect',status:302});if(m==='net')throw Object.assign(Error('worker net'),{kind:'net'});if(m==='timeout')throw Object.assign(Error('worker timeout'),{kind:'timeout'});
-  if(m===403)return R({error:'forbidden'},403);if(m===400)return R({error:'bad_request'},400);if(m===500)return R({error:'internal'},500);if(m===502)return {status:502,text:'<html>bad gateway</html>'};
+  if(m===403)return {status:403,text:st.body403??JSON.stringify({error:'forbidden'}),ray:st.ray};if(m===400)return {status:400,text:st.body400??JSON.stringify({error:'bad_request'}),ray:st.ray};if(m===500)return R({error:'internal'},500);if(m===502)return {status:502,text:'<html>bad gateway</html>'};
   if(m==='cooldown')return R({error:'token_cooldown',retry_after_sec:st.cooldownSec??cooldownSec},503);if(m==='rate'||m==='probe'||m==='token_busy')return R({error:m},503);return null;};
  const wfetch=async(url,init={})=>{st.urls.push(url);st.headers.push({...init.headers});
   if(init.headers['CF-Access-Client-Id']!==CF_ID||init.headers['CF-Access-Client-Secret']!==CF_SECRET)return R({error:'forbidden'},403);

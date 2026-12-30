@@ -4,7 +4,7 @@ import fs from 'node:fs';import crypto from 'node:crypto';import os from 'node:o
 import {dec,units,ustr,add,parseMaster,normalizeOrder,normalizeRealized,normalizeBalance,accountTotal,taxRates,sellTaxBp,marketOf,NamuhClient,TokenStore,READ_PATHS,code,accountHash,tokenRejected,VERSION,fillSummary} from '../src/namuh.mjs';
 import {loadConfig,makeLogger,Collector,backoffFor,phase} from '../src/collector.mjs';
 import {APPKEY,APPSECRET,ACCT,server,master,worker,CF_ID,CF_SECRET} from './mock.mjs';
-import {TokenBroker,selfBlocked,sha256,invalidWorthy,workerHttp} from '../src/nhtoken.mjs';
+import {TokenBroker,selfBlocked,sha256,invalidWorthy,workerHttp,bodyHint,rayOf} from '../src/nhtoken.mjs';
 const K=(d,h)=>Date.parse(d+'T'+h+':00+09:00'); // 한국 시각
 
 const TOKEN='kwc_'+'B'.repeat(43);
@@ -114,7 +114,7 @@ test('1.0.1 자산현황조회도 실패 → 수집은 계속 · 계좌 금액 �
  assert.equal(r.lines.filter(l=>/자산현황 조회 실패/.test(l)).length,1);});
 
 test('1.0.2 토큰 거부 판정: 401 · 400/403 IGW 토큰 코드 · 토큰 무효/만료 메시지만(일반 400·IGW 유량 코드는 아님)',()=>{
- assert.equal(VERSION,'1.1.0');
+ assert.equal(VERSION,'1.1.1');
  assert.equal(invalidWorthy(401,null),true);assert.equal(invalidWorthy(400,'IGW40043'),true);assert.equal(invalidWorthy(403,'igw40043'),true);assert.equal(invalidWorthy(400,'IGW00001'),false);assert.equal(invalidWorthy(429,'IGW42902'),false);assert.equal(invalidWorthy(500,'IGW40043'),false);
  assert.equal(tokenRejected(401,null,''),true);assert.equal(tokenRejected(400,'IGW40043',''),true);assert.equal(tokenRejected(400,'igw00002',''),true);assert.equal(tokenRejected(403,'IGW00001',''),true);
  assert.equal(tokenRejected(400,'IGW49999','접근 토큰이 만료되었습니다'),true);assert.equal(tokenRejected(400,null,'Invalid access token'),true);
@@ -308,3 +308,29 @@ test('1.1.0 --diag: Worker 토큰 사용 · 출처·Worker 상태만 표시 · �
 test('1.1.0 백필: Worker 403 이면 바로 중단(자체 발급 없음)',async()=>{const r=rig({now:K('2026-12-30','22:00'),worker:{mode:403}});await assert.rejects(r.c.backfill('2026-12-28','2026-12-29',{delayMs:10}),e=>e.code==='NHTOKEN_FORBIDDEN');assert.equal(r.nh.st.token,0);});
 test('1.1.0 소스: nhtoken.mjs 에 주문 경로·나무 주소 없음(나무는 issuer 로만)',()=>{const src=fs.readFileSync(new URL('../src/nhtoken.mjs',import.meta.url),'utf8');
  assert.ok(!/cashBuy|cashSell|creditBuy|creditSell|shortSell|reservedOrder|\/order\/v1\/|nhplug/.test(src.replace(/\/\/.*$/mg,'')));});
+
+/* ================= 1.1.1: Worker 403·400 응답 본문·cf-ray 한 줄 · 403 고정 5분 재시도 ================= */
+test('1.1.1 NHTOKEN_FORBIDDEN 재시도 = 고정 5분(실패 횟수와 무관) · 다른 코드 백오프는 그대로',()=>{
+ for(let f=1;f<=12;f++)assert.equal(backoffFor('NHTOKEN_FORBIDDEN',f),5*60000,'f='+f);
+ assert.equal(backoffFor('NHTOKEN_REDIRECT',3),20*60000);assert.equal(backoffFor('NHTOKEN_BAD_REQUEST',2),20*60000);assert.equal(backoffFor('NAMUH_AUTH_ERROR',1),30*60000);});
+test('1.1.1 bodyHint: 개행·제어문자 제거 · 32자+ 영숫자 덩어리 가림 · 앞 100자 · 빈 본문 / rayOf 모양 검사',()=>{
+ assert.equal(bodyHint('{"error":"forbidden"}\n'),'{"error":"forbidden"}');assert.equal(bodyHint(''),'(빈 본문)');assert.equal(bodyHint(null),'(빈 본문)');
+ const tok='A'.repeat(20)+'b9'.repeat(10);const h=bodyHint(`line1\r\nline2\t${tok} x ${'c'.repeat(31)}`);assert.equal(h,`line1 line2 [가림] x ${'c'.repeat(31)}`);
+ assert.equal(bodyHint('가'.repeat(150)).length,100);assert.ok(!bodyHint(`${'z'.repeat(90)} ${'q'.repeat(40)}`).includes('qqqq'),'100자 경계에 걸친 토큰도 앞부분이 안 남음');
+ assert.equal(rayOf('8f2c1a0b3d4e5f60-ICN'),'8f2c1a0b3d4e5f60-ICN');assert.equal(rayOf(['abc-NRT']),'abc-NRT');assert.equal(rayOf('x y'),null);assert.equal(rayOf('a\nb'),null);assert.equal(rayOf(undefined),null);});
+test('1.1.1 Worker GET 403 → 로그 한 줄에 응답 본문 앞 100자(개행 제거·토큰·비밀·해시 가림)·cf-ray · 반복 회차에도 1줄 · 5분 뒤 다시',async()=>{
+ const leak='wtok9_'+'w'.repeat(40),h=sha256('anything');
+ const body=`<html>\n<title>Forbidden</title>\nAccess denied ${leak} id=${CF_ID} s=${CF_SECRET} h=${h}\n`+'x '.repeat(80);
+ const r=rig({now:NIGHT,worker:{mode:403,body403:body}});
+ await assert.rejects(r.c.tick(),e=>e.code==='NHTOKEN_FORBIDDEN');r.adv(5*60000);await assert.rejects(r.c.tick(),e=>e.code==='NHTOKEN_FORBIDDEN');
+ const l=r.lines.filter(x=>/Worker HTTP 403/.test(x));assert.equal(l.length,1);
+ const m=l[0].match(/ · 응답 본문: (.*) · cf-ray: (\S+)$/);assert.ok(m,l[0]);assert.ok(m[1].length<=100,m[1]);assert.equal(m[2],'8f2c1a0b3d4e5f60-ICN');
+ assert.match(m[1],/^<html> <title>Forbidden<\/title> Access denied \[가림\] id=/);
+ for(const x of [leak,CF_SECRET,CF_ID,h,'wwwwwwww'])assert.ok(!l[0].includes(x),x);assert.equal(r.nh.st.token,0,'자체 발급 0');noSecrets(r);
+ const r2=rig({now:NIGHT,worker:{mode:403,ray:null}});await assert.rejects(r2.c.tick());assert.match(r2.lines.find(x=>/Worker HTTP 403/.test(x)),/ · 응답 본문: \{"error":"forbidden"\} · cf-ray: 없음$/);});
+test('1.1.1 Worker GET 400 · invalid POST 403/400 → 같은 한 줄(본문 100자·cf-ray) · 자체 발급 안 함',async()=>{
+ const r=rig({now:NIGHT,worker:{mode:400,body400:'{"error":"bad_request","detail":"missing\nheader"}'}});await assert.rejects(r.c.tick(),e=>e.code==='NHTOKEN_BAD_REQUEST');
+ assert.ok(r.lines.some(x=>/WARN NH 토큰: Worker get HTTP 400 — 요청 형식 오류\(수집기 버그\) · 자체 발급 안 함 · 응답 본문: \{"error":"bad_request","detail":"missing header"\} · cf-ray: 8f2c1a0b3d4e5f60-ICN$/.test(x)),r.lines.join('\n'));
+ for(const inv of [403,400]){const ri=rig({fail:{auth401:1},worker:{invalid:inv}});await assert.rejects(ri.c.tick(),e=>e.code===(inv===403?'NHTOKEN_FORBIDDEN':'NHTOKEN_BAD_REQUEST'));
+  const l=ri.lines.filter(x=>/NH 토큰 무효 알림: Worker/.test(x));assert.equal(l.length,1,ri.lines.join('\n'));assert.match(l[0],new RegExp(`HTTP ${inv} .* · 응답 본문: \\{"error":"${inv===403?'forbidden':'bad_request'}"\\} · cf-ray: 8f2c1a0b3d4e5f60-ICN$`));
+  assert.equal(ri.nh.st.token,0);noSecrets(ri);}});

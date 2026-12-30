@@ -199,8 +199,9 @@ export class Collector{
 }
 
 const BACKOFF={NAMUH_AUTH_ERROR:[30*MIN,60*MIN],NAMUH_RATE_LIMIT:[2*MIN,15*MIN],NAMUH_NETWORK_ERROR:[MIN,10*MIN],NAMUH_UNAVAILABLE:[2*MIN,15*MIN],NAMUH_GATEWAY_ERROR:[5*MIN,30*MIN],
- SUPABASE_TOKEN_REJECTED:[10*MIN,30*MIN],NHTOKEN_FORBIDDEN:[5*MIN,30*MIN],NHTOKEN_REDIRECT:[5*MIN,30*MIN],NHTOKEN_BAD_REQUEST:[10*MIN,60*MIN],NHTOKEN_BAD_RESPONSE:[2*MIN,15*MIN],
+ SUPABASE_TOKEN_REJECTED:[10*MIN,30*MIN],NHTOKEN_FORBIDDEN:[5*MIN,5*MIN],NHTOKEN_REDIRECT:[5*MIN,30*MIN],NHTOKEN_BAD_REQUEST:[10*MIN,60*MIN],NHTOKEN_BAD_RESPONSE:[2*MIN,15*MIN],
  NHTOKEN_UNREACHABLE:[MIN,10*MIN],NHTOKEN_BUSY:[MIN,5*MIN],NHTOKEN_COOLDOWN:[MIN,15*MIN],NHTOKEN_STILL_VALID:[MIN,5*MIN],SUPABASE_SQL_NOT_INSTALLED:[10*MIN,30*MIN],NAMUH_ACCOUNT_CHANGED:[60*MIN,60*MIN],NAMUH_NO_ACCOUNT:[60*MIN,60*MIN],NAMUH_ACCOUNT_PICK:[60*MIN,60*MIN]};
+/* 1.1.1: NHTOKEN_FORBIDDEN(Worker 401·403)은 고정 5분 — Worker·Access 쪽 고치면 곧 붙도록(자체 발급 금지는 그대로) */
 export function backoffFor(code,failures,retryAfterMs){const [a,b]=BACKOFF[code]||[MIN,10*MIN];const w=Math.min(b,a*2**Math.max(0,failures-1));return Number.isFinite(retryAfterMs)&&retryAfterMs>0?Math.min(60*MIN,Math.max(w,retryAfterMs)):w;}
 export const HELP={NAMUH_AUTH_ERROR:'나무가 접근 토큰을 거부했습니다. 토큰은 Worker 가 관리합니다(무효 알림은 토큰당 1번·1분에 1번). 계속되면 Worker 쪽 나무 토큰 상태를 확인하세요.',
  NHTOKEN_FORBIDDEN:'Worker 가 수집기 요청을 거부(403)했습니다 — Cloudflare Zero Trust 서비스 토큰 namuh-collector 가 chart-viewer 앱 Service Auth 정책에 있는지, Worker 비밀 ALLOWED_NHTOKEN_CLIENT_ID 가 그 Client ID 인지, .env NH_TOKEN_CF_CLIENT_ID/SECRET 이 맞는지 확인하세요. 자체 발급은 하지 않습니다.',
