@@ -1529,13 +1529,13 @@ module.exports = {
     const ON = ['123456=56', 'KODEX 200=KO', 'SK하이닉스=SK', '삼성 직접=삼성', '삼성전자=삼성', '카카오=카카'];
     const OFF = ['123456=12', 'KODEX 200=06', 'SK하이닉스=00', '삼성 직접=삼성', '삼성전자=00', '카카오=03'];
     A.eq('errors', []);
-    for (const k of ['namuh1440', 'namuh390']) { A.eq(k + '.rec', ON); A.eq(k + '.cal', ON); A.eq(k + '.dbg.on', true); A.eq(k + '.dbg.st.err', ''); A.eq(k + '.over', false); A.eq(k + '.calOver', false); A.eq(k + '.ver', ['v184', 'v184-mobile']); }
+    for (const k of ['namuh1440', 'namuh390']) { A.eq(k + '.rec', ON); A.eq(k + '.cal', ON); A.eq(k + '.dbg.on', true); A.eq(k + '.dbg.st.err', ''); A.eq(k + '.over', false); A.eq(k + '.calOver', false); A.eq(k + '.ver', ['v185', 'v185-nhrebind']); }
     A.eq('namuhOff1440.rec', OFF); A.eq('namuhOff1440.cal', OFF); A.eq('namuhOff1440.dbg.on', false); A.eq('namuhOff1440.dbg.kr', 0);
     for (const k of ['hl1440', 'hl390', 'lighter390']) { A.eq(k + '.rec', ['BTC=BT', 'ETH=ET', 'hype=HY']); A.eq(k + '.cal', ['BTC=BT', 'ETH=ET', 'hype=HY']); A.eq(k + '.dbg.on', false); A.eq(k + '.dbg.kr', 0); A.eq(k + '.over', false); }
     A.eq('us1440.rec', ['AAPL=AA', 'NVDA=NV']); A.eq('us1440.cal', ['AAPL=AA', 'NVDA=NV']); A.eq('us1440.dbg.on', false); A.eq('us1440.dbg.kr', 0);
     } },
   t179: { check(A, o) {
-    A.eq('errors', []); A.eq('ver', ['v184', 'v184-mobile']);
+    A.eq('errors', []); A.eq('ver', ['v185', 'v185-nhrebind']);
     A.eq('hl.scope', 'HL'); A.eq('hl.acct', 10000); A.eq('hl.r1.on', true); A.eq('hl.r1.lighter', false); A.eq('hl.r1.fx.rate', 1450.25);
     A.eq('hlPut.scope', 'HL'); A.eq('hlPut.r1.on', true); A.eq('hlPut.r1.fx.rate', 1450.25);
     A.eq('hl.keys', o.off.keys.filter(k => k !== 'r1'));
@@ -1548,7 +1548,7 @@ module.exports = {
     A.eq('off.r1', 'none'); A.eq('offDbg.on', false); A.eq('offDbg.save', 0); A.eq('offDbg.local', false);
   } },
   t180: { check(A, o) {
-    A.eq('errors', []); A.eq('full.ver', ['v184', 'v184-mobile']);
+    A.eq('errors', []); A.eq('full.ver', ['v185', 'v185-nhrebind']);
     A.eq('full.acct', 1213369); A.eq('full.on', true); A.has('full.tile', '₩1,213,369'); A.eq('full.digest', 1213369);
     for (const k of ['close', 'close390']) { A.eq(k + '.acct', 500000); A.has(k + '.tile', '₩500,000'); A.has(k + '.tile', '나무 장 마감'); A.has(k + '.tile', '10/30 장 마감 잔액'); A.eq(k + '.digest', 500000); A.eq(k + '.dbg.used.nhClose', '2026-10-30'); A.eq(k + '.over', false); }
     A.eq('nodays.acct', 0); A.has('nodays.tile', '미설정'); A.eq('nodaysManual.acct', 4000000);
@@ -1556,7 +1556,7 @@ module.exports = {
     A.eq('us.on', false); A.eq('us.acct', 5000);
   } },
   t181: { check(A, o) {
-    A.eq('errors', []); A.eq('a1440.ver', ['v184', 'v184-mobile']);
+    A.eq('errors', []); A.eq('a1440.ver', ['v185', 'v185-nhrebind']);
     for (const W of ['1440', '390']) { const a = 'a' + W, b = 'b' + W;
       A.eq(a + '.other', ['bybit']); A.eq(a + '.chk', false); A.eq(a + '.poolLighterRow', false); A.eq(a + '.pool.lighter', false); A.eq(a + '.r1.lighter', false); A.eq(a + '.key', null); A.eq(a + '.over', false);
       A.eq(b + '.other', ['lighter', 'bybit']); A.eq(b + '.chk', true); A.eq(b + '.poolLighterRow', true); A.eq(b + '.pool.lighter', true); A.eq(b + '.key', '1'); A.eq(b + '.over', false); }
@@ -1567,7 +1567,7 @@ module.exports = {
     A.eq('f.other', ['lighter', 'bybit']); A.eq('f.chk', null); A.eq('f.poolLighterRow', true); A.eq('f.pool.lighter', true);
   } },
   t183: { check(A, o) {
-    A.eq('errors', []); A.eq('w1440.ver', ['v184', 'v184-mobile']);
+    A.eq('errors', []); A.eq('w1440.ver', ['v185', 'v185-nhrebind']);
     for (const W of ['w1440', 'w390']) {
       A.eq(W + '.acct', 10000); A.eq(W + '.d.shown', true); A.eq(W + '.d.den', 16000); A.eq(W + '.d.amount', 350); A.eq(W + '.d.used', 2.188); A.eq(W + '.d.hlOnly', 2); A.eq(W + '.d.excl', 1);
       A.eq(W + '.d.accts', ['HL:200:2:hl', 'US:100:1:digest', 'NAMUH:70000:1:open']); A.eq(W + '.d.rows', ['HL:BTC:200', '미국:AAPL:100', '국내:삼성전자:50', 'HL:ETH:x']);
@@ -1630,5 +1630,25 @@ module.exports = {
   t187: { check(A, o) {
     A.eq('errors', []);
     for (const k of ['on', 'off']) { A.eq(k + '.n', 850); if (!(o[k] && o[k].render < 3000)) A.eq(k + '.render', '< 3000ms'); if (!(o[k] && o[k].tab < 4000)) A.eq(k + '.tab', '< 4000ms'); }
+  } },
+  /* v185: 국내 주식 '수집 계좌 바꾸기' — 옛 계좌 2일 + 새 계좌 → 버튼 → 새 계좌만 계산 · 메모 보존 · 옛 기기 state 와 병합해도 안 막힘 · 미국 일지 불변 */
+  t188: { check(A, o) {
+    A.eq('errors', []);
+    for (const W of ['w1440', 'w390']) {
+      A.eq(W + '.ver', ['v185', 'v185-nhrebind']); A.eq(W + '.on', true); A.has(W + '.s1', '반영 완료');
+      A.eq(W + '.old.acct', 'aaaaaaaaaaaaaaaa'); A.eq(W + '.old.pnl', 3000); A.eq(W + '.old.active', ['a:005930:day', 'a:005930:day']);
+      A.has(W + '.s2', '다른 나무증권 계좌'); A.eq(W + '.need', true);
+      A.eq(W + '.box1.box', true); A.eq(W + '.box1.btn', true); A.eq(W + '.box1.inPanel', true); A.has(W + '.box1.text', '보관함'); A.has(W + '.box1.text', '메모'); A.eq(W + '.box1.over', false);
+      A.eq(W + '.after.acct', 'bbbbbbbbbbbbbbbb'); A.eq(W + '.after.kw', null); A.eq(W + '.after.gen.gen', 1); A.eq(W + '.after.gen.from', 'aaaaaaaaaaaaaaaa'); A.eq(W + '.after.gen.account', 'bbbbbbbbbbbbbbbb');
+      A.eq(W + '.after.active', ['b:000660:day', 'b:035720:holding']); A.eq(W + '.after.retiredA', 2); A.eq(W + '.after.rebound', 2);
+      A.eq(W + '.after.memo', 'retired'); A.eq(W + '.after.memoReb', true); A.eq(W + '.after.pnl', 5000); A.eq(W + '.after.pnlCalc', 5000); A.eq(W + '.after.days', ['2026-10-30']);
+      A.eq(W + '.last.moved', 2); A.eq(W + '.last.result', '새 계좌로 가져왔어요'); A.has(W + '.s3', '반영 완료'); A.eq(W + '.box2.btn', false); A.eq(W + '.box2.over', false);
+    }
+    for (const k of ['ms_new_old', 'ms_old_new', 'v110_m_old', 'v110_m_new', 'v110_base']) for (const x of ['', '.apply']) {
+      const p = 'w1440.merge.' + k + x; A.eq(p + '.acct', 'bbbbbbbbbbbbbbbb'); A.eq(p + '.activeA', 0); A.eq(p + '.activeB', 2); A.eq(p + '.memo', true); A.eq(p + '.gen', 1); A.eq(p + '.gacct', 'bbbbbbbbbbbbbbbb'); A.eq(p + '.kw', null); }
+    A.eq('w1440.merge.noGen', 'blocked');
+    A.has('w1440.s4', '최신 상태'); A.eq('w1440.again.pnl', 5000); A.eq('w1440.again.rebound', 2); A.eq('w1440.dbg.st.err', '');
+    A.eq('off.on', false); A.has('off.s2', '다른 나무증권 계좌'); A.eq('off.box.box', false); A.eq('off.st.acct', 'aaaaaaaaaaaaaaaa'); A.eq('off.st.pnl', 3000);
+    A.eq('us.on', false); A.eq('us.kj.acct', 'cccccccccccccccc'); A.has('us.kj.apply', '다른 키움 계좌'); A.has('us.kj.merge', '병합할 수 없'); A.eq('us.kj.box', false);
   } },
 };
