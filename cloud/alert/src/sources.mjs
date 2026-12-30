@@ -7,7 +7,8 @@
 //            |값| ≥ US_FLOW_MIN_USD(기본 $50)이면 입출금(환전·배당 포함)으로 보고 손익에서 제외.
 //            그보다 작은 차이(수수료·반올림)는 손익에 그대로 둡니다.
 //  HL: 자산 = BALANCE(앱과 같은 hl-balance.cjs 계산). 체결 = userFillsByTime(무기한만), 입출금 = userNonFundingLedgerUpdates.
-import {addDays,kstWall} from './calendar.mjs';
+import {addDays,kstWall,etWall} from './calendar.mjs';
+const etCloseOr=d=>{try{return etWall(d,16);}catch{return Date.parse(d+'T00:00:00Z')+86400000;}};
 const num=v=>{if(v===null||v===undefined||v==='')return null;const x=Number(String(v).replace(/,/g,''));return Number.isFinite(x)?x:null;};
 
 export function usEquity(latest,nowMs,staleMin=20){
@@ -48,6 +49,8 @@ export function usImpliedFlow(prev,latest,orders,minUsd=50){
 // 키움 장 마감 잔액(acct_snapshots 'us', detail.etDate = 미국 마감일) → 거래일 시작 자산 fallback
 export function usFallback(rows,cal){
  const byEt=new Map();for(const r of rows||[]){const v=num(r.value);if(!(v>0)||r.source!=='close')continue;const et=typeof r.etDate==='string'?r.etDate:null;if(et)byEt.set(et,{equity:v,at:num(r.captured_at)||null});}
+ // 2.24.0 US UTC 하루(cal.utc): 그날 전 가장 가까운 미국 마감(7일 안, 주말·휴장일 건너뜀)
+ if(cal&&cal.utc)return day=>{let p=day;for(let i=0;i<7;i++){p=cal.prev(p);const r=byEt.get(p);if(r)return {equity:r.equity,at:r.at??etCloseOr(p),source:'키움 마감 잔액 '+p};}return null;};
  return day=>{const p=cal.prev(day);const r=byEt.get(p);return r?{equity:r.equity,at:r.at??cal.dayEnd(p),source:'키움 마감 잔액 '+p}:null;};
 }
 

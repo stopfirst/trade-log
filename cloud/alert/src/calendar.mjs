@@ -65,7 +65,21 @@ export function hlCalendar(){
   periodStart:(d,mode)=>dayStart(firstOf(d,mode)),periodEnd:(d,mode)=>dayEnd(lastOf(d,mode)),
   label:d=>d.slice(5).replace('-','/')+'('+'일월화수목금토'[dow(d)]+')'};
 }
-// "~ 10/15(목) 05:00 KST" (US는 " · 미국 10/14 16:00 ET" 덧붙임)
+/** 2.24.0 US 하루 = UTC 날짜(앱 v188 · HL과 같음): [D 00:00 UTC, D+1 00:00 UTC) = 한국시간 09:00 경계. 매일(주말·휴장일도 그 UTC 날짜 그대로).
+ *  주 = 월요일 09:00 KST 시작, 달 = 1일 09:00 KST 시작. .env US_DAY_MODE=et 이면 usCalendar(16:00 ET 경계)를 씀. */
+export function usUtcCalendar(){
+ const dayStart=d=>Date.parse(d+'T00:00:00Z'),dayEnd=d=>dayStart(d)+DAY;
+ const next=d=>addDays(d,1),prev=d=>addDays(d,-1);
+ const periodKey=(d,mode)=>mode==='day'?d:mode==='week'?mondayOf(d):d.slice(0,7);
+ const firstOf=(d,mode)=>mode==='day'?d:mode==='week'?mondayOf(d):d.slice(0,7)+'-01';
+ const lastOf=(d,mode)=>{if(mode==='day')return d;if(mode==='week')return addDays(mondayOf(d),6);const [y,m]=d.split('-').map(Number);return new Date(Date.UTC(y,m,0)).toISOString().slice(0,10);};
+ return {market:'US',zone:'UTC',utc:true,isTradingDay:()=>true,next,prev,dayStart,dayEnd,dayOf:ms=>new Date(ms).toISOString().slice(0,10),periodKey,firstOf,lastOf,
+  periodStart:(d,mode)=>dayStart(firstOf(d,mode)),periodEnd:(d,mode)=>dayEnd(lastOf(d,mode)),
+  label:d=>d.slice(5).replace('-','/')+'('+'일월화수목금토'[dow(d)]+')'};
+}
+/** 시장 표시 키: US가 UTC 하루면 'US-UTC'(untilText에 ET 안 붙임) */
+export const timeMarket=(cal,market)=>market==='US'&&cal&&cal.utc?'US-UTC':market;
+// "~ 10/15(목) 05:00 KST" (US(16:00 ET 경계)는 " · 미국 10/14 16:00 ET" 덧붙임 · 'US-UTC'·HL은 KST만)
 export function untilText(ms,market){
  const k=new Date(ms+9*3600000),kd=k.toISOString().slice(0,10),kt=k.toISOString().slice(11,16);
  let s=`${kd.slice(5).replace('-','/')}(${'일월화수목금토'[k.getUTCDay()]}) ${kt} KST`;

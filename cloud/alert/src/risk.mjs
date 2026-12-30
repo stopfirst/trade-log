@@ -34,7 +34,7 @@
 //   재시작    : 어떤 중단이든 끝난 뒤 첫 거래일은 1회 위험 % 절반(앱 포지션 계산기에 반영).
 //   기간 고점 대비 하락폭 : 정보 표시만(중단 아님).
 // 주문을 내거나 취소하지 않습니다. 알림 + Supabase 상태(앱 배너) + 위반 기록만.
-import {untilText} from './calendar.mjs';
+import {untilText,timeMarket} from './calendar.mjs';
 import {card,applyText} from './format.mjs';
 // 2.5.1(alert8): 텔레그램 메시지 문구만 카드 형식(제목 · 빈 줄 · '라벨: 값')으로 바꿈. 판정·상태(status)·이벤트·reason은 그대로.
 
@@ -103,7 +103,7 @@ function startFor(st,cal,day,eq,fallbackStart,cfg,now){
  * return: {state, messages:[{key,text}], events:[{ref,kind,rule,at,detail}], status}
  */
 export function step(prev,input){
- const {now,cal,cfg}=input;const market=cal.market;const M=MARKET_LABEL[market];
+ const {now,cal,cfg}=input;const market=cal.market;const M=MARKET_LABEL[market];const um=timeMarket(cal,market); // 2.24.0 US UTC 하루면 KST만
  const st=structuredClone(prev||emptyState(market));st.market=market;const prevObs=st.lastObs;
  const messages=[],events=[],refs=input.eventRefs||new Set();
  const flows=(input.flows||[]).filter(f=>Number.isFinite(f.at)&&Number.isFinite(Number(f.amount)));
@@ -127,15 +127,15 @@ export function step(prev,input){
    events.push({ref:vref,kind:'clear',rule:'viol-void',at:now,detail:{violRef:v.ref,stopId:v.stopId,t:v.t,symbol:v.symbol??null,riskStart:rs.date,...(rs.ep?{ep:rs.ep}:{})}});}
   const key=rs.fresh?`${market}:fresh:${rs.ep}`:`${market}:riskstart:${rs.date}`;
   if(!st.sent[key]&&!refs.has(key)){st.sent[key]=now;const act=clearedNow.filter(s=>s.until>now);
-   if(rs.fresh)messages.push({key,text:card(`🔄 ${M} · 새 출발 — 손실 한도 새로 셈`,[['기준 시각',untilText(rs.at,market)+'부터'],['제외','새 출발 이전 체결·펀딩 (하루·주·월·연속 손실·복수매매·방향 전환·즉시 복기)'],rs.base0?['분모',`새 출발 시점 ${usd(rs.base0.equity,market)} (그날·그 주·그 달)`]:null,['이월 포지션','새 출발 뒤 청산분부터 셈'],
-    ...listRows('중단 해제',act.map(s=>ruleLabel(s.rule,cfg,s.basis)+' (~ '+untilText(s.until,market)+')')),
-    ...listRows('위반 표시 취소',voided.map(v=>(v.symbol||'')+' '+untilText(v.t,market)+' 진입 (새 출발 뒤라 옛 중단과 무관)'))])});
-   else messages.push({key,text:card(`🔄 ${M} · 손실 한도 ${md(rs.date)}부터 새로 셈`,[['한도 적용',applyText(market,rs.day,rs.at)],before?['그 전','판정·알림 안 함 (기록만)']:null,['제외','기준일 이전 손익 (하루·주·월·연속)'],
-    ...listRows('중단 해제',act.map(s=>ruleLabel(s.rule,cfg,s.basis)+' (~ '+untilText(s.until,market)+')'))])});}
+   if(rs.fresh)messages.push({key,text:card(`🔄 ${M} · 새 출발 — 손실 한도 새로 셈`,[['기준 시각',untilText(rs.at,um)+'부터'],['제외','새 출발 이전 체결·펀딩 (하루·주·월·연속 손실·복수매매·방향 전환·즉시 복기)'],rs.base0?['분모',`새 출발 시점 ${usd(rs.base0.equity,market)} (그날·그 주·그 달)`]:null,['이월 포지션','새 출발 뒤 청산분부터 셈'],
+    ...listRows('중단 해제',act.map(s=>ruleLabel(s.rule,cfg,s.basis)+' (~ '+untilText(s.until,um)+')')),
+    ...listRows('위반 표시 취소',voided.map(v=>(v.symbol||'')+' '+untilText(v.t,um)+' 진입 (새 출발 뒤라 옛 중단과 무관)'))])});
+   else messages.push({key,text:card(`🔄 ${M} · 손실 한도 ${md(rs.date)}부터 새로 셈`,[['한도 적용',applyText(um,rs.day,rs.at)],before?['그 전','판정·알림 안 함 (기록만)']:null,['제외','기준일 이전 손익 (하루·주·월·연속)'],
+    ...listRows('중단 해제',act.map(s=>ruleLabel(s.rule,cfg,s.basis)+' (~ '+untilText(s.until,um)+')'))])});}
  }
  const addStop=(s,text)=>{s.id=sid(s.id);if(rs)s.since=rsk;if(st.stops.some(x=>x.id===s.id)||refs.has(s.id))return false;if(!(s.until>now))return false;st.stops.push(s);
   events.push({ref:s.id,kind:'stop',rule:s.rule,at:now,detail:{from:s.from,until:s.until,reason:s.reason,pct:s.pct??null,label:ruleLabel(s.rule,cfg,s.basis)}});messages.push({key:s.id,text});return true;};
- const stopText=(s,head,rows=[])=>card(`⛔ ${M} 거래 중단 · ${head}`,[...rows,s.from>now?['시작',untilText(s.from,market)+'부터']:null,['신규 진입 중단',`~ ${untilText(s.until,market)}까지`]],["주문은 막지 않습니다 · 앱 상단에 '거래 중단 중' 표시"]);
+ const stopText=(s,head,rows=[])=>card(`⛔ ${M} 거래 중단 · ${head}`,[...rows,s.from>now?['시작',untilText(s.from,um)+'부터']:null,['신규 진입 중단',`~ ${untilText(s.until,um)}까지`]],["주문은 막지 않습니다 · 앱 상단에 '거래 중단 중' 표시"]);
  const amt=(pct,pnl)=>`${pctText(pct)} (${signedUsd(pnl,market)})`;
  const refRow=ref=>ref?['참고',`미실현 포함 ${amt(ref.pct,ref.pnl)}${ref.flows?' · 입출금 '+signedUsd(ref.flows,market)+' 제외':''} · 판정 제외`]:null;
  const warnTitle=(ratio,mode,top)=>`${top>=80?'⚠️':'🔔'} ${M} · ${MODE_LABEL[mode]} 한도 ${Math.floor(ratio*100)}% 사용`;
@@ -327,7 +327,7 @@ export function step(prev,input){
     if(!st.sent[key]&&!refs.has(key)){st.sent[key]=now;const act=clearedBasis.filter(s=>s.until>now),ended=clearedBasis.filter(s=>s.until<=now);const W=P.week,Mo=P.month;
      messages.push({key,text:card(`🔄 ${M} · 손실 한도 판정 ${v16?'v1.6':'v1.5'} — 주·월·연속 손실 실현손익 기준`,[['주·월 %',`기간 실현손익 ÷ ${v16?'기간 시작 직전 마감 잔액(없으면 현재 기준액)':(bt||'현재 기준액')}`],['입출금','손실 아님 (미실현 포함 변동은 참고만)'],...(v16?denomRows(P):[]),
       W&&W.pct!==null?['지금',`이번 주 실현 ${amt(W.pct,W.pnl)}`+(Mo&&Mo.pct!==null?` · 이번 달 ${amt(Mo.pct,Mo.pnl)}`:'')]:null,
-      ...listRows('중단 해제',act.map(s=>ruleLabel(s.rule,cfg)+' (~ '+untilText(s.until,market)+')')),
+      ...listRows('중단 해제',act.map(s=>ruleLabel(s.rule,cfg)+' (~ '+untilText(s.until,um)+')')),
       ended.length?['재시작 절반 없앰',ended.map(s=>ruleLabel(s.rule,cfg)).join(', ')]:null])});}
    }
    const firstReal=st.periodBasis!=='realized'&&!before;
@@ -343,7 +343,7 @@ export function step(prev,input){
     if(!st.sent[key]&&!refs.has(key)){st.sent[key]=now;
      if(!firstReal){const act=cl.filter(s=>s.until>now),ended=cl.filter(s=>s.until<=now);
       messages.push({key,text:card(`🔄 ${M} · 손실 한도 판정 v1.6 — 주·월 분모 변경`,[['주·월 분모','기간 시작 직전 마감 잔액 (없으면 현재 기준액)'],['입출금','분모를 바꾸지 않음'],...denomRows(P),
-       ...listRows('중단 해제',act.map(s=>ruleLabel(s.rule,cfg,'realized')+' (~ '+untilText(s.until,market)+')')),
+       ...listRows('중단 해제',act.map(s=>ruleLabel(s.rule,cfg,'realized')+' (~ '+untilText(s.until,um)+')')),
        ended.length?['재시작 절반 없앰',ended.map(s=>ruleLabel(s.rule,cfg,'realized')).join(', ')]:null])});}}
    }
    if(v16)st.periodDenom='start-close';else if(st.periodDenom)delete st.periodDenom;
@@ -372,7 +372,7 @@ export function step(prev,input){
   const dir=violDir(f),g=vGroups.find(x=>x.symbol===f.symbol&&x.dir===dir&&x.stop.id===s.id&&Math.abs(f.t-x.t0)<=60000);
   if(g){g.fills.push(f);}else vGroups.push({ref,symbol:f.symbol,dir,stop:s,t0:f.t,fills:[f]});
  }
- for(const g of vGroups)messages.push({key:g.ref,text:violationText(g,M,market,cfg)});
+ for(const g of vGroups)messages.push({key:g.ref,text:violationText(g,M,market,cfg,um)});
 
  // 5) 재시작 첫날(위험 절반) ---------------------------------------------------------------------------
  const live=st.stops.filter(s=>!s.cleared);
@@ -392,7 +392,7 @@ export function step(prev,input){
  st.stops=st.stops.filter(s=>s.until>now-KEEP_DAYS*86400000);
  if(Array.isArray(st.viol))st.viol=st.viol.filter(v=>v.t>now-KEEP_DAYS*86400000).slice(-300);
  for(const [k,v] of Object.entries(st.sent))if(v<now-KEEP_DAYS*86400000)delete st.sent[k];
- const shown=live.filter(s=>s.until>now).sort((a,b)=>a.from-b.from).map(s=>({id:s.id,rule:s.rule,label:ruleLabel(s.rule,cfg,s.basis),from:s.from,until:s.until,untilText:untilText(s.until,market),fromText:untilText(s.from,market),active:s.from<=now,reason:s.reason}));
+ const shown=live.filter(s=>s.until>now).sort((a,b)=>a.from-b.from).map(s=>({id:s.id,rule:s.rule,label:ruleLabel(s.rule,cfg,s.basis),from:s.from,until:s.until,untilText:untilText(s.until,um),fromText:untilText(s.from,um),active:s.from<=now,reason:s.reason}));
  const streakNow=(()=>{const days=Object.values(st.days).filter(countable).sort((a,b)=>b.day.localeCompare(a.day));let n=0;for(const r of days){if(r.loss)n++;else break;}return n;})(),streakShown=prMode&&rStreak!==null?rStreak:streakNow,pmode=prMode?'realized':'equity';
  const pub=m=>m?{key:m.key,startEquity:m.startEquity,startSource:m.startSource??null,startDay:m.startDay??null,pnl:m.pnl,pct:m.pct,flows:m.flows??0,limit:m.limit??null,ratio:m.ratio??null,ddPct:m.ddPct??null,
   ...(m.cut?{cut:m.cut}:{}),...(m.beforeStart?{beforeStart:true}:{}),
@@ -401,13 +401,13 @@ export function step(prev,input){
   equity:eq?{value:eq.value,t:eq.t,source:eq.source,stale:!!eq.stale}:null,
   limits:cfg.limits,periods:{day:pub(periods.day),week:pub(periods.week),month:pub(periods.month),...(realized?{dayEquity:pub(periods.dayEquity)}:{}),...(prMode?{weekEquity:pub(periods.weekEquity),monthEquity:pub(periods.monthEquity)}:{})},
   dayBasis:realized?'realized':'equity',periodBasis:pmode,...(pmode==='realized'&&pDenom?{periodDenom:pDenom}:{}),...(clearedBasis.length?{clearedBasis:clearedBasis.map(s=>s.id)}:{}),
-  riskStart:rs?{date:rs.date,day:rs.day,at:rs.at,...(rs.fresh?{fresh:true,ep:rs.ep}:{}),atText:untilText(rs.at,market),before,base:st.riskStart?.base?{equity:st.riskStart.base.equity,at:st.riskStart.base.at,source:st.riskStart.base.source,approx:!!st.riskStart.base.approx}:null,cleared:clearedNow.map(s=>s.id)}:null,
+  riskStart:rs?{date:rs.date,day:rs.day,at:rs.at,...(rs.fresh?{fresh:true,ep:rs.ep}:{}),atText:untilText(rs.at,um),before,base:st.riskStart?.base?{equity:st.riskStart.base.equity,at:st.riskStart.base.at,source:st.riskStart.base.source,approx:!!st.riskStart.base.approx}:null,cleared:clearedNow.map(s=>s.id)}:null,
   stops:shown,stopped:active.length>0,halfRisk:half,
   streak:{count:streakShown,basis:pmode,need:cfg.streakDays,lossPct:cfg.streakLossPct,stopDays:cfg.streakStopDays},
-  config:{limits:cfg.limits,streakDays:cfg.streakDays,streakLossPct:cfg.streakLossPct,streakStopDays:cfg.streakStopDays,restartFactor:cfg.restartFactor,checkSec:cfg.checkSec,warn:cfg.warn,riskStart:rs?rs.date:null,boundary:market==='US'?'미국 장 마감 16:00 ET(서머타임 자동, NYSE 휴장일 제외)':realized?(pmode==='realized'?'하루·주·월·연속 손실 UTC 00:00(KST 09:00, 주 = 월요일 09:00 KST 시작)':'하루 한도 UTC 00:00(KST 09:00) · 주·월·연속 손실 한국시간 24:00'):'한국시간 24:00(KST 자정)',
+  config:{limits:cfg.limits,streakDays:cfg.streakDays,streakLossPct:cfg.streakLossPct,streakStopDays:cfg.streakStopDays,restartFactor:cfg.restartFactor,checkSec:cfg.checkSec,warn:cfg.warn,riskStart:rs?rs.date:null,boundary:um==='US-UTC'?'미국 하루 = UTC 00:00(한국시간 09:00 ~ 다음날 09:00, HL과 같음 · 주 = 월요일 09:00 KST 시작 · 주말·휴장일 체결은 그 UTC 날짜)':market==='US'?'미국 장 마감 16:00 ET(서머타임 자동, NYSE 휴장일 제외)':realized?(pmode==='realized'?'하루·주·월·연속 손실 UTC 00:00(KST 09:00, 주 = 월요일 09:00 KST 시작)':'하루 한도 UTC 00:00(KST 09:00) · 주·월·연속 손실 한국시간 24:00'):'한국시간 24:00(KST 자정)',
    dayRule:realized?'하루 = 오늘 실현손익(수수료·펀딩 포함) ÷ 직전 마감 잔액(없으면 현재 기준액) — 앱과 같은 기준, 미실현은 참고만':'하루 = 계좌 순자산 변화(실현+미실현) − 입출금',
    periodRule:pmode==='realized'?(pDenom==='start-close'?'주·월 = 기간 실현손익 합 ÷ 기간 시작 직전 마감 잔액(없으면 현재 기준액, 기간 시작 = max(주/달 첫날, 기준일)) · ':'주·월 = 기간 실현손익 합 ÷ 현재 기준액(앱 acctBasis) · ')+'연속 손실일 = 그날 실현손익 ÷ 직전 마감 ≤ −'+cfg.streakLossPct+'% — 앱과 같은 기준, 입출금 제외, 미실현은 참고만':'주·월·연속 손실 = 계좌 순자산 변화(실현+미실현) − 입출금, 분모 = 기간 시작 자산'},
-  note:before?`손실 한도 기준일 ${md(rs.date)} 전 — ${untilText(rs.at,market)}부터 판정합니다`:realized&&periods.day?.missing&&periods.day.missing!=='before-start'?(periods.day.missing==='data'?'오늘 실현손익 데이터를 읽지 못해 하루 한도 판정을 건너뜀':'하루 한도 분모(직전 마감·현재 기준액)가 없어 하루 판정을 건너뜀'):prMode&&!PR?'주·월 실현손익 데이터를 읽지 못해 주·월·연속 손실 판정을 건너뜀':eq?null:'자산 값을 아직 읽지 못했습니다'};
+  note:before?`손실 한도 기준일 ${md(rs.date)} 전 — ${untilText(rs.at,um)}부터 판정합니다`:realized&&periods.day?.missing&&periods.day.missing!=='before-start'?(periods.day.missing==='data'?'오늘 실현손익 데이터를 읽지 못해 하루 한도 판정을 건너뜀':'하루 한도 분모(직전 마감·현재 기준액)가 없어 하루 판정을 건너뜀'):prMode&&!PR?'주·월 실현손익 데이터를 읽지 못해 주·월·연속 손실 판정을 건너뜀':eq?null:'자산 값을 아직 읽지 못했습니다'};
  const changedDays=[...finalized,...(rec?[rec]:[])].map(r=>({...r}));
  return {state:st,messages,events,status,days:changedDays,violations};
 }
@@ -419,7 +419,7 @@ export function clearStops(prev,now){const st=structuredClone(prev);const ids=[]
 /** 방향 라벨: HL desc 'Open Long 156 @ 0.79269' → 'Open Long', US '매수 10주 @ 100' → '매수' */
 export function violDir(f){const t=String(f.desc||'').split(/\s+/).filter(Boolean),out=[];for(const w of t){if(/^[−+-]?\d/.test(w)||w==='@')break;out.push(w);}return out.join(' ')||(f.side==='buy'?'Buy':'Sell');}
 const numTxt=x=>{if(!Number.isFinite(x))return '';const r=Math.round(x*1e8)/1e8;return String(r);};
-export function violationText(g,M,market,cfg){
+export function violationText(g,M,market,cfg,um=market){
  const F=g.fills,s=g.stop,unit=market==='US'?'주':'';
  const qty=Math.round(F.reduce((a,f)=>a+(Number(f.qty)||0),0)*1e8)/1e8;
  const px=[...new Set(F.map(f=>Number(f.price)).filter(Number.isFinite))];
@@ -427,5 +427,5 @@ export function violationText(g,M,market,cfg){
  const t0=Math.min(...F.map(f=>f.t)),t1=Math.max(...F.map(f=>f.t));
  const tt=untilText(t0,'HL'),t1t=untilText(t1,'HL');const when=tt===t1t?tt:tt.replace(/ KST$/,'')+'~'+t1t.slice(t1t.indexOf(' ')+1);
  const fillTxt=F.length>1?`총 수량 ${numTxt(qty)}${unit} · 체결 ${F.length}건${pxt}`:`${numTxt(qty)}${unit}${pxt}`;
- return card(`🚫 ${M} · 거래 중단 중 신규 진입`,[['종목',`${g.symbol}${g.dir?' '+g.dir:''}`],['체결',fillTxt],['시각',when],['사유',ruleLabel(s.rule,cfg,s.basis)],['중단',`~ ${untilText(s.until,market)}`]],["일지에 '규칙 위반'으로 표시합니다."]);
+ return card(`🚫 ${M} · 거래 중단 중 신규 진입`,[['종목',`${g.symbol}${g.dir?' '+g.dir:''}`],['체결',fillTxt],['시각',when],['사유',ruleLabel(s.rule,cfg,s.basis)],['중단',`~ ${untilText(s.until,um)}`]],["일지에 '규칙 위반'으로 표시합니다."]);
 }

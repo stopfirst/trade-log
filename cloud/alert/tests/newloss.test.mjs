@@ -24,7 +24,7 @@ const closes=()=>[C('K',D0-4*HOUR,D0+10*MIN,-150),C('N1',D0+30*MIN,D0+40*MIN,-40
 const entries=()=>[E('N1',D0+30*MIN),E('N2',D0+60*MIN),E('N3',D0+100*MIN),E('X',D0+24*HOUR+MIN)];
 
 test('버전 2.21.0 · 설정: NEWLOSS_V149 기본 켬 · NEWLOSS_PCT 기본 1 · 0 = 끔 · 형식 오류는 CONFIG_INCOMPLETE',()=>{
- assert.equal(VERSION,'2.23.0');assert.equal(CFG.newloss,true);assert.equal(CFG.newlossPct,1);assert.equal(OLD.newloss,false);
+ assert.equal(VERSION,'2.24.0');assert.equal(CFG.newloss,true);assert.equal(CFG.newlossPct,1);assert.equal(OLD.newloss,false);
  assert.equal(rv.revengeConfig({NEWLOSS_PCT:'2.5'}).newlossPct,2.5);assert.equal(rv.revengeConfig({NEWLOSS_PCT:'0'}).newlossPct,0);
  const env={SUPABASE_URL:'https://abcdefgh.supabase.co',SUPABASE_KEY:'sb_publishable_'+'k'.repeat(24),KW_COLLECTOR_TOKEN:'kwc_'+'A'.repeat(43),TELEGRAM_BOT_TOKEN:'123456789:AAH'+'x'.repeat(32),TELEGRAM_CHAT_ID:'987654321',ALERT_STATE_DIR:'/tmp'};
  assert.equal(readConfig(env).revenge.newloss,true);assert.equal(readConfig({...env,NEWLOSS_V149:'0'}).revenge.newloss,false);

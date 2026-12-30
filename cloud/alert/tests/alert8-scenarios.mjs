@@ -18,7 +18,7 @@ export function runner(cal,cfg=CFG){let state=null;const refs=new Set();const al
  return {all,get state(){return state;},set state(v){state=v;},
   step(now,equity,{pr=null,dr=null,fills=[],source='test',c=cfg}={}){const r=risk.step(state,{now,cal,cfg:c,equity:{value:equity,t:now,source},flows:[],fills,eventRefs:refs,dayMode:'realized',dayRealized:dr,periodMode:pr?'realized':undefined,periodRealized:pr});
    state=r.state;for(const e of r.events)refs.add(e.ref);all.messages.push(...r.messages);all.events.push(...r.events);Object.assign(r.status,statusMeta(r.status));return r;}};}
-export function alerter(){return new Alerter({SUPABASE_URL:'https://abcdefgh.supabase.co',SUPABASE_KEY:'sb_publishable_'+'k'.repeat(24),KW_COLLECTOR_TOKEN:'kwc_'+'A'.repeat(43),TELEGRAM_BOT_TOKEN:'123456789:AAH'+'x'.repeat(32),TELEGRAM_CHAT_ID:'987654321',ALERT_STATE_DIR:'/tmp/ta8-none'},{fetcher:async()=>{throw Error('no network');},log:()=>{}});}
+export function alerter(){return new Alerter({SUPABASE_URL:'https://abcdefgh.supabase.co',SUPABASE_KEY:'sb_publishable_'+'k'.repeat(24),KW_COLLECTOR_TOKEN:'kwc_'+'A'.repeat(43),TELEGRAM_BOT_TOKEN:'123456789:AAH'+'x'.repeat(32),TELEGRAM_CHAT_ID:'987654321',ALERT_STATE_DIR:'/tmp/ta8-none',US_DAY_MODE:'et'},{fetcher:async()=>{throw Error('no network');},log:()=>{}});}
 export const cfgRS=(date,market)=>({...CFG,riskStart:riskStartFor(date,market,market==='HL'?HL:US)});
 
 /** 지금 상황(10/23 금, 기준일 10/26 전): 🔄 두 시장 + 상태 */

@@ -56,7 +56,7 @@ import {pathToFileURL} from 'node:url';
 import * as risk from './risk.mjs';
 import * as src from './sources.mjs';
 import * as day from './day.mjs';
-import {usCalendar,hlCalendar,untilText,addDays,etDate} from './calendar.mjs';
+import {usCalendar,usUtcCalendar,hlCalendar,untilText,addDays,etDate} from './calendar.mjs';
 import * as fmt from './format.mjs';
 import * as qr from './quick.mjs';
 import * as rm from './remind.mjs';
@@ -72,7 +72,7 @@ import * as r1 from './pool.mjs';
 const require=createRequire(import.meta.url);
 const {fetchAccountBalance}=require('./hl-balance.cjs');
 
-export const VERSION='2.23.0';
+export const VERSION='2.24.0';
 export const RULES='손실한도 판정 v1.6';
 const MIN=60000;
 const MK={US:'us',HL:'hl'};
@@ -109,6 +109,7 @@ export function readConfig(env,{needSupabase=true,needTelegram=true}={}){
  const revCfg=rv.revengeConfig(env);for(const f of revCfg.errors)P(f);
  const flipCfg=fl.flipConfig(env);for(const f of flipCfg.errors)P(f);
  const magCfg=mg.magConfig(env);for(const f of magCfg.errors)P(f);
+ const usDayMode=String(env.US_DAY_MODE||'utc').trim().toLowerCase();if(!['utc','et'].includes(usDayMode))P('US_DAY_MODE (utc = 미국 하루 UTC 00:00 = 한국시간 09:00 경계(기본, 앱 v188과 같음), et = 미국 장 마감 16:00 ET 경계(2.23.0까지))');
  const extra=String(env.US_EXTRA_HOLIDAYS||'').split(',').map(s=>s.trim()).filter(Boolean);if(extra.some(d=>!/^\d{4}-\d{2}-\d{2}$/.test(d)))P('US_EXTRA_HOLIDAYS (YYYY-MM-DD,YYYY-MM-DD)');
  let cfg;
  try{
@@ -120,14 +121,16 @@ export function readConfig(env,{needSupabase=true,needTelegram=true}={}){
    restartFactor:numIn(env,'RESTART_RISK_FACTOR',0.5,0.05,1),
    checkSec:numIn(env,'RISK_CHECK_SEC',60,60,300,{int:true}),idleSec:numIn(env,'RISK_IDLE_SEC',300,60,1800,{int:true}),pushMin:numIn(env,'RISK_PUSH_MIN',5,1,30,{int:true}),
    usFlowMin:numIn(env,'US_FLOW_MIN_USD',50,1,1e7),usStaleMin:numIn(env,'US_STALE_MIN',20,5,240,{int:true}),anchorMaxGapMin:numIn(env,'ANCHOR_MAX_GAP_MIN',20,2,120,{int:true}),
-   usExtraHolidays:extra,dayBasis,riskStartDate:rsd||null,hlAddress:hlAddr?hlAddr.toLowerCase():null,
+   usExtraHolidays:extra,usDayMode,dayBasis,riskStartDate:rsd||null,hlAddress:hlAddr?hlAddr.toLowerCase():null,
    dailySummary:bool(env,'DAILY_SUMMARY',true),quickReview:qr.qrConfig(env).enabled,r1:r1.r1Config(env),remind:rm.remindConfig(env),remindWait:rm.waitConfig(env),journal:rm.journalConfig(env),scalp:scm.scalpConfig(env),spotInBasis:bool(env,'SPOT_IN_BASIS',true),telegramHtml:bool(env,'TELEGRAM_HTML',true),zones:zoneCfg,revenge:revCfg,flip:flipCfg,mag:magCfg,fresh:fr.freshConfig(env),riskCmd:rk.readRiskCmdConfig(env),summaryTime:sm?[Number(sm[1]),Number(sm[2])]:[16,15],
    stateDir:String(env.STATE_DIRECTORY||env.ALERT_STATE_DIR||'/var/lib/trade-alert').split(':')[0]};
  }catch(e){if(e.fields)problems.push(...e.fields);else throw e;}
  if(problems.length){const e=Error('CONFIG_INCOMPLETE');e.fields=problems;throw e;}
  return cfg;
 }
-/** 한도 기준일 → 시장별 기준 시각. HL = 그날 UTC 00:00(KST 09:00) · 하루 기록(KST) 키 = 그 날짜. US = 그 날짜(휴장이면 다음 거래일)의 ET 거래일 시작(직전 거래일 16:00 ET). */
+/** 2.24.0 ET(16:00) → UTC 하루 전환 때 진행 중인 US 중단의 끝을 그 끝이 든 UTC 하루의 끝(다음 00:00 UTC = 09:00 KST)으로. 늘린 개수 */
+export function usStopsToUtc(eng,cal,now){let n=0;for(const s of eng?.stops||[]){if(s.cleared||!(s.until>now))continue;const nu=cal.dayEnd(cal.dayOf(s.until-1));if(nu>s.until){s.untilEt=s.until;s.until=nu;n++;}}return n;}
+/** 한도 기준일 → 시장별 기준 시각. HL = 그날 UTC 00:00(KST 09:00) · 하루 기록(KST) 키 = 그 날짜. US = cal 기준: UTC 하루(2.24.0 기본)면 그날 UTC 00:00, ET 달력(US_DAY_MODE=et)이면 그 날짜(휴장이면 다음 거래일)의 ET 거래일 시작(직전 거래일 16:00 ET). */
 export function riskStartFor(date,market,cal){
  if(!date)return null;
  if(market==='HL')return {date,day:date,realKey:date,at:Date.parse(date+'T00:00:00Z')};
@@ -222,7 +225,9 @@ export class Alerter{
  constructor(env,{fetcher=fetch,now=Date.now,log,sleep,dryRun=false,out=l=>console.log(l)}={}){
   this.env=env;this.cfg=readConfig(env);this.fetcher=fetcher;this.now=now;this.log=log||makeLogger(env);this.dryRun=dryRun;this.out=out;
   this.rpc=new SupabaseRpc(this.cfg,fetcher,sleep);this.tg=new Telegram(this.cfg.bot,this.cfg.chat,fetcher,sleep,{html:this.cfg.telegramHtml});
-  this.cal={US:usCalendar({extraHolidays:this.cfg.usExtraHolidays}),HL:hlCalendar()};this.rcal=day.utcCalendar();this.periodMissing=false;
+  // 2.24.0 US 하루 = UTC 날짜(앱 v188, 한국시간 09:00 경계) · US_DAY_MODE=et 이면 16:00 ET. 복수매매 '같은 날'(갈아타기·연속 손실·위험 증가)은 앱 v99처럼 ET 거래일 그대로(calEt).
+  this.calEt=usCalendar({extraHolidays:this.cfg.usExtraHolidays});this.usUtc=this.cfg.usDayMode==='utc';
+  this.cal={US:this.usUtc?usUtcCalendar():this.calEt,HL:hlCalendar()};this.rcal=day.utcCalendar();this.periodMissing=false;
   this.state=emptyLocal();this.hl={addr:null,fills:new Map(),fillsAt:0,funding:new Map(),fundingAt:0,ledger:[],ledgerAt:0,portfolio:null,portfolioAt:0};this.failures=0;this.lastStatus={};this.dayData=null;this.dayDataMissing=false;
   // 2.6.0 즉시 복기(dry-run·--test에선 없음). 상태는 state2.json의 qr에, 저장은 persist()로 직렬화(버튼 루프와 확인 루프가 같은 파일을 씀)
   this.qr=this.cfg.quickReview&&!dryRun?new qr.QuickReview({tg:this.tg,rpc:this.rpc,token:this.cfg.token,chat:this.cfg.chat,log:this.log,now:this.now,state:()=>this.state,save:()=>this.persist(),...(sleep?{sleep}:{})}):null;this.qrSeen=null;
@@ -231,7 +236,7 @@ export class Alerter{
   // 2.10.0 존 터치 알림(별도 1분 루프 · 상태는 state2.json의 zones · 판정과 무관)
   this.zones=new zw.ZoneWatch({cfg:this.cfg.zones,fetcher,now:this.now,log:this.log,state:()=>this.state,save:()=>this.persist(),send:t=>this.tg.send(t),dryRun});
   // 2.11.0 복수매매 차단 알림(dry-run·--test에선 없음). 상태는 state2.json의 rv
-  this.revenge=this.cfg.revenge.enabled&&!dryRun?new rv.Revenge({cfg:this.cfg.revenge,tg:this.tg,rpc:this.rpc,token:this.cfg.token,chat:this.cfg.chat,log:this.log,now:this.now,state:()=>this.state,save:()=>this.persist(),cal:this.cal}):null;this.rvIn=null;this.rvDataMissing=false;
+  this.revenge=this.cfg.revenge.enabled&&!dryRun?new rv.Revenge({cfg:this.cfg.revenge,tg:this.tg,rpc:this.rpc,token:this.cfg.token,chat:this.cfg.chat,log:this.log,now:this.now,state:()=>this.state,save:()=>this.persist(),cal:{US:this.calEt,HL:this.cal.HL,USday:this.cal.US}}):null;this.rvIn=null;this.rvDataMissing=false;
   // 2.13.0 방향 전환 감지(dry-run·--test에선 없음). 상태는 state2.json의 flip
   this.flip=this.cfg.flip.enabled&&!dryRun?new fl.Flip({cfg:this.cfg.flip,tg:this.tg,rpc:this.rpc,token:this.cfg.token,log:this.log,now:this.now,state:()=>this.state,save:()=>this.persist()}):null;this.flipIn=null;
   // 2.16.0 탄창(하위계정) — 데이터·합산은 dry-run에서도, 알림 처리기는 dry-run·--test에선 없음. 상태는 state2.json의 mag
@@ -334,7 +339,7 @@ export class Alerter{
  async r1Pool(hl,t){const P=r1.poolBasis({hl,st:await this.r1Data(t),cfg:this.cfg.r1,now:t});const sig=r1.statusText(P,this.cfg.r1);
   if(sig!==this.r1Seen){this.r1Seen=sig;this.log(P.mode==='fallback'?'WARN':'INFO','즉시 복기 1R 기준: '+sig);}return P;}
  /** 2.21.0 복수매매 입력에 붙일 newloss 설정: {pct, denomFor(day) = 하루 한도와 같은 분모(직전 마감 → 현재 → 앱 기준액)} */
- nlFor(m,nlData,denomFor){const rc=this.cfg.revenge;if(!rc||!rc.newloss)return null;return {pct:rv.newlossPctFor(m,nlData||{},rc),denomFor};}
+ nlFor(m,nlData,denomFor){const rc=this.cfg.revenge;if(!rc||!rc.newloss)return null;return {pct:rv.newlossPctFor(m,nlData||{},rc),denomFor,...(m==='US'&&this.usUtc?{dayOf:day.utcDate,utc:true}:{})};} // 2.24.0 US 신규 거래 하루 = 손실 한도 하루(UTC, 앱 v149Index)
  async check(){
   const t=this.now(),S=this.state;this.qrSeen=null;this.rmSeen={};this.rvIn={};this.flipIn=null;this.magLast=null;
   const data=await this.rpc.call('risk_status',{p_token:this.cfg.token,p_us_revision:S.journal.US?.revision??null,p_hl_revision:S.journal.HL?.revision??null});
@@ -381,7 +386,10 @@ export class Alerter{
    if(pdd){const k=cal.dayOf(t),cur=src.usEquity(latest,t,1e9),basis=day.basisDenom(cur?.value,S.journal.US?.account,'US'),{rows,days}=day.usPeriodDays(pddU.kw_days,cal,day.periodFrom(cal,k),k,src.usFills(kwOrders));
     const dn=fr.wrapDenomAt(day.dayDenomFor(pdd.acct,'US',basis),FU,rsFU);for(const d of days)d.denom=dn(d.key);periodRealized={key:k,cal,rows,days,basis,denomAt:dn};} // v1.6: 주·월 분모 = 기간 시작 직전 마감
    const ecU=engineCfg(this.cfg,'US',S.journal.US?.defaultRisk,dayMode,cal),usFb=src.usFallback(data.acct_us,cal);if(rsFU)ecU.riskStart=fr.pickStart(ecU.riskStart,rsFU);
-   const anchorU=ecU.riskStart?(ecU.riskStart.fresh&&ecU.riskStart.base0)?()=>ecU.riskStart.base0:()=>{const rs=ecU.riskStart,pk=cal.prev(rs.day),r=dd?day.closeRows(dd.acct,'US')[pk]:null;if(r&&r.value>0)return {equity:r.value,at:r.capturedAt||rs.at,source:'키움 마감 잔액 '+pk};return usFb(rs.day,'day');}:null;
+   const anchorU=ecU.riskStart?(ecU.riskStart.fresh&&ecU.riskStart.base0)?()=>ecU.riskStart.base0:()=>{const rs=ecU.riskStart,pc=cal.utc&&dd?day.prevClose(day.closeRows(dd.acct,'US'),rs.day,'US'):null,pk=pc?pc.key:cal.prev(rs.day),r=dd?day.closeRows(dd.acct,'US')[pk]:null;if(r&&r.value>0)return {equity:r.value,at:r.capturedAt||rs.at,source:'키움 마감 잔액 '+pk};return usFb(rs.day,'day');}:null;
+   // 2.24.0 처음 UTC 하루로 바뀐 회차: 진행 중인 US 중단(16:00 ET 끝)을 그 UTC 하루 끝(09:00 KST)까지 늘림(한 번만, et → utc 일 때만)
+   if(this.usUtc&&S.usDayMode!=='utc'){const n=usStopsToUtc(S.engine.US,cal,t);if(n)this.log('INFO',`미국 하루 = UTC 00:00(KST 09:00) 경계로 바뀜 → 진행 중인 미국 중단 ${n}개를 그 UTC 하루 끝(09:00 KST)까지 늘림`);}
+   S.usDayMode=this.usUtc?'utc':'et';
    const res=risk.step(S.engine.US,{now:t,cal,cfg:ecU,equity:eq,flows,fills:src.usFills(kwOrders),fallbackStart:usFb,eventRefs:refs,dayMode,dayRealized,anchorAt:anchorU,periodMode,periodRealized});
    if(eq?.stale)res.status.note=`키움 스냅샷이 ${Math.round((t-eq.t)/MIN)}분 전 값입니다(시세만 바뀌면 수집기가 최대 10분마다 올림)`;
    if(FU)res.status.fresh={epoch:FU.epoch,cutoff:FU.cutoff,eq:FU.eq,usBase:ubase?ubase.base:null};
@@ -507,7 +515,7 @@ export class Alerter{
  }
  async deliver(text){if(this.dryRun){this.out('[보낼 메시지]\n'+text);return;}await this.tg.send(text);}
  summaryDue(t){
-  if(!this.cfg.dailySummary)return null;const cal=this.cal.US;const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(t)).map(x=>[x.type,x.value]));
+  if(!this.cfg.dailySummary)return null;const cal=this.calEt;/* 장마감 요약 = NYSE 거래일(하루 경계와 무관) */const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(t)).map(x=>[x.type,x.value]));
   const d=`${p.year}-${p.month}-${p.day}`,mins=Number(p.hour)*60+Number(p.minute);if(!cal.isTradingDay(d))return null;
   const [h,m]=this.cfg.summaryTime;if(mins<h*60+m||mins>=23*60)return null;const key='summary:'+d;return this.state.sent[key]?null:key;
  }
@@ -537,7 +545,7 @@ export class Alerter{
   rows.push(`연속 손실 ${s.streak?.count??0}/${s.streak?.need??0}일 · ${st?'중단 있음':'중단 없음'}`);if(st)rows.push(...st);
   if(s.halfRisk?.active)rows.push(`✅ 재시작 첫날: 1회 위험 ${Math.round(s.halfRisk.factor*100)}%`);
   if(HLm&&s.mag&&s.mag.subs?.length){const g=s.mag;rows.push(`🔋 탄창 ${g.subs.map(x=>x.name).join('·')} ${C(g.balSum)}${g.target?` / 목표 ${C(g.target)} (${g.pct}%)`:''}${g.state?' · '+({empty:'소진',full:'가득',use:'사용 중'}[g.state]):''}${g.denomPending?' · 탄창 마감값 확인 중(분모 주계정만)':''}`);}
-  if(rs?.before)rows.push(`한도 적용: ${fmt.applyText(mk,rs.day,rs.at)}`);
+  if(rs?.before)rows.push(`한도 적용: ${fmt.applyText(mk==='US'&&this.usUtc?'US-UTC':mk,rs.day,rs.at)}`);
   if(detail){const d=P.day,w=P.week,m=P.month,md=k=>k?String(k).slice(5).replace('-','/'):'';const parts=[];
    if(d&&Number.isFinite(d.startEquity))parts.push(`오늘 ${C(d.startEquity)}`);
    const wl=w&&Number.isFinite(w.startEquity)?`${C(w.startEquity)}${w.denomKey?'('+md(w.denomKey)+' 마감)':''}`:null,ml=m&&Number.isFinite(m.startEquity)?`${C(m.startEquity)}${m.denomKey?'('+md(m.denomKey)+' 마감)':''}`:null;
@@ -551,7 +559,7 @@ export class Alerter{
   const foot=[],labels=[...new Set(statuses.map(s=>s.basis?.label).filter(Boolean))];
   if(statuses.some(s=>s.basis?.day==='realized'))foot.push('※ 손익 = 실현손익(수수료·펀딩 포함), 미실현 제외 · 입출금은 손실 아님 · 오늘 ÷ 전일 마감, 주·월 ÷ 기간 시작 직전 마감');
   else if(labels.length)foot.push('※ 기준: '+labels[0]);
-  for(const s of statuses){const rs=s.riskStart;if(s.market==='US'&&rs?.before){const [kst,et]=String(untilText(rs.at,'US')).split(' · 미국 ');foot.push(`※ 미국 ${rs.day.slice(5).replace('-','/')} 거래일 몫 = ${et}(${kst}) 이후 체결부터 (애프터·프리마켓 포함)`);}}
+  for(const s of statuses){const rs=s.riskStart;if(s.market==='US'&&rs?.before&&!this.usUtc){const [kst,et]=String(untilText(rs.at,'US')).split(' · 미국 ');foot.push(`※ 미국 ${rs.day.slice(5).replace('-','/')} 거래일 몫 = ${et}(${kst}) 이후 체결부터 (애프터·프리마켓 포함)`);}}
   return foot;
  }
  testText(statuses){statuses=hlFirst(statuses);return fmt.multi(`✅ trade-alert ${VERSION} 테스트`,statuses.map(s=>this.block(s,true)),this.testFoot(statuses));}
@@ -561,7 +569,7 @@ export class Alerter{
   const active=!['Sat','Sun'].includes(g('weekday'))&&mins>=4*60&&mins<20*60+5;return (active?this.cfg.checkSec:this.cfg.idleSec)*1000;}
  async run(){
   await this.init();const c=this.cfg;
-  this.log('INFO',`trade-alert ${VERSION} 시작 · ${RULES} · 하루 한도 ${c.dayBasis==='realized'?'실현손익÷전일 마감(HL UTC 00:00) · 주·월(÷ 기간 시작 직전 마감)·연속 실현손익(alert5.sql 있으면)':'자산 변화(v1.2)'} · US ${fmtL(c.limits.US)} · HL ${fmtL(c.limits.HL)} · 연속 손실 ${c.streakDays}일(≤−${c.streakLossPct}%)→${c.streakStopDays}거래일 · 재시작 위험 ×${c.restartFactor} · ${c.checkSec}초마다`+(c.riskStartDate?` · 한도 기준일 ${c.riskStartDate}(HL UTC 00:00 · US 그 날짜 거래일)부터`:'')+` · 텔레그램 즉시 복기 ${c.quickReview?'켜짐(HL 청산, alert9.sql 필요)':'꺼짐(QUICK_REVIEW=0)'}`+` · 매일 복기 알림 ${c.remind.enabled?c.remind.atText+' KST(alert11.sql 필요)':'꺼짐(REVIEW_REMIND=0)'}`);
+  this.log('INFO',`trade-alert ${VERSION} 시작 · ${RULES} · 하루 한도 ${c.dayBasis==='realized'?'실현손익÷전일 마감(HL UTC 00:00) · 주·월(÷ 기간 시작 직전 마감)·연속 실현손익(alert5.sql 있으면)':'자산 변화(v1.2)'} · 미국 하루 ${this.usUtc?'UTC 00:00 = 한국시간 09:00 경계(앱 v188과 같음, 되돌리기 US_DAY_MODE=et)':'미국 장 마감 16:00 ET 경계(US_DAY_MODE=et)'} · US ${fmtL(c.limits.US)} · HL ${fmtL(c.limits.HL)} · 연속 손실 ${c.streakDays}일(≤−${c.streakLossPct}%)→${c.streakStopDays}거래일 · 재시작 위험 ×${c.restartFactor} · ${c.checkSec}초마다`+(c.riskStartDate?` · 한도 기준일 ${c.riskStartDate}(HL UTC 00:00 · US ${this.usUtc?'UTC 00:00':'그 날짜 거래일'})부터`:'')+` · 텔레그램 즉시 복기 ${c.quickReview?'켜짐(HL 청산, alert9.sql 필요)':'꺼짐(QUICK_REVIEW=0)'}`+` · 매일 복기 알림 ${c.remind.enabled?c.remind.atText+' KST(alert11.sql 필요)':'꺼짐(REVIEW_REMIND=0)'}`);
   const rc=c.revenge;
   this.log('INFO',`복수매매 차단 알림 ${rc.enabled?'켜짐':'꺼짐(REVENGE_ALERT=0)'}`+(rc.enabled?` · 쿨다운 ${rc.cooldownMin||'끔'}분 · ${rc.newloss?`신규 진입 중지 신규 거래 −${rc.newlossPct}%(.env 기본 · 앱 v149Pct 있으면 그 값, alert24.sql)`:`오늘은 여기까지 ${rc.streakMax?rv.streakWord(rc.streakMode)+' '+rc.streakMax+'회'+(rc.streakMode==='count'?'(횟수, DAILY_LOSS_STREAK_MODE=count)':'(이익 청산이면 리셋)'):'끔'}(NEWLOSS_V149=0)`} · US 갈아타기 ${rc.usSwitch?'켬':'끔'} · 위험 증가 ${rc.riskUp?'켬':'끔'} · 기록 alert15.sql`:''));
   {const q=c.r1;this.log(q.bad?'WARN':'INFO',`즉시 복기 1R 기준 ${q.enabled?'앱 설정 따름(앱 1R 합산 켬 → HL + 미국 주식 + 국내 주식, alert25.sql 필요 · 끔/모름 → HL 잔고만)':'HL 잔고만(COMBINED_1R=0)'}`+(q.bad?` · COMBINED_1R='${q.raw}' 형식 오류 → auto`:''));}
@@ -620,7 +628,7 @@ export async function revengeDry(argv,env,log,{fetcher=fetch,out=l=>console.log(
  const results=[];const inRange=x=>x>=fromMs&&x<toMs;
  let nlApp={};if(rcfg.newloss){try{nlApp=rv.parseNewloss(await rpc.call('newloss_status',{p_token:cfg.token}));}catch{nlApp={};}}
  const acctDry=await (async()=>{try{const d=await rpc.call('risk_day_data',{p_token:cfg.token});return d?.acct||null;}catch{return null;}})();
- const nlDry=m=>rcfg.newloss?{pct:rv.newlossPctFor(m,nlApp,rcfg),denomFor:d=>{try{return day.dayDenom({acct:acctDry,k0:d,market:m,manual:null})?.value||null;}catch{return null;}}}:null;
+ const nlDry=m=>rcfg.newloss?{pct:rv.newlossPctFor(m,nlApp,rcfg),denomFor:d=>{try{return day.dayDenom({acct:acctDry,k0:d,market:m,manual:null})?.value||null;}catch{return null;}},...(m==='US'&&cfg.usDayMode==='utc'?{dayOf:day.utcDate,utc:true}:{})}:null;
  const pick=(m,ev,note)=>{const dayOf=m==='HL'?ms=>new Date(ms).toISOString().slice(0,10):ms=>cal.US.dayOf(ms);const nl=nlDry(m);const j=rv.judge(ev,rcfg,dayOf,nl);
   const cl=ev.closes.filter(c=>inRange(c.time));results.push({market:m,nl,closes:cl.length,losses:cl.filter(c=>c.pnl<0).length,entries:ev.entries.filter(e=>inRange(e.time)).length,
    alerts:j.alerts.filter(a=>inRange(a.entry.time)),stops:j.stops.filter(s=>inRange(s.at)),note});};
