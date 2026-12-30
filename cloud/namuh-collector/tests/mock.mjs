@@ -52,7 +52,7 @@ export function server({now,fail={}}={}){
    return J({rsp_cd:'00000',rsp_msg:'조회가 완료되었습니다.',Output_0:{dca:500000,nxt_dd_dca:500000,nxt2_dd_dca:500000,nas_amt:500000,tot_aet_amt:500000,tot_byn_amt:0,tot_eal_amt:0,drn_pbl_amt:500000,lon_amt:0,rba:0}});}
   if(u.pathname==='/krstock/inquiry/v1/balance'&&fail.emptyBalance)return J({rsp_cd:'00310',rsp_msg:'조회할 내역이 없습니다.'});
   if(u.pathname==='/krstock/inquiry/v1/balance'){if(I.qut_dit_cd!=='UNT')return J({rsp_cd:'1',rsp_msg:'시세구분코드 항목을 입력하세요.'});
-   const rows=[{iem_nm:'카카오',iem_cd:'035720',itg_bnc_qty:5,phs_pr:40000,now_pr:41000,eal_amt:205000,eal_pls_amt:5000,pft_rt:2.5}];
+   const rows=fail.balRows||[{iem_nm:'카카오',iem_cd:'035720',itg_bnc_qty:5,phs_pr:40000,now_pr:41000,eal_amt:205000,eal_pls_amt:5000,pft_rt:2.5}]; // 1.1.1: fail.balRows = Output_1 행 바꾸기
    if(!cts)return J({rsp_cd:'00000',rsp_msg:'조회가 완료되었습니다.',Output_1:rows},200,{cts:'B2',cts_flag:'Y'});
    return J({rsp_cd:'00000',rsp_msg:'조회가 완료되었습니다.',Output_0:{dca:1000000,nxt_dd_dca:1000000,nxt2_dd_dca:1008369,nas_amt:1213369,tot_aet_amt:1213369,tot_byn_amt:200000,tot_eal_amt:205000,tot_eal_pls:5000,drn_pbl_amt:900000,lon_amt:0,rba:0,mgg_rt:'0.00000000',cfd_pdt_tp_nm:'일반',act_atv_tp_dtl_cd:'101'},Output_1:[]},200,{cts_flag:'N'});}
   return J({rsp_cd:'99999',rsp_msg:'mock: 없는 경로'},404);

@@ -334,3 +334,25 @@ test('1.1.1 Worker GET 400 · invalid POST 403/400 → 같은 한 줄(본문 100
  for(const inv of [403,400]){const ri=rig({fail:{auth401:1},worker:{invalid:inv}});await assert.rejects(ri.c.tick(),e=>e.code===(inv===403?'NHTOKEN_FORBIDDEN':'NHTOKEN_BAD_REQUEST'));
   const l=ri.lines.filter(x=>/NH 토큰 무효 알림: Worker/.test(x));assert.equal(l.length,1,ri.lines.join('\n'));assert.match(l[0],new RegExp(`HTTP ${inv} .* · 응답 본문: \\{"error":"${inv===403?'forbidden':'bad_request'}"\\} · cf-ray: 8f2c1a0b3d4e5f60-ICN$`));
   assert.equal(ri.nh.st.token,0);noSecrets(ri);}});
+
+/* ================= 1.1.1: 주식 평가액은 있는데 보유 0(12/30 12:03 실제 로그) — 진단 칸 · WARN ================= */
+const BR0=[{iem_nm:'삼성전자',iem_cd:'A005930',tp_cd_nm:'현금',itg_bnc_qty:0,ny_stl_qty:10,rsdl_qty:0,phs_pr:78300,now_pr:78300,eal_amt:783000,eal_pls_amt:0,pft_rt:0,lon_byn_dt:'',wtm_rt:'100'}];
+test('1.1.1 수집: Output_1 행이 있는데 보유 0 · tot_eal_amt>0 → WARN 한 줄(30분에 1번) · 이유 개수 · 계좌번호·종목 없음',async()=>{
+ const r=rig({fail:{balRows:BR0}});const o=await r.c.tick();assert.equal(o.positions,0);
+ const w=()=>r.lines.filter(l=>/잔고 행 \d+개인데 보유 0/.test(l));assert.equal(w().length,1);
+ assert.match(w()[0],/WARN 잔고 행 1개인데 보유 0 — --diag 로 칸 확인 \(주식 평가 205,000원 · 종목코드 못 읽음 0 · 통합잔고수량 0\/없음 1\)$/);
+ assert.ok(!w()[0].includes('005930')&&!w()[0].includes('삼성')&&!w()[0].includes(ACCT));
+ r.adv(10*60000);await r.c.tick();assert.equal(w().length,1,'30분 안엔 다시 안 씀');r.adv(21*60000);await r.c.tick();assert.equal(w().length,2,'30분 지나면 1줄 더');
+ const r2=rig({fail:{balRows:[{...BR0[0],iem_cd:'KR7005930003',itg_bnc_qty:10}]}});await r2.c.tick();assert.ok(r2.lines.some(l=>/종목코드 못 읽음 1 · 통합잔고수량 0\/없음 0/.test(l)));
+ const r3=rig();await r3.c.tick();assert.equal(r3.lines.filter(l=>/보유 0 —/.test(l)).length,0,'보유 있으면 안 씀');
+ const r4=rig({fail:{emptyBalance:true}});await r4.c.tick();assert.equal(r4.lines.filter(l=>/보유 0 —/.test(l)).length,0,'주식 평가 0 이면 안 씀');noSecrets(r);});
+test('1.1.1 --diag 잔고조회: Output_1 행#n 칸 이름 목록 · qty/amt/pr 숫자 칸만 이름=값 · 종목코드는 모양만 · 종목명·계좌·코드 칸 없음',async()=>{
+ const rows=[...BR0,{iem_nm:'카카오',iem_cd:'KR7035720002',itg_bnc_qty:'',bnc_qty:3,ord_psb_qty:3,act_no:ACCT,acct_amt:ACCT,phs_pr:40000}];
+ const r=rig({fail:{balRows:rows}});const out=(await r.c.diag()).join('\n');
+ assert.match(out,/  행#1 칸 13개: iem_nm,iem_cd,tp_cd_nm,itg_bnc_qty,ny_stl_qty,rsdl_qty,phs_pr,now_pr,eal_amt,eal_pls_amt,pft_rt,lon_byn_dt,wtm_rt · 종목코드 모양 X999999 \(읽음\)\n/);
+ assert.match(out,/  행#1  itg_bnc_qty=0  ny_stl_qty=10  rsdl_qty=0  phs_pr=78300  now_pr=78300  eal_amt=783000\n  행#1  eal_pls_amt=0\n/);
+ assert.match(out,/  행#2 칸 8개: iem_nm,iem_cd,itg_bnc_qty,bnc_qty,ord_psb_qty,act_no,acct_amt,phs_pr · 종목코드 모양 XX9999999999 \(못 읽음\)\n  행#2  bnc_qty=3  ord_psb_qty=3  phs_pr=40000\n/);
+ for(const x of ['삼성','카카오','005930','035720',ACCT,'tp_cd_nm=','pft_rt=','wtm_rt='])assert.ok(!out.includes(x),x);noSecrets(r,out);});
+test('1.1.1 normalizeBalance: 수량 판정은 itg_bnc_qty 만(보조 칸 추측 안 함) · 빠진 이유 개수',()=>{
+ const b=normalizeBalance({tot_eal_amt:783000},[...BR0,{iem_cd:'KR7005930003',itg_bnc_qty:5},{iem_cd:'035720',itg_bnc_qty:'',bnc_qty:3}],new Map());
+ assert.equal(b.positions.length,0);assert.deepEqual(b.skip,{code:1,qty:2});assert.equal(b.rows,3);});

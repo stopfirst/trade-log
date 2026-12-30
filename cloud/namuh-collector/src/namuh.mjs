@@ -112,16 +112,16 @@ export function normalizeRealized(rows,date,names,master,rates,orderHints={}){
 }
 /* 주식잔고조회 → 보유 행 + 요약 */
 export function normalizeBalance(summary,rows,names){
- const pos=[],seen=new Set();
- for(const r of rows){if(!r||typeof r!=='object')throw new NamuhError('NAMUH_SCHEMA_CHANGED','잔고 행');const sym=code(r.iem_cd);if(!sym)continue;
-  const q=dec(r.itg_bnc_qty)||'0';if(q==='0'||q.startsWith('-'))continue;
+ const pos=[],seen=new Set(),skip={code:0,qty:0}; // 1.1.1: 빠진 행 이유 개수(종목코드 못 읽음 · 통합잔고수량 0/없음) — 로그 진단용
+ for(const r of rows){if(!r||typeof r!=='object')throw new NamuhError('NAMUH_SCHEMA_CHANGED','잔고 행');const sym=code(r.iem_cd);if(!sym){skip.code++;continue;}
+  const q=dec(r.itg_bnc_qty)||'0';if(q==='0'||q.startsWith('-')){skip.qty++;continue;}
   if(seen.has(sym)){/* 같은 종목 여러 잔고유형(신용 등) → 수량·평가 합침, 평균가는 매입금액 가중 */const p=pos.find(x=>x.symbol===sym);const tq=Number(p.quantity)+Number(q);
    const avg=(Number(p.averagePrice||0)*Number(p.quantity)+Number(dec(r.phs_pr)||0)*Number(q))/tq;p.quantity=add(p.quantity,q);p.averagePrice=dec(avg.toFixed(4));p.reportedValue=add(p.reportedValue||'0',dec(r.eal_amt)||'0');p.reportedPnl=add(p.reportedPnl||'0',dec(r.eal_pls_amt)||'0');continue;}
   seen.add(sym);pos.push({symbol:sym,name:names.get(sym)||txt(r.iem_nm)||sym,currency:'KRW',quantity:q,averagePrice:dec(r.phs_pr),currentPrice:dec(r.now_pr),reportedValue:dec(r.eal_amt),reportedPnl:dec(r.eal_pls_amt)});}
  const s=summary||{};
  const out={currency:'KRW',reportedSecuritiesValue:dec(s.tot_eal_amt),netAsset:dec(s.nas_amt),totalAsset:dec(s.tot_aet_amt),
   cash:{apiId:'balance',currency:'KRW',d0:dec(s.dca),d1:dec(s.nxt_dd_dca),d2:dec(s.nxt2_dd_dca),withdrawable:dec(s.drn_pbl_amt),loan:dec(s.lon_amt),unpaid:dec(s.rba)}};
- return {positions:pos,summary:out};
+ return {positions:pos,summary:out,rows:rows.length,skip};
 }
 /* 1.0.1: 잔고조회 요약(Output_0)이 없거나 비었을 때(보유 0종목이면 요약 블록이 안 올 수 있음 — 나무 설명 '데이터가 있을 때만')
    투자계좌자산현황조회(assetStatus, HTS 8655, 조회 전용) Output_0 의 같은 이름 칸으로 채움. 원래 값이 있는 칸은 그대로 */
