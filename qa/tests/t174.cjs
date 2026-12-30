@@ -47,7 +47,7 @@ const seed=([acct,pnl,open])=>{const md=marketNow().date,ts=Date.parse(md+'T'+(H
  await E(seed,[10000,-50,true]);await E(async()=>{await persist();renderAll();});await page.waitForTimeout(400);
  R.hlD=await E(()=>{const d=v174Test.save(true);return {scope:d.scope,cur:d.cur,tz:d.tz,today:d.today,acct:d.acct,day:d.days[d.today],openN:d.openN,lim0:d.lim[0]&&{limit:d.lim[0].limit,sum:d.lim[0].sum,budget:d.lim[0].budget},recent:d.recent.length,bytes:JSON.stringify(d).length};});
  await page.goto(base+'?journal=us');await boot();await E(seed,[5000,100,false]);await E(async()=>{await persist();renderAll();});await page.waitForTimeout(400);
- R.usD=await E(()=>{const d=v174Test.save(true);return {scope:d.scope,cur:d.cur,tz:d.tz,today:d.today,acct:d.acct,day:d.days[d.today],openN:d.openN};});
+ R.usD=await E(()=>{const d=v174Test.save(true);return {scope:d.scope,cur:d.cur,tz:d.tz,today:d.today,acct:d.acct,day:d.days[d.today],d1030:d.days['2026-10-30'],openN:d.openN};});
  await page.goto(base+'?journal=namuh');await boot();await E(login);await E(async()=>{kwcLastRun=0;await kwcSync(true);});await page.waitForTimeout(500);
  R.nhD=await E(()=>{const d=v174Test.save(true);return {scope:d.scope,cur:d.cur,tz:d.tz,today:d.today,acct:d.acct,d1030:d.days['2026-10-30'],keys:Object.keys(localStorage).filter(k=>/tj-v174-sum/.test(k)).sort()};});
  /* (B) 합산 */
