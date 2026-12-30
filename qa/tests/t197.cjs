@@ -52,9 +52,10 @@ const init=(S)=>{const J=(t,s=200)=>new Response(typeof t==='string'?t:JSON.stri
   page.on('pageerror',e=>R.errors.push(key+': '+e.message));page.on('console',m=>{if(/Content Security Policy/i.test(m.text()))R.csp.push(key+': '+m.text().slice(0,160));});
   await page.goto(base+q);await page.waitForFunction(()=>window.journalReady===true,null,{timeout:45000});return {ctx,page,E:(f,a)=>page.evaluate(f,a)};};
  const T='state.trades.find(x=>x.sync&&x.sync.source==="kiwoom"&&KJ.kind(x)==="holding")';
- const hold=async(E)=>{for(let i=0;i<150;i++){const id=await E(new Function('const t='+T+';return t?t.id:null;'));if(id)return id;await new Promise(r=>setTimeout(r,100));}return null;};
+ const hold=async(E)=>{for(let i=0;i<300;i++){const id=await E(new Function('const t='+T+';return t?t.id:null;'));if(id)return id;await new Promise(r=>setTimeout(r,100));}return null;};
  const detail=async(p,E,id)=>{await E(id=>{const d=document.getElementById('tradeDialog');if(d&&d.open)d.close();openTrade(id);},id);
-  await p.waitForFunction(()=>!!document.querySelector('#v37Chart svg.v37-svg .v37-body'),null,{timeout:20000}).catch(()=>{});await p.waitForTimeout(1500);};
+  await p.waitForFunction(id=>{const b=document.querySelector('#v37Chart');if(!b||b.hidden||b.dataset.trade!==id||!b.querySelector('svg.v37-svg .v37-body'))return false;const t=state.trades.find(x=>x.id===id);
+   try{return !!t&&v164Marks(t).length>0&&(!(window.V193&&V193.on)||!!b.querySelector('.v193-tm'));}catch{return false;}},id,{timeout:30000}).catch(e=>R.errors.push('detail wait: '+String(e.message).slice(0,80)));await p.waitForTimeout(1500);};
  const cap=E=>E(()=>{const el=document.querySelector('#v37Chart .v193-tm'),s=document.querySelector('#v37Chart .v189-src');return {tm:el?el.innerText.replace(/\s+/g,' ').trim():null,src:s?s.innerText.replace(/\s+/g,' ').trim():null};});
  const dbg=E=>E(()=>{const d=v193Debug();return {marks:d.marks.map?d.marks.map(m=>[m.k,m.kst,m.px,m.how,m.label]):d.marks,boxes:d.boxes,manual:d.manual,ver:[APP_VER,document.querySelector('meta[name=theme-color]').dataset.v]};});
  /* 마크 x 와 상자 사각형 x(첫 rr) */
@@ -64,7 +65,7 @@ const init=(S)=>{const J=(t,s=200)=>new Response(typeof t==='string'?t:JSON.stri
  /* (A) 1.1.6 스냅샷 */
  for(const W of [1440,390]){const k='A'+W;const {ctx,page,E}=await open(k,'?journal=namuh','v116',W);const id=await hold(E);R[k]={id:!!id};await detail(page,E,id);
   R[k].d=await dbg(E);R[k].cap=await cap(E);R[k].over=await E(()=>{const d=document.getElementById('tradeDialog');return document.documentElement.scrollWidth>document.documentElement.clientWidth+1||(!!d&&d.scrollWidth>d.clientWidth+1);});
-  R[k].inBar=await E(()=>{const t=state.trades.find(x=>x.id===document.querySelector('#v37Chart').dataset.trade),m=v164Marks(t)[0],s=Math.floor(m.ts/6e4)*6e4;return [new Date(s+9*36e5).toISOString().slice(11,16),window.__P(s)-5<=72700&&72700<=window.__P(s)+5];});
+  R[k].inBar=await E(id=>{const t=state.trades.find(x=>x.id===id),m=t&&v164Marks(t)[0];if(!m)return null;const s=Math.floor(m.ts/6e4)*6e4;return [new Date(s+9*36e5).toISOString().slice(11,16),window.__P(s)-5<=72700&&72700<=window.__P(s)+5];},id);
   await page.screenshot({path:path.join(outDir,'t197-'+k+'.png')}).catch(()=>{});await ctx.close();}
  /* (B)(C)(D) 1.1.5 스냅샷 · 직접 고치기 · 상자 · 끌기 */
  {const k='B';const {ctx,page,E}=await open(k,'?journal=namuh','v115');const id=await hold(E);await detail(page,E,id);
