@@ -83,7 +83,8 @@ const seed=async([N,KEEP,PRJ,UID,BIG])=>{const D=Date.now()-86400000;
   R.C.stuck=await P.evaluate(async()=>{const ep=(state.settings.v126||{}).epoch;v126SetPush(ep);try{v126Paint();}catch{}
    const card=document.querySelector('[data-v186-now]');const before={btn:!!card,pend:V126.pushEp};
    V110.busy=true;V113S.busyAt=Date.now()-200000;V186.lim.stuck=90000;
-   const r=await v186Now();return {before,r,msg:V186.msg,kind:V186.msgKind,busy:V110.busy,st:V110.st,pushEp:V126.pushEp,kill:V186.n.nowKill,toast:(document.getElementById('toast')||{}).textContent||''};});
+   const n0=V186.n.now;card.click();for(let i=0;i<150&&(V186.n.now===n0||/중…/.test(V186.msg));i++)await new Promise(r=>setTimeout(r,100));const r=(V186.hist.slice(-1)[0]||{}).res;
+   const cardMsg=(document.querySelector('[data-v186-msg]')||{}).textContent||'';return {before,r,cardMsg,msg:V186.msg,kind:V186.msgKind,busy:V110.busy,st:V110.st,pushEp:V126.pushEp,kill:V186.n.nowKill,toast:(document.getElementById('toast')||{}).textContent||''};});
   R.C.dbg=await P.evaluate(()=>{const d=v186Debug();return {ver:d.ver,on:d.on,busy:d.busy,n:d.n,hist:d.hist.map(h=>({why:h.why,res:h.res,err:h.err,killed:h.killed,timeout:h.timeout}))};});
  }
  /* 고침 전(?v186=0 = v185): 같은 무응답에서 6초 뒤에도 busy·'저장 중' 그대로(재현) */
