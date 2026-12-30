@@ -1529,13 +1529,13 @@ module.exports = {
     const ON = ['123456=56', 'KODEX 200=KO', 'SK하이닉스=SK', '삼성 직접=삼성', '삼성전자=삼성', '카카오=카카'];
     const OFF = ['123456=12', 'KODEX 200=06', 'SK하이닉스=00', '삼성 직접=삼성', '삼성전자=00', '카카오=03'];
     A.eq('errors', []);
-    for (const k of ['namuh1440', 'namuh390']) { A.eq(k + '.rec', ON); A.eq(k + '.cal', ON); A.eq(k + '.dbg.on', true); A.eq(k + '.dbg.st.err', ''); A.eq(k + '.over', false); A.eq(k + '.calOver', false); A.eq(k + '.ver', ['v193', 'v193-krfill']); }
+    for (const k of ['namuh1440', 'namuh390']) { A.eq(k + '.rec', ON); A.eq(k + '.cal', ON); A.eq(k + '.dbg.on', true); A.eq(k + '.dbg.st.err', ''); A.eq(k + '.over', false); A.eq(k + '.calOver', false); A.eq(k + '.ver', ['v194', 'v194-usclean']); }
     A.eq('namuhOff1440.rec', OFF); A.eq('namuhOff1440.cal', OFF); A.eq('namuhOff1440.dbg.on', false); A.eq('namuhOff1440.dbg.kr', 0);
     for (const k of ['hl1440', 'hl390', 'lighter390']) { A.eq(k + '.rec', ['BTC=BT', 'ETH=ET', 'hype=HY']); A.eq(k + '.cal', ['BTC=BT', 'ETH=ET', 'hype=HY']); A.eq(k + '.dbg.on', false); A.eq(k + '.dbg.kr', 0); A.eq(k + '.over', false); }
     A.eq('us1440.rec', ['AAPL=AA', 'NVDA=NV']); A.eq('us1440.cal', ['AAPL=AA', 'NVDA=NV']); A.eq('us1440.dbg.on', false); A.eq('us1440.dbg.kr', 0);
     } },
   t179: { check(A, o) {
-    A.eq('errors', []); A.eq('ver', ['v193', 'v193-krfill']);
+    A.eq('errors', []); A.eq('ver', ['v194', 'v194-usclean']);
     A.eq('hl.scope', 'HL'); A.eq('hl.acct', 10000); A.eq('hl.r1.on', true); A.eq('hl.r1.lighter', false); A.eq('hl.r1.fx.rate', 1450.25);
     A.eq('hlPut.scope', 'HL'); A.eq('hlPut.r1.on', true); A.eq('hlPut.r1.fx.rate', 1450.25);
     A.eq('hl.keys', o.off.keys.filter(k => k !== 'r1'));
@@ -1548,7 +1548,7 @@ module.exports = {
     A.eq('off.r1', 'none'); A.eq('offDbg.on', false); A.eq('offDbg.save', 0); A.eq('offDbg.local', false);
   } },
   t180: { check(A, o) {
-    A.eq('errors', []); A.eq('full.ver', ['v193', 'v193-krfill']);
+    A.eq('errors', []); A.eq('full.ver', ['v194', 'v194-usclean']);
     A.eq('full.acct', 1213369); A.eq('full.on', true); A.has('full.tile', '₩1,213,369'); A.eq('full.digest', 1213369);
     for (const k of ['close', 'close390']) { A.eq(k + '.acct', 500000); A.has(k + '.tile', '₩500,000'); A.has(k + '.tile', '나무 장 마감'); A.has(k + '.tile', '10/30 장 마감 잔액'); A.eq(k + '.digest', 500000); A.eq(k + '.dbg.used.nhClose', '2026-10-30'); A.eq(k + '.over', false); }
     A.eq('nodays.acct', 0); A.has('nodays.tile', '미설정'); A.eq('nodaysManual.acct', 4000000);
@@ -1556,7 +1556,7 @@ module.exports = {
     A.eq('us.on', false); A.eq('us.acct', 5000);
   } },
   t181: { check(A, o) {
-    A.eq('errors', []); A.eq('a1440.ver', ['v193', 'v193-krfill']);
+    A.eq('errors', []); A.eq('a1440.ver', ['v194', 'v194-usclean']);
     for (const W of ['1440', '390']) { const a = 'a' + W, b = 'b' + W;
       A.eq(a + '.other', ['bybit']); A.eq(a + '.chk', false); A.eq(a + '.poolLighterRow', false); A.eq(a + '.pool.lighter', false); A.eq(a + '.r1.lighter', false); A.eq(a + '.key', null); A.eq(a + '.over', false);
       A.eq(b + '.other', ['lighter', 'bybit']); A.eq(b + '.chk', true); A.eq(b + '.poolLighterRow', true); A.eq(b + '.pool.lighter', true); A.eq(b + '.key', '1'); A.eq(b + '.over', false); }
@@ -1567,11 +1567,11 @@ module.exports = {
     A.eq('f.other', ['lighter', 'bybit']); A.eq('f.chk', null); A.eq('f.poolLighterRow', true); A.eq('f.pool.lighter', true);
   } },
   t183: { check(A, o) {
-    A.eq('errors', []); A.eq('w1440.ver', ['v193', 'v193-krfill']);
+    A.eq('errors', []); A.eq('w1440.ver', ['v194', 'v194-usclean']);
     for (const W of ['w1440', 'w390']) {
       A.eq(W + '.acct', 10000); A.eq(W + '.d.shown', true); A.eq(W + '.d.den', 16000); A.eq(W + '.d.amount', 350); A.eq(W + '.d.used', 2.188); A.eq(W + '.d.hlOnly', 2); A.eq(W + '.d.excl', 1);
-      A.eq(W + '.d.accts', ['HL:200:2:hl', 'US:100:1:digest', 'NAMUH:70000:1:open']); A.eq(W + '.d.rows', ['HL:BTC:200', '미국:AAPL:100', '국내:삼성전자:50', 'HL:ETH:x']);
-      A.eq(W + '.d.big', '2.19% / 6%'); A.eq(W + '.d.amt', '합산 위험(USDC 환산) 350.00 USDC') /* v188: 계좌 원래 통화(USDC) · 원화 계좌가 섞여 환산 표시 */; A.has(W + '.d.hl', 'HL만: 2.00%'); A.eq(W + '.d.tick', '주의선 5%'); A.eq(W + '.d.badges', ['HL', '미국', '국내', 'HL']); A.eq(W + '.d.st.err', '');
+      A.eq(W + '.d.accts', ['HL:200:2:hl', 'US:100:1:digest', 'NAMUH:70000:1:open']); A.eq(W + '.d.rows', ['HL:BTC:200', 'HL:ETH:x', '미국:AAPL:100', '국내:삼성전자:50']) /* v194: HL→미국→국내, 그룹 안 위험 큰 순·스탑 없음 뒤 */;
+      A.eq(W + '.d.big', '2.19% / 6%'); A.eq(W + '.d.amt', '합산 위험(USDC 환산) 350.00 USDC') /* v188: 계좌 원래 통화(USDC) · 원화 계좌가 섞여 환산 표시 */; A.has(W + '.d.hl', 'HL만: 2.00%'); A.eq(W + '.d.tick', '주의선 5%'); A.eq(W + '.d.badges', ['HL', 'HL', '미국', '국내']); A.eq(W + '.d.st.err', '');
       A.has(W + '.basis', '1R 합산 기준과 같은 HL + 미국 + 국내 계좌 합 16,000.00 USDC (₩22,400,000) = Hyperliquid 10,000.00 USDC + 미국 주식 $5,000.00'); A.has(W + '.basis', '환율 1400.00원'); A.has(W + '.basis', '전부 스탑 시 6% 이내(주의선 5%)');
       A.eq(W + '.old', false); A.eq(W + '.vis', true); A.eq(W + '.open', { used: 2.188, combined: true, excl: 1 });
       A.eq(W + '.heat', { mode: 'hl', amount: 200, excl: 1, n: 2, rows: ['ETH:null:none', 'BTC:200:hl'] }); A.eq(W + '.over', false); A.eq(W + '.doc', false);
@@ -1579,7 +1579,7 @@ module.exports = {
     for (const k of ['off', 'pooloff', 'nodigest']) { A.eq(k + '.d.shown', false); A.eq(k + '.old', true); A.eq(k + '.oldBasis', true); A.eq(k + '.open', { used: 2, combined: false, excl: 1 }); A.eq(k + '.over', false); }
     A.eq('off.d.on', false); A.eq('off.heat', null); A.eq('pooloff.d.reason', 'off'); A.eq('nodigest.heat.amount', 200);
     for (const k of ['us', 'us390']) { A.eq(k + '.d.shown', true); A.eq(k + '.vis', true); A.eq(k + '.d.den', 16000); A.eq(k + '.d.amount', 250); A.eq(k + '.d.big', '1.56% / 6%'); A.eq(k + '.d.accts', ['HL:200:2:digest', 'US:0:0:journal', 'NAMUH:70000:1:open']);
-      A.eq(k + '.d.rows', ['HL:BTC:200', '국내:삼성전자:50', 'HL:ETH:x']); A.has(k + '.d.hl', 'HL만: 2.00%'); A.eq(k + '.open.combined', true); A.eq(k + '.over', false); A.eq(k + '.doc', false); }
+      A.eq(k + '.d.rows', ['HL:BTC:200', 'HL:ETH:x', '국내:삼성전자:50']); A.has(k + '.d.hl', 'HL만: 2.00%'); A.eq(k + '.open.combined', true); A.eq(k + '.over', false); A.eq(k + '.doc', false); }
   } },
   t184: { check(A, o) {
     A.eq('errors', []);
@@ -1635,7 +1635,7 @@ module.exports = {
   t188: { check(A, o) {
     A.eq('errors', []);
     for (const W of ['w1440', 'w390']) {
-      A.eq(W + '.ver', ['v193', 'v193-krfill']); A.eq(W + '.on', true); A.has(W + '.s1', '반영 완료');
+      A.eq(W + '.ver', ['v194', 'v194-usclean']); A.eq(W + '.on', true); A.has(W + '.s1', '반영 완료');
       A.eq(W + '.old.acct', 'aaaaaaaaaaaaaaaa'); A.eq(W + '.old.pnl', 3000); A.eq(W + '.old.active', ['a:005930:day', 'a:005930:day']);
       A.has(W + '.s2', '다른 나무증권 계좌'); A.eq(W + '.need', true);
       A.eq(W + '.box1.box', true); A.eq(W + '.box1.btn', true); A.eq(W + '.box1.inPanel', true); A.has(W + '.box1.text', '보관함'); A.has(W + '.box1.text', '메모'); A.eq(W + '.box1.over', false);
@@ -1653,7 +1653,7 @@ module.exports = {
   } },
   /* v186: HL 클라우드 저장 '저장 중' 고착 — 새 출발+보관 1013건 업로드 · 단계 상한 해제 · [지금 올리기] 피드백·고착 끊고 다시 · v114 가 V186 실행 안 자름 · CSP 인라인 onsubmit 없음 */
   t189: { skipGeneric: ['err'], check(A) {
-    A.eq('errors', []); A.eq('csp', []); A.eq('ver.app', 'v193'); A.eq('ver.v186', true);
+    A.eq('errors', []); A.eq('csp', []); A.eq('ver.app', 'v194'); A.eq('ver.v186', true);
     A.eq('s0.r', 'pushed'); A.eq('c0.n', 1040); A.eq('fresh.ok', true); A.eq('fresh.n', 27); A.eq('fresh.arc', 1013);
     A.eq('A.r', 'pushed'); A.eq('A.busy', false); A.eq('A.cloud.n', 27); A.eq('A.cloud.arc', 1013); A.eq('A.pushEp', null);
     A.eq('B.res.r', false); A.has('B.res.err', '클라우드에 올리기'); A.has('B.res.err', '응답 없음'); A.ok('B.res.timeout');
@@ -1669,11 +1669,11 @@ module.exports = {
   /* v188: 미국 주식 일지 하루 = UTC 날짜(KST 09:00 경계) — 오늘·원장·한도·캘린더·복기 문구·중단 해제 09:00 KST·요약 tz·전체 탭 새 출발 KST 날짜 · ?v188=0 예전 */
   t191: { env: { QA_NOW: '2026-12-30T13:40:00+09:00' }, check(A) {
     A.eq('errors', []);
-    A.eq('us.ver', ['v193', 'v193-krfill']); A.eq('us.today', '2026-12-30'); A.eq('us.v12', '2026-12-30'); A.eq('us.on', true);
+    A.eq('us.ver', ['v194', 'v194-usclean']); A.eq('us.today', '2026-12-30'); A.eq('us.v12', '2026-12-30'); A.eq('us.on', true);
     A.eq('us.fills', { REG: { date: '2026-12-29', d0: null }, B859: { date: '2026-12-29', d0: null }, B900: { date: '2026-12-30', d0: '2026-12-29' }, AH: { date: '2026-12-30', d0: '2026-12-29' }, DAY: { date: '2026-12-30', d0: '2026-12-29' } });
     A.eq('us.cal', { '2026-12-29': 15, '2026-12-30': -9 }); A.eq('us.limDay', -9); A.eq('us.limWeek', 6);
     A.eq('us.scope', 'UTC 날짜 · 한국시간 12/29 09:00 ~ 12/30 09:00'); A.eq('us.digest', { tz: 'UTC', today: '2026-12-30', days: { '2026-12-29': 15, '2026-12-30': -9 } }); A.eq('us.stopsK', '2026-12-30');
-    A.eq('us.stop', { until: 1798675200000 /* 12/31 00:00 UTC = 09:00 KST */, srv: 1798664400000 /* 12/30 21:00 UTC = 16:00 ET */, text: '12/31(목) 09:00 KST' }); A.has('us.banner', '~ 12/31(목) 09:00 KST까지'); A.eq('us.dbg', { ver: 'v193', on: true, today: '2026-12-30', et: '2026-12-29' });
+    A.eq('us.stop', { until: 1798675200000 /* 12/31 00:00 UTC = 09:00 KST */, srv: 1798664400000 /* 12/30 21:00 UTC = 16:00 ET */, text: '12/31(목) 09:00 KST' }); A.has('us.banner', '~ 12/31(목) 09:00 KST까지'); A.eq('us.dbg', { ver: 'v194', on: true, today: '2026-12-30', et: '2026-12-29' });
     A.eq('us390.today', '2026-12-30'); A.has('us390.banner', '12/31(목) 09:00 KST');
     A.eq('off.today', '2026-12-29'); A.eq('off.on', false); A.eq('off.cal', { '2026-12-29': 6 }); A.eq('off.limDay', 6); A.eq('off.fills.AH', { date: '2026-12-29', d0: null }); A.eq('off.fills.DAY', { date: '2026-12-29', d0: null });
     A.eq('off.stop', { until: 1798664400000, srv: null, text: '12/31(목) 06:00 KST · 미국 12/30 16:00 ET' }); A.has('off.banner', '06:00 KST'); A.eq('off.digest.tz', 'America/New_York'); A.eq('off.digest.today', '2026-12-29');
@@ -1682,7 +1682,7 @@ module.exports = {
   } },
   t194: { env: { QA_NOW: '2026-12-30T15:10:00+09:00' }, check(A) {
     A.eq('errors', []); A.eq('csp', []);
-    A.eq('A.filled', true); A.eq('A.ver', ['v193', 'v193-krfill']); A.has('A.kwc', '반영 완료'); A.eq('A.stop0', 77200); A.eq('A.src', 'kiwoom'); A.eq('A.ir', 50000);
+    A.eq('A.filled', true); A.eq('A.ver', ['v194', 'v194-usclean']); A.has('A.kwc', '반영 완료'); A.eq('A.stop0', 77200); A.eq('A.src', 'kiwoom'); A.eq('A.ir', 50000);
     A.eq('A.v169', { px: 77200, orderId: '0000000010', healed: false }); A.eq('A.dbg.stops', [['123450', '매도', '0000000010', '77200', '미체결', '100']]);
     A.eq('A.dbg.hold.state', '채워짐'); A.eq('A.dbg.hold.cands', [['0000000010', true, 'OK']]); A.has('A.dbg.day.state', '스톱 후보 없음');
     A.eq('A.heal', true); A.eq('A.after.stop0', 77200); A.eq('A.after.v169.healed', true); A.eq('A.after.dbg.heal.heal', 1);
@@ -1694,7 +1694,7 @@ module.exports = {
   } },
   t192: { env: { QA_NOW: '2026-12-30T14:05:00+09:00' }, check(A) {
     A.eq('errors', []);
-    for (const k of ['nh1440', 'nh390']) { A.eq(k + '.ver', ['v193', 'v193-krfill']); A.eq(k + '.kind', 'holding'); A.eq(k + '.stop0', 77200); A.eq(k + '.stop', 77200); A.eq(k + '.ir', 50000); A.eq(k + '.src', 'kiwoom');
+    for (const k of ['nh1440', 'nh390']) { A.eq(k + '.ver', ['v194', 'v194-usclean']); A.eq(k + '.kind', 'holding'); A.eq(k + '.stop0', 77200); A.eq(k + '.stop', 77200); A.eq(k + '.ir', 50000); A.eq(k + '.src', 'kiwoom');
       A.eq(k + '.v169', { px: 77200, orderId: '0000001002' }); A.eq(k + '.heat', [{ n: '삼현', stop: 77200, loss: 50000, excl: false }]);
       A.eq(k + '.digest0', { amount: 50000, stop: 77200 }) /* 손절 채운 즉시 요약 저장(30초 제한 무관) */; A.eq(k + '.digestHeat', { amount: 50000, stop: 77200 }); }
     A.eq('before.stop0', null); A.eq('before.find', null); A.eq('manual.r', { stop0: 76000, src: 'manual' });
@@ -1705,7 +1705,7 @@ module.exports = {
     A.has('card.basis', 'Hyperliquid 10,279.50 USDC'); A.has('card.basis', '미국 주식 $5,000.00');
   } },
   t190: { skipGeneric: ['err'], check(A) {
-    A.eq('errors', []); A.eq('csp', []); A.eq('ver.app', 'v193'); A.eq('ver.on', true); A.eq('bad', []);
+    A.eq('errors', []); A.eq('csp', []); A.eq('ver.app', 'v194'); A.eq('ver.on', true); A.eq('bad', []);
     A.eq('s0.r', 'pushed'); A.eq('c0.n', 1040); A.eq('o1.n', 1040); A.eq('fresh.ok', true); A.eq('fresh.n', 27); A.eq('fresh.arc', 1013);
     A.eq('before.r', 'pushed'); A.eq('before.cas.arc', 1013); A.eq('before.cas.ref', null); A.eq('o2.n', 27); A.eq('o2.arc', 1013);
     A.eq('after.r', 'pushed'); A.eq('after.cas.n', 27); A.eq('after.cas.arc', null); A.eq('after.cas.ref.n', 1013); A.eq('after.post', 1); A.eq('after.small', true); A.eq('after.faster', true);
@@ -1726,7 +1726,7 @@ module.exports = {
   t193: { env: { QA_NOW: '2026-12-30T14:00:00+09:00' }, check(A, o) {
     A.eq('errors', []);
     for (const W of ['ok1440', 'ok390']) {
-      A.eq(W + '.ver', ['v193', 'v193-krfill']); A.eq(W + '.on', { v164: true, v165: true, v189: true }); A.has(W + '.pull', '반영 완료');
+      A.eq(W + '.ver', ['v194', 'v194-usclean']); A.eq(W + '.on', { v164: true, v165: true, v189: true }); A.has(W + '.pull', '반영 완료');
       A.eq(W + '.d1.w', 1); A.eq(W + '.d1.u', ['/api/kr/bars?code=005930&tf=1m&src=journal']); A.eq(W + '.d1.cred', ['include']); A.eq(W + '.d1.c', 0);
       A.eq(W + '.d1.g.svg', true); A.has(W + '.d1.g.src', '실시간'); A.has(W + '.d1.g.src', '추정'); A.eq(W + '.d1.g.mk', 2); A.ok(W + '.d1.g.bodies');
       if (o[W].d1.g.gapRatio > 1.5) A.fail(W + ' 봉 사이 빈 칸 ' + o[W].d1.g.gapRatio);
@@ -1748,7 +1748,7 @@ module.exports = {
     A.eq('cors.ec.w', 0); A.eq('cors.ec.c', 0); A.eq('cors.ec.why', 'kosdaq'); A.eq('cors.ec.g.svg', false); A.has('cors.ec.g.src', '차트 소스 없음'); A.has('cors.ec.g.msg', '차트 소스 없음');
     A.eq('cors.al.w', 0); A.eq('cors.al.c', 1); A.eq('cors.al.why', 'nosym'); A.has('cors.al.g.src', '차트 소스 없음'); A.eq('cors.csp', []);
     for (const m of ['302', '403', '429', '500']) A.eq('modes.' + m, { w: 1, cred: ['include/manual'], c: 1, src: 'cnbc', svg: true, wOff: true });
-    A.eq('off', { on: { v164: false, v189: false }, w: 0, c: 0, box: false, ver: 'v193' });
+    A.eq('off', { on: { v164: false, v189: false }, w: 0, c: 0, box: false, ver: 'v194' });
     A.eq('us.v164', true); A.eq('us.v189', false);
   } },
   /* v191 전체 탭 열린 포지션 줄: 단위 · 현재 스탑(원래 통화) · '+N개 더' · 하위호환 · 390px 한 줄 */
@@ -1756,7 +1756,7 @@ module.exports = {
   t196: { env: { QA_NOW: '2026-12-30T14:03:00+09:00' }, check(A) {
     A.eq('errors', []); A.eq('csp', []);
     A.eq('fix.day', [['0000000010', '미체결', '100', true]]); A.eq('fix.gone', 0); A.eq('fix.kept', [['0000000010', '취소', '0', false, true]]);
-    A.eq('A.filled', true); A.eq('A.d.ver', ['v193', 'v193-krfill']); A.eq('A.d.stop0', 77200); A.eq('A.d.stop', 77200); A.eq('A.d.ir', 50000); A.eq('A.d.stops', [['0000000010', '미체결', '100', true, false, null]]);
+    A.eq('A.filled', true); A.eq('A.d.ver', ['v194', 'v194-usclean']); A.eq('A.d.stop0', 77200); A.eq('A.d.stop', 77200); A.eq('A.d.ir', 50000); A.eq('A.d.stops', [['0000000010', '미체결', '100', true, false, null]]);
     A.eq('A.d.row', { stop: 77200, src: 'journal', excl: false, exp: false, chip: '일지 손절' }); A.eq('A.d.open', { st: 77200, sx: 0 });
     A.eq('A.cleared', true); A.eq('A.e.stop0', 77200); A.eq('A.e.src', 'kiwoom'); A.eq('A.e.ir', 50000); A.eq('A.e.stop', null); A.eq('A.e.lastStop', 'v192-exp'); A.eq('A.e.exp', { px: 77200, orderId: '0000000010' });
     A.eq('A.e.stops', [['0000000010', '만료', '0', false, true, 'sync']]); A.eq('A.e.n.carry', 1); A.eq('A.e.n.exp', 1);
@@ -1777,7 +1777,7 @@ module.exports = {
     A.eq('errors', []); A.eq('csp', []);
     A.eq('fix', [['2026-12-30T10:40:37+09:00', '2026-12-30T10:41:38+09:00', '2026-12-30T10:41:38+09:00', 'collector_poll']]);
     for (const W of ['A1440', 'A390']) {
-      A.eq(W + '.d.ver', ['v193', 'v193-krfill']); A.eq(W + '.d.marks', [['entry', '2026-12-30 10:41', 72700, 'seen', '1분 이내 관측']]); A.eq(W + '.inBar', ['10:41', true]);
+      A.eq(W + '.d.ver', ['v194', 'v194-usclean']); A.eq(W + '.d.marks', [['entry', '2026-12-30 10:41', 72700, 'seen', '1분 이내 관측']]); A.eq(W + '.inBar', ['10:41', true]);
       A.has(W + '.cap.tm', '진입 ₩72,700×100 10:41 1분 이내 관측'); if (/추정/.test(o[W].cap.src || '')) A.fail(W + ' 소스 줄에 추정 문구 남음'); A.eq(W + '.over', false);
     }
     A.eq('B.d0.marks', [['entry', '2026-12-30 10:14', 72700, 'bar', '추정']]); A.has('B.cap0.tm', '10:14 추정'); A.has('B.cap0.tm', '눌러서 고칠 수 있어요');
@@ -1794,7 +1794,7 @@ module.exports = {
     A.eq('B.save', [70100, 69900, 70800]); A.eq('B.cloud', { strip: true, user: true, label: '체결 시각(직접 입력)' });
     A.eq('B.auto.marks', [['entry', '2026-12-30 10:14', 72700, 'bar', '추정']]); A.has('B.capAuto.tm', '10:14 추정'); A.eq('B.esc.marks', [['entry', '2026-12-30 10:14', 72700, 'bar', '추정']]); A.eq('B.escInput', false);
     A.eq('US', { tick: 0.01, tickSub: 0.0001, v: [123.46, 120, 130.33] }); A.eq('HL', { tick: null, tickSub: null, v: [123.4567, 120.0049, 130.333333] });
-    A.eq('F.ver', 'v193'); A.eq('F.on', false); A.eq('F.how', 'bar'); A.eq('F.kst', '10:14'); A.eq('F.tm', false); A.has('F.src', '추정'); A.eq('F.save', [70133.7, 69871.2, 70777.7]);
+    A.eq('F.ver', 'v194'); A.eq('F.on', false); A.eq('F.how', 'bar'); A.eq('F.kst', '10:14'); A.eq('F.tm', false); A.has('F.src', '추정'); A.eq('F.save', [70133.7, 69871.2, 70777.7]);
   } },
   /* v193us: 미국 주식 상세 차트 정규장만 강제(끔 기억 무시·스위치 없음) · '장외 체결' · 조기 폐장 13:00 · ?v193us=0 = v170 */
   t198: { env: { QA_NOW: '2026-12-02T12:00:00+09:00' }, check(A, o) {
@@ -1810,7 +1810,7 @@ module.exports = {
   } },
   t195: { check(A, o) {
     A.eq('errors', []); A.eq('csp', []);
-    A.eq('app.ver', ['v193', 'v193-krfill']); A.eq('app.openN', 4); A.eq('app.v191', 1); A.eq('app.dbg', true);
+    A.eq('app.ver', ['v194', 'v194-usclean']); A.eq('app.openN', 4); A.eq('app.v191', 1); A.eq('app.dbg', true);
     A.eq('app.open', [['AKAM', 57, 90], ['LSCC', 12, null], ['TXG', 40, 20.5], ['ZZZ', 3, 5]]);
     A.eq('appOff.v191', 0); A.eq('appOff.dbg', false); A.eq('appOff.open', [['AKAM', 57, 'none'], ['LSCC', 12, 'none'], ['TXG', 40, 'none'], ['ZZZ', 3, 'none']]);
     for (const k of ['h1440', 'h390']) {
@@ -1823,6 +1823,29 @@ module.exports = {
         L.forEach((x, i) => { if (!(x.one && x.inside && x.qty && (x.more || x.left >= 40))) A.fail(k + '.lay.' + j + '[' + i + '] ' + JSON.stringify(x)); }); }
     }
     A.eq('hoff.v191', false); A.eq('hoff.us', ['AKAM · 롱 57 · 위험 $570.00', 'LSCC · 롱 12', 'TXG · 롱 40 · 위험 $20.00']); A.eq('hoff.nh', ['삼현 · 롱 100 · 위험 ₩50,000']); A.eq('hoff.over', false);
+  } },
+  t199: { env: { QA_NOW: '2026-12-30T10:00:00+09:00' }, check(A, o) {
+    A.eq('errors', []);
+    const SEED = ['AAPL:retired', 'GDXU:day', 'GDXU:retired', 'MSFT:holding', 'NVDA:holding', 'QNT:retired', 'TXG:holding'];
+    for (const k of ['rec1440', 'rec390']) {
+      A.eq(k + '.seed', SEED); A.eq(k + '.kinds', SEED) /* 데이터 그대로 */;
+      A.eq(k + '.a.listed', ['AAPL:retired', 'GDXU:day', 'MSFT:holding', 'NVDA:holding']); A.has(k + '.a.bar', '3건 숨김'); A.eq(k + '.a.over', false);
+      A.eq(k + '.open', ['MSFT:holding', 'NVDA:holding']); A.eq(k + '.dbg', { on: true, us: true, junk: ['GDXU:retired', 'QNT:retired', 'TXG:holding'], err: null });
+      const tx = ((o[k] || {}).a || {}).txt || {}, ap = tx['AAPL:retired'] || '';
+      if (/보유 중|0주 보유/.test(ap)) A.fail(k + ' AAPL 보관 카드에 보유 표시: ' + ap); A.has(k + '.a.txt.AAPL:retired', '보관');
+    }
+    A.has('rec390.a.txt.AAPL:retired', '보관 · 통계 제외 · 사진');
+    for (const k of ['recOff', 'recOff390']) { A.eq(k + '.a.listed', SEED); A.eq(k + '.open', ['MSFT:holding', 'NVDA:holding', 'TXG:holding']); A.eq(k + '.dbg.on', false); }
+    A.has('recOff390.a.txt.QNT:retired', '0주 보유');
+    for (const k of ['dash1440', 'dash390']) {
+      A.eq(k + '.a', { v182: true, rows: ['HL:BTC:go', 'HL:ETH:go', '미국:NVDA:open', '미국:MSFT:open', '국내:삼현:go'], holdVis: false, kw: true, tap: true, over: false });
+      A.eq(k + '.click', { open: true, name: 'NVDA', title: 'NVDA' }); A.eq(k + '.go', '/?journal=hyperliquid&v194open=BTC&v194s=long');
+      A.eq(k + '.arrive', { open: true, name: 'NVDA', url: '?journal=us', n: 1 });
+    }
+    A.eq('dashOff.a', { v182: true, rows: ['HL:BTC', '미국:NVDA', '국내:삼현', 'HL:ETH', '미국:MSFT'], holdVis: true, kw: false, tap: false, over: false });
+    A.eq('kr.S1', { stop: 77300, stop0: 77300, box: [78000, 77300, 80100], snap: true, hist: 2, last: 77300 });
+    A.eq('kr.S2.stop', 77200); A.eq('kr.S2.stop0', 77200); A.eq('kr.S2.hist', 1); A.eq('kr.dbg', { kr: true, todo: 0, snap: 2, err: null });
+    A.eq('krOff.S1', { stop: 77279, stop0: 77279, box: [78000, 77279, 80123], snap: false, hist: 1, last: 77279 }); A.eq('krOff.dbg.kr', false);
   } },
 };
 
