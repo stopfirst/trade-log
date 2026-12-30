@@ -5,7 +5,7 @@ import {createHash} from 'node:crypto';
 import {readFile,writeFile,rename,mkdir,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 
-export const VERSION='1.1.5';
+export const VERSION='1.1.6';
 /* 1.1.4: 연속 나무 호출 최소 간격(ms). 같은 앱키를 수집기·알림 중계·Cron·차트가 함께 씀(앱키당 초당 5건) → 수집기 몫을 초당 3건 아래로. .env NH_CALL_GAP_MS(300–2000) */
 export const CALL_GAP_MS=350;
 export const BASE='https://api.nhplug.com:8443';

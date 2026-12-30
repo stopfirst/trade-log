@@ -66,8 +66,8 @@ const init=()=>{
  document.addEventListener('securitypolicyviolation',e=>{(window.__csp=window.__csp||[]).push(e.violatedDirective+' '+e.blockedURI);});
 };
 const login=()=>{cloudConfig={url:'https://qa0000000000000000.supabase.co',key:'sb_publishable_QAQAQAQAQAQAQAQAQAQA'};cloudSession={project:cloudConfig.url,access_token:'qa',refresh_token:'qa',expires_at:Math.floor(Date.now()/1000)+86400,user:{id:'11111111-1111-1111-1111-111111111111',email:''}};};
-const GEO=()=>{const box=document.querySelector('#v37Chart'),svg=box&&!box.hidden&&box.querySelector('svg.v37-svg');const msg=box&&box.querySelector('.v37-chart-msg');const src=box&&box.querySelector('.v189-src');
- const base={box:!!(box&&!box.hidden),msg:msg?msg.textContent:null,src:src?src.innerText.replace(/\s+/g,' '):null,link:src&&src.querySelector('a')?src.querySelector('a').href:null};
+const GEO=()=>{const box=document.querySelector('#v37Chart'),svg=box&&!box.hidden&&box.querySelector('svg.v37-svg');const msg=box&&box.querySelector('.v37-chart-msg');const src=box&&box.querySelector('.v189-src'),tm=box&&box.querySelector('.v193-tm');
+ const base={box:!!(box&&!box.hidden),msg:msg?msg.textContent:null,src:src?(src.innerText+(tm?' '+tm.innerText:'')).replace(/\s+/g,' '):null,link:src&&src.querySelector('a')?src.querySelector('a').href:null};
  if(!svg)return {...base,svg:false};
  const xs=[...svg.querySelectorAll('rect.v37-body')].map(e=>+e.getAttribute('x')+(+e.getAttribute('width'))/2).sort((a,b)=>a-b),d=[];for(let i=1;i<xs.length;i++)d.push(xs[i]-xs[i-1]);
  const ds=d.slice().sort((a,b)=>a-b),med=ds.length?ds[Math.floor(ds.length/2)]:0,mx=ds.length?ds.at(-1):0;

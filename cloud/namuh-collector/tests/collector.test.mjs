@@ -2,7 +2,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import fs from 'node:fs';import crypto from 'node:crypto';import os from 'node:os';import path from 'node:path';
 import {dec,units,ustr,add,parseMaster,normalizeOrder,normalizeRealized,normalizeBalance,accountTotal,taxRates,sellTaxBp,marketOf,NamuhClient,TokenStore,READ_PATHS,code,accountHash,tokenRejected,VERSION,fillSummary,CALL_GAP_MS,rejText} from '../src/namuh.mjs';
-import {loadConfig,makeLogger,Collector,backoffFor,phase,nextDelay} from '../src/collector.mjs';
+import {loadConfig,makeLogger,Collector,backoffFor,phase,nextDelay,kstIso} from '../src/collector.mjs';
 import {APPKEY,APPSECRET,ACCT,server,master,worker,CF_ID,CF_SECRET} from './mock.mjs';
 import {TokenBroker,selfBlocked,sha256,invalidWorthy,workerHttp,bodyHint,rayOf} from '../src/nhtoken.mjs';
 const K=(d,h)=>Date.parse(d+'T'+h+':00+09:00'); // 한국 시각
@@ -114,7 +114,7 @@ test('1.0.1 자산현황조회도 실패 → 수집은 계속 · 계좌 금액 �
  assert.equal(r.lines.filter(l=>/자산현황 조회 실패/.test(l)).length,1);});
 
 test('1.0.2 토큰 거부 판정: 401 · 400/403 IGW 토큰 코드 · 토큰 무효/만료 메시지만(일반 400·IGW 유량 코드는 아님)',()=>{
- assert.equal(VERSION,'1.1.5');
+ assert.equal(VERSION,'1.1.6');
  assert.equal(invalidWorthy(401,null),true);assert.equal(invalidWorthy(400,'IGW40043'),true);assert.equal(invalidWorthy(403,'igw40043'),true);assert.equal(invalidWorthy(400,'IGW00001'),false);assert.equal(invalidWorthy(429,'IGW42902'),false);assert.equal(invalidWorthy(500,'IGW40043'),false);
  assert.equal(tokenRejected(401,null,''),true);assert.equal(tokenRejected(400,'IGW40043',''),true);assert.equal(tokenRejected(400,'igw00002',''),true);assert.equal(tokenRejected(403,'IGW00001',''),true);
  assert.equal(tokenRejected(400,'IGW49999','접근 토큰이 만료되었습니다'),true);assert.equal(tokenRejected(400,null,'Invalid access token'),true);
@@ -491,3 +491,40 @@ test('1.1.5 전체(0) 조회가 그 회차만 실패 → 본 스톱을 만료로
  F.oceFail=['0'];r.adv(60000);await r.c.tick();let st=only(r.sb.S.snaps.get('2026-12-30'),'0000000202');
  assert.deepEqual([st.status,st.remaining,st.stopPrice,st.stopLive,!!st.stopGone],['미체결','100','77200',true,false]);assert.ok(!r.sb.S.snaps.get('2026-12-30').warnings.some(w=>/앞서 본 스톱/.test(w)));
  delete F.oceFail;r.adv(60000);await r.c.tick();st=only(r.sb.S.snaps.get('2026-12-30'),'0000000202');assert.deepEqual([st.status,st.stopLive],['미체결',true]);});
+
+/* ================= 1.1.6: 체결 첫 관측 시각(나무 조회에 체결 시각 칸 없음 → 매분 조회 사이 창) ================= */
+const BUY=(q=100)=>O(301,{sby_dit_cd_nm:'현금매수',orr_pr:77300,tot_cns_qty:q,cns_avg_uit_pr:77300,cns_amt:77300*q,cns_cnt:1,ny_cns_qty:100-q});
+const fillRig=(rows,o={})=>rig({now:K('2026-12-30','10:40')+37000,...o,fail:{balRows:D1230,orders:{'20261230':rows}}});
+const ISO=ms=>kstIso(ms);
+test('1.1.6 kstIso: 한국 시각 초까지 +09:00',()=>{assert.equal(kstIso(Date.UTC(2026,11,30,1,41,38,512)),'2026-12-30T10:41:38+09:00');assert.equal(kstIso(Date.UTC(2026,11,31,15,0,0)),'2027-01-01T00:00:00+09:00');});
+test('1.1.6 매분 회차: 앞 회차엔 없던 체결 → fillTimeAfter(앞 조회 요청) ~ fillTimeApprox(이번 응답) · 나무 호출 수 그대로 · 파일 0600',async()=>{
+ const rows=[];const r=fillRig(rows);await r.c.tick();const req1=JSON.parse(fs.readFileSync(path.join(r.dir,'fills-seen.json'),'utf8')).days['2026-12-30'].last.req;
+ const calls1=r.nh.st.calls.length;r.set(K('2026-12-30','10:41')+37000);rows.push(BUY());const o=await r.c.tick();const calls2=r.nh.st.calls.length-calls1;
+ const b=r.sb.S.snaps.get('2026-12-30').orders.find(x=>x.orderId==='0000000301');
+ assert.equal(b.fillTimeAfter,ISO(req1));assert.equal(b.fillTimeSource,'collector_poll');assert.ok(Date.parse(b.fillTimeApprox)>=K('2026-12-30','10:41')+37000&&Date.parse(b.fillTimeApprox)-Date.parse(b.fillTimeAfter)<=90000,'1분 남짓 창');
+ assert.equal(b.fillSeenAt,b.fillTimeApprox);assert.equal(b.reportedTime,null,'reportedTime 은 그대로 비움');assert.equal(o.fillWin,1);assert.equal(o.fillNoWin,0);
+ const rows0=[];const r0=fillRig(rows0,{env:{NH_FILLS_DISABLED:'1'}});await r0.c.tick();const c0=r0.nh.st.calls.length;r0.set(K('2026-12-30','10:41')+37000);rows0.push(BUY());await r0.c.tick();assert.equal(r0.nh.st.calls.length-c0,calls2,'호출 수 같음');
+ assert.ok(!('fillTimeApprox' in r0.sb.S.snaps.get('2026-12-30').orders[0]),'끄면 칸 없음');assert.ok(!fs.existsSync(path.join(r0.dir,'fills-seen.json')));
+ const f=path.join(r.dir,'fills-seen.json');assert.equal(fs.statSync(f).mode&0o777,0o600);assert.ok(!fs.readFileSync(f,'utf8').includes(ACCT),'계좌번호 없음');
+ assert.ok(r.sb.S.snaps.get('2026-12-30').warnings.some(w=>/fillTimeAfter~fillTimeApprox/.test(w)));noSecrets(r,fs.readFileSync(f,'utf8'));});
+test('1.1.6 재시작해도 같은 창 유지 · 다음 회차·다음 스냅샷에도 같은 값(덮어써도 안 사라짐)',async()=>{
+ const rows=[];const r=fillRig(rows);await r.c.tick();r.set(K('2026-12-30','10:41')+37000);rows.push(BUY());await r.c.tick();const b1=r.sb.S.snaps.get('2026-12-30').orders[0];
+ const r2=rig({now:K('2026-12-30','10:43')+37000,dir:r.dir,sb:r.sb,fail:{balRows:D1230,orders:{'20261230':rows}}});await r2.c.tick();const b2=r.sb.S.snaps.get('2026-12-30').orders[0];
+ assert.deepEqual([b2.fillTimeAfter,b2.fillTimeApprox,b2.fillSeenAt],[b1.fillTimeAfter,b1.fillTimeApprox,b1.fillSeenAt]);});
+test('1.1.6 수집기가 꺼져 있던 구간(앞 조회가 2.5분보다 멀면)에 생긴 체결 → 창 없음(fillSeenAt 만) · 첫 회차(앞 조회 없음)도 창 없음',async()=>{
+ const rows=[];const r=fillRig(rows);await r.c.tick();rows.push(BUY());
+ const r2=rig({now:K('2026-12-30','10:55'),dir:r.dir,fail:{balRows:D1230,orders:{'20261230':rows}}});const o=await r2.c.tick();const b=r2.sb.S.snaps.get('2026-12-30').orders[0];
+ assert.ok(b.fillSeenAt);assert.ok(!('fillTimeApprox' in b));assert.ok(!('fillTimeAfter' in b));assert.equal(o.fillNoWin,1);
+ const r3=fillRig([BUY()]);await r3.c.tick();const c=r3.sb.S.snaps.get('2026-12-30').orders[0];assert.ok(c.fillSeenAt&&!c.fillTimeApprox,'첫 회차');
+ /* 회차 하나 실패(2분 간격)는 창 2분으로 유지 */
+ const rows4=[];const r4=fillRig(rows4);await r4.c.tick();r4.set(K('2026-12-30','10:42'));rows4.push(BUY());await r4.c.tick();const d=r4.sb.S.snaps.get('2026-12-30').orders[0];
+ assert.ok(d.fillTimeApprox&&Date.parse(d.fillTimeApprox)-Date.parse(d.fillTimeAfter)<=125000);});
+test('1.1.6 분할 체결: 첫 관측 창 유지 · 수량 늘면 fillSteps 단계 추가 · 어제 스냅샷은 새로 관측 안 함(기억 값만) · 백필 날짜엔 칸 없음',async()=>{
+ const rows=[];const r=fillRig(rows);await r.c.tick();r.set(K('2026-12-30','10:41'));rows.push(BUY(50));await r.c.tick();const a=r.sb.S.snaps.get('2026-12-30').orders[0];
+ r.set(K('2026-12-30','10:42'));rows[0]=BUY(100);await r.c.tick();const b=r.sb.S.snaps.get('2026-12-30').orders[0];
+ assert.equal(b.fillTimeApprox,a.fillTimeApprox);assert.equal(b.fillSteps.length,2);assert.deepEqual(b.fillSteps.map(x=>x.quantity),['50','100']);assert.ok(b.fillSteps[1].after);
+ /* 다음 날 아침: 어제(12/30) 스냅샷에도 기억 값 그대로 */
+ const r2=rig({now:K('2026-12-31','08:00'),dir:r.dir,fail:{balRows:D1230,orders:{'20261230':rows,'20261231':[]}}});await r2.c.tick();const y=r2.sb.S.snaps.get('2026-12-30');
+ assert.ok(y,'어제 스냅샷');assert.equal(y.orders[0].fillTimeApprox,a.fillTimeApprox);
+ const r3=rig({now:K('2026-12-31','22:00'),fail:{balRows:D1230,orders:{'20261230':[BUY()]}}});await r3.c.backfill('2026-12-30','2026-12-30',{delayMs:10});const z=r3.sb.S.snaps.get('2026-12-30').orders[0];
+ assert.ok(!('fillSeenAt' in z),'백필(지난 날짜)은 관측 안 함');});
