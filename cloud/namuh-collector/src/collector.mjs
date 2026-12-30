@@ -3,7 +3,7 @@
 // 주문·정정·취소 API 는 코드에 없음(namuh.mjs READ_PATHS 허용 목록). 앱키·시크릿은 이 서버 .env 에만.
 // Supabase 쪽은 publishable(anon) 키 + 수집기 토큰(kwc_… 형식, 앱 '국내 주식' 일지 설정에서 만듦)만. service_role 키는 거부.
 // 1.1.0: 나무 접근 토큰은 chart-viewer Worker(NH_TOKEN_URL) 한 곳에서 받음(nhtoken.mjs). NH_TOKEN_URL·CF 서비스 토큰이 비면 '설정 필요' — 나무를 전혀 부르지 않음(자체 발급도 안 함).
-import {VERSION,MIN,DAY,MASTER_URL,NamuhClient,NamuhError,TokenStore,accountHash,checkDate,dec,ymd,kstDate,kstParts,parseMaster,normalizeOrder,normalizeRealized,normalizeBalance,accountTotal,fillSummary,taxRates,code,isStopRow,stopInfo,stopCandidates} from './namuh.mjs';
+import {VERSION,CALL_GAP_MS,MIN,DAY,MASTER_URL,NamuhClient,NamuhError,TokenStore,accountHash,checkDate,dec,ymd,kstDate,kstParts,parseMaster,normalizeOrder,normalizeRealized,normalizeBalance,accountTotal,fillSummary,taxRates,code,isStopRow,stopInfo,stopCandidates} from './namuh.mjs';
 import {TokenBroker,TOKEN_URL_RE} from './nhtoken.mjs';
 import {readFile,writeFile,mkdir,rename,rm} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -26,7 +26,7 @@ export function loadConfig(env){
  const int=(v,d,lo,hi)=>{const n=Number(v);return Number.isInteger(n)?Math.min(hi,Math.max(lo,n)):d;};
  return {url,key,token,appkey,appsecret,base,account:String(env.NAMUH_ACCOUNT||'').replace(/[^\d*]/g,'').replace(/\*+/g,'*').replace(/^\*$/,''),stateDir:String(env.NAMUH_STATE_DIR||'/var/lib/namuh-collector'),
   sessionSec:int(env.NH_SESSION_INTERVAL_SEC,60,30,600),offSec:int(env.NH_OFFHOURS_INTERVAL_SEC,900,300,3600),weekendSec:int(env.NH_WEEKEND_INTERVAL_SEC,1800,600,7200),
-  pricePushMin:int(env.NH_PRICE_PUSH_MIN,10,1,120),closeOff:env.NH_CLOSE_DISABLED==='1',stopsOff:env.NH_STOPS_DISABLED==='1',rates:taxRates(env),...tokenConfig(env)};
+  pricePushMin:int(env.NH_PRICE_PUSH_MIN,10,1,120),callGapMs:int(env.NH_CALL_GAP_MS,CALL_GAP_MS,300,2000),tickOffsetSec:int(env.NH_TICK_OFFSET_SEC,37,0,59),closeOff:env.NH_CLOSE_DISABLED==='1',stopsOff:env.NH_STOPS_DISABLED==='1',rates:taxRates(env),...tokenConfig(env)};
 }
 /* 1.1.0: NH 토큰 Worker 설정. 셋 중 하나라도 비었거나 '여기에_붙여넣기'면 tokenReady=false(= 설정 필요, 나무 호출 없음). 모양이 틀리면 시작 오류 */
 export function tokenConfig(env){
@@ -67,6 +67,10 @@ export class SupabaseRpc{
 }
 
 /* 국내 장 시간(KST): NXT 프리 08:00–08:50 · KRX 09:00–15:30 · NXT 애프터 15:30–20:00. 평일 07:50–20:10 = 장중 간격 */
+/* 1.1.4: 다음 회차까지 기다릴 ms — 회차 시작을 (epoch 기준) 주기 배수 + offsetSec 초에 맞춤(장중 60초면 매분 :37초).
+   매분 정각(:00)에 몰리는 다른 호출(Cron·중계 주기)과 겹치지 않게. 남은 시간이 주기 절반 미만이면 한 주기 뒤(재시작 직후 두 번 연달아 부르지 않게) */
+export function nextDelay(now,intervalSec,offsetSec=37){const P=Math.max(1,Number(intervalSec)||60)*1000,off=((Number(offsetSec)||0)%60)*1000;
+ let t=Math.floor((now-off)/P)*P+off+P;while(t-now<Math.max(1000,P/2))t+=P;return t-now;}
 export function phase(ms){const p=kstParts(ms);if(p.wd==='Sat'||p.wd==='Sun')return 'weekend';return p.hm>=7*60+50&&p.hm<=20*60+10?'session':'offhours';}
 
 export class Collector{
@@ -74,7 +78,7 @@ export class Collector{
   this.cfg=loadConfig(env);this.env=env;this.now=now;this.sleep=sleep;this.fetcher=fetcher;
   const base=log;this.log=(lv,m)=>base(lv,this.broker?this.broker.mask(m):m); // 1.1.0: 토큰·해시는 어떤 로그 줄에도 안 나감
   const st=store||new TokenStore(this.cfg.stateDir);
-  this.api=new NamuhClient({appkey:this.cfg.appkey,appsecret:this.cfg.appsecret,base:this.cfg.base,fetcher,now,sleep,store:st,log:this.log});
+  this.api=new NamuhClient({appkey:this.cfg.appkey,appsecret:this.cfg.appsecret,base:this.cfg.base,fetcher,now,sleep,store:st,log:this.log,gapMs:this.cfg.callGapMs});
   this.broker=new TokenBroker({url:this.cfg.tokenUrl,cfId:this.cfg.cfId,cfSecret:this.cfg.cfSecret,keyHash:this.api.keyHash,issuer:()=>this.api.issue(),store:st,now,log:this.log,...(wfetch?{wfetch}:{})});
   this.api.broker=this.broker;
   this.rpc=new SupabaseRpc(this.cfg,fetcher,sleep);this.acct=null;this.acctHash=null;this.acctAt=0;this.master=null;this.masterAt=0;this.names=new Map();
@@ -264,10 +268,10 @@ async function main(){
   try{const r=await c.backfill(from,to,{pushEmpty:argv.includes('--push-empty'),includeWeekends:argv.includes('--include-weekends'),delayMs:di>=0?Math.max(300,Number(argv[di+1])||1500):1500});
    log('INFO',`백필 끝 · 올린 날짜 ${r.done.length}일${r.failed.length?' · 실패 '+r.failed.join(', '):''}`);process.exit(r.failed.length?1:0);}
   catch(e){const code=e.code||String(e.message).split(' ')[0];log('ERROR','백필 중단 '+code+(HELP[code]?' · '+HELP[code]:''));process.exit(1);}}
- log(c.cfg.tokenReady?'INFO':'WARN',`나무 수집기 v${VERSION} 시작 · 국내 주식 조회 전용 · NH 토큰 ${c.cfg.tokenReady?'Worker('+c.broker.host+')':'설정 필요('+c.cfg.tokenMissing.join('·')+' 비어 있음)'} · 장중(평일 07:50–20:10 KST) ${c.cfg.sessionSec}초 · 장외 ${Math.round(c.cfg.offSec/60)}분 · 주말 ${Math.round(c.cfg.weekendSec/60)}분`);
+ log(c.cfg.tokenReady?'INFO':'WARN',`나무 수집기 v${VERSION} 시작 · 국내 주식 조회 전용 · NH 토큰 ${c.cfg.tokenReady?'Worker('+c.broker.host+')':'설정 필요('+c.cfg.tokenMissing.join('·')+' 비어 있음)'} · 장중(평일 07:50–20:10 KST) ${c.cfg.sessionSec}초(매분 :${String(c.cfg.tickOffsetSec).padStart(2,'0')}초) · 나무 호출 간격 ${c.cfg.callGapMs}ms · 장외 ${Math.round(c.cfg.offSec/60)}분 · 주말 ${Math.round(c.cfg.weekendSec/60)}분`);
  let stopping=false,timer=null,wake=null,failures=0;const stop=()=>{stopping=true;if(timer)clearTimeout(timer);wake?.();};process.on('SIGTERM',stop);process.on('SIGINT',stop);
  while(!stopping){
-  let wait=c.interval(phase(Date.now()))*1000;
+  let wait=nextDelay(Date.now(),c.interval(phase(Date.now())),c.cfg.tickOffsetSec); /* 1.1.4: 정각 피해 :37초(NH_TICK_OFFSET_SEC) */
   try{const r=await c.tick();failures=0;
    if(r.idle){/* 설정 필요: 경고는 tick 이 30분마다 */}
    else if(r.changed||r.balanceChanged||c.ticks===1||c.ticks%60===0)log('INFO',`${r.dates.join('·')} · 주문 ${r.orders}${r.stops?' · 스톱 '+r.stops:''} · 실현 ${r.realized}종목 · 보유 ${r.positions}종목 · ${r.balance}${r.changed?' · 전송':' · 변경 없음'}`);}

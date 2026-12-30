@@ -5,7 +5,9 @@ import {createHash} from 'node:crypto';
 import {readFile,writeFile,rename,mkdir,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 
-export const VERSION='1.1.3';
+export const VERSION='1.1.4';
+/* 1.1.4: 연속 나무 호출 최소 간격(ms). 같은 앱키를 수집기·알림 중계·Cron·차트가 함께 씀(앱키당 초당 5건) → 수집기 몫을 초당 3건 아래로. .env NH_CALL_GAP_MS(300–2000) */
+export const CALL_GAP_MS=350;
 export const BASE='https://api.nhplug.com:8443';
 export const MASTER_URL='https://www.nhplug.com/instruments/m_new_stock.mst';
 export const MIN=60000,DAY=86400000;
@@ -80,6 +82,8 @@ export function stopInfo(row){if(!isStopRow(row))return null;
  const c=stopCandidates(row).find(([,d])=>Number(d)>0);const lim=dec(row.orr_pr);
  if(c)return {stopPrice:c[1],stopPriceSource:c[0],limitPrice:lim&&Number(lim)>0?lim:null};
  if(lim&&Number(lim)>0)return {stopPrice:lim,stopPriceSource:'orr_pr',limitPrice:lim};return null;}
+/* 1.1.4: 거부사유명 칸에 '정상'·'없음'·'0'·'-' 같은 값이 와도 거부로 보지 않음(거부로 보면 스톱 칸이 빠져 앱 최초 손절이 안 생김) */
+export function rejText(v){const t=txt(v,40);return /^(정상.*|없음|해당\s*없음|0+|-+|00+\s*정상.*)$/.test(t)?'':t;}
 /* 주식일별주문체결조회 Output_0 행 → 주문 행(키움 수집기 주문 행과 같은 모양 + name·venue·market). 매수/매도 아니면 null(정정·취소 표시 행 등) */
 export function normalizeOrder(row,date,names){
  checkDate(date);if(!row||typeof row!=='object'||Array.isArray(row))throw new NamuhError('NAMUH_SCHEMA_CHANGED','주문 행');
@@ -87,7 +91,7 @@ export function normalizeOrder(row,date,names){
  const no=dec(row.itg_orr_no);if(!no||!/^\d+$/.test(no)||no==='0')throw new NamuhError('NAMUH_SCHEMA_CHANGED','통합주문번호');
  const q=dec(row.tot_cns_qty)||'0';if(q.startsWith('-'))throw new NamuhError('NAMUH_SCHEMA_CHANGED','체결수량');
  const px=dec(row.cns_avg_uit_pr);if(q!=='0'&&!(Number(px)>0))throw new NamuhError('NAMUH_SCHEMA_CHANGED','체결평균단가');
- const orderId=no.padStart(10,'0'),rej=txt(row.orr_rjt_rsn_cd_nm,40),ny=dec(row.ny_cns_qty),can=dec(row.can_qty);
+ const orderId=no.padStart(10,'0'),rej=rejText(row.orr_rjt_rsn_cd_nm),ny=dec(row.ny_cns_qty),can=dec(row.can_qty);
  const status=rej?'거부 '+rej:q==='0'?(Number(can)>0?'취소':'미체결'):(Number(ny)>0?'부분체결':'체결');
  return {key:date+':'+sym+':'+orderId,orderDate:date,orderId,symbol:sym,name:names.get(sym)||txt(row.iem_nm)||sym,side,currency:'KRW',
   orderQuantity:dec(row.orr_qty),reportedQuantity:q,reportedPrice:q==='0'?null:px,remaining:ny,status,reportedTime:null,granularity:'order_snapshot',fee:null,executionId:null,executionDate:null,timeZone:null,
@@ -173,12 +177,13 @@ export function tokenRejected(status,cd,msg){if(status===401)return true;if(stat
 /* ---------- 클라이언트 ---------- */
 const EMPTY_RE=/(내역이|자료가|데이터가|조회할|조회된|해당).{0,12}없|없습니다|0건|조회.{0,6}(완료|되었|성공)|정상.{0,6}(처리|조회|완료)|처리.{0,4}(완료|되었)/;
 export class NamuhClient{
- constructor({appkey,appsecret,base=BASE,fetcher=globalThis.fetch,now=Date.now,sleep=ms=>new Promise(r=>setTimeout(r,ms)),store=new TokenStore(null),log=()=>{},broker=null}){
+ constructor({appkey,appsecret,base=BASE,fetcher=globalThis.fetch,now=Date.now,sleep=ms=>new Promise(r=>setTimeout(r,ms)),store=new TokenStore(null),log=()=>{},broker=null,gapMs=CALL_GAP_MS}){
+  this.gapMs=Number.isFinite(Number(gapMs))?Math.min(2000,Math.max(300,Number(gapMs))):CALL_GAP_MS;
   this.appkey=appkey;this.appsecret=appsecret;this.base=base;this.fetcher=fetcher;this.now=now;this.sleep=sleep;this.store=store;this.log=log;this.broker=broker;
   this.keyHash=createHash('sha256').update(String(appkey)).digest('hex').slice(0,16);this.last=0;this.count=0;this.issued=0;this.lastFail=null;}
  secrets(){return [this.appkey,this.appsecret,...(this.broker?this.broker.secrets():[])].filter(Boolean);}
  safe(m){let s=String(m??'');for(const x of this.secrets())s=s.split(x).join('[비공개]');return s.replace(/[\u0000-\u001f]/g,' ').replace(/\d(?:[ -]?\d){7,}/g,'[번호 비공개]').replace(/(?:Bearer\s+)?[A-Za-z0-9._~+\/=-]{32,}/g,'[비공개]').slice(0,200);}
- async pace(){const wait=Math.max(0,250-(this.now()-this.last));if(wait)await this.sleep(wait);this.last=this.now();this.count++;}
+ async pace(){const wait=Math.max(0,this.gapMs-(this.now()-this.last));if(wait)await this.sleep(wait);this.last=this.now();this.count++;}
  /* 1.1.0: 토큰은 broker(nhtoken.mjs, Worker 한 곳)에서. 이 함수는 broker 가 '예비 자체 발급'(장 밖·Worker 닿지 않을 때·10분 1번)으로만 부름 */
  async issue(){
   await this.pace();

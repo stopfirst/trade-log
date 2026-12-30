@@ -1,8 +1,8 @@
 // node --test tests/*.test.mjs — 모의 나무 API·모의 Supabase(메모리), 외부 연결 없음.
 import test from 'node:test';import assert from 'node:assert/strict';
 import fs from 'node:fs';import crypto from 'node:crypto';import os from 'node:os';import path from 'node:path';
-import {dec,units,ustr,add,parseMaster,normalizeOrder,normalizeRealized,normalizeBalance,accountTotal,taxRates,sellTaxBp,marketOf,NamuhClient,TokenStore,READ_PATHS,code,accountHash,tokenRejected,VERSION,fillSummary} from '../src/namuh.mjs';
-import {loadConfig,makeLogger,Collector,backoffFor,phase} from '../src/collector.mjs';
+import {dec,units,ustr,add,parseMaster,normalizeOrder,normalizeRealized,normalizeBalance,accountTotal,taxRates,sellTaxBp,marketOf,NamuhClient,TokenStore,READ_PATHS,code,accountHash,tokenRejected,VERSION,fillSummary,CALL_GAP_MS,rejText} from '../src/namuh.mjs';
+import {loadConfig,makeLogger,Collector,backoffFor,phase,nextDelay} from '../src/collector.mjs';
 import {APPKEY,APPSECRET,ACCT,server,master,worker,CF_ID,CF_SECRET} from './mock.mjs';
 import {TokenBroker,selfBlocked,sha256,invalidWorthy,workerHttp,bodyHint,rayOf} from '../src/nhtoken.mjs';
 const K=(d,h)=>Date.parse(d+'T'+h+':00+09:00'); // 한국 시각
@@ -114,7 +114,7 @@ test('1.0.1 자산현황조회도 실패 → 수집은 계속 · 계좌 금액 �
  assert.equal(r.lines.filter(l=>/자산현황 조회 실패/.test(l)).length,1);});
 
 test('1.0.2 토큰 거부 판정: 401 · 400/403 IGW 토큰 코드 · 토큰 무효/만료 메시지만(일반 400·IGW 유량 코드는 아님)',()=>{
- assert.equal(VERSION,'1.1.3');
+ assert.equal(VERSION,'1.1.4');
  assert.equal(invalidWorthy(401,null),true);assert.equal(invalidWorthy(400,'IGW40043'),true);assert.equal(invalidWorthy(403,'igw40043'),true);assert.equal(invalidWorthy(400,'IGW00001'),false);assert.equal(invalidWorthy(429,'IGW42902'),false);assert.equal(invalidWorthy(500,'IGW40043'),false);
  assert.equal(tokenRejected(401,null,''),true);assert.equal(tokenRejected(400,'IGW40043',''),true);assert.equal(tokenRejected(400,'igw00002',''),true);assert.equal(tokenRejected(403,'IGW00001',''),true);
  assert.equal(tokenRejected(400,'IGW49999','접근 토큰이 만료되었습니다'),true);assert.equal(tokenRejected(400,null,'Invalid access token'),true);
@@ -428,3 +428,30 @@ test('1.1.3 --diag 주문체결조회: 전체·체결·미체결 행 수 · 스�
  for(const x of ['나종목','카카오','0000000202','202 ','orr_mdi=','MTS',ACCT])assert.ok(!out.includes(x),x);noSecrets(r,out);
  const r2=R1230();const o2=(await r2.c.diag()).join('\n');assert.match(o2,/→ 앱으로 보낼 미체결 스톱지정가 매도 1건 · 스톱 가격 출처 orr_pr\(주문가격 = 지정가\)/);
  const r3=R1230({rows:[S1230[0]]});assert.match((await r3.c.diag()).join('\n'),/→ 미체결 스톱지정가 매도 없음 — 효력 발생 전 스톱 주문이 이 조회에 안 나오는 것일 수 있음/);});
+
+/* ================= 1.1.4: 나무 호출 간격 350ms(초당 3건 아래) · 회차 시작 매분 :37초 · 거부사유 '정상' 은 거부 아님 ================= */
+test('1.1.4 회차 안 연속 나무 호출 간격 ≥ 350ms(기본) · .env NH_CALL_GAP_MS 300–2000 으로 조절(범위 밖은 끝값)',async()=>{
+ assert.equal(CALL_GAP_MS,350);
+ for(const [v,want] of [[undefined,350],['500',500],['200',300],['5000',2000],['abc',350]]){const r=rig({env:v===undefined?{}:{NH_CALL_GAP_MS:v}});assert.equal(r.c.cfg.callGapMs,want);assert.equal(r.c.api.gapMs,want);
+  const T=[];const f=r.c.api.fetcher;r.c.api.fetcher=(u,i)=>{if(String(u).startsWith('https://api.nhplug.com'))T.push(r.now());return f(u,i);};
+  await r.c.tick();assert.ok(T.length>=5,'회차당 나무 호출 '+T.length);const gaps=T.slice(1).map((t,i)=>t-T[i]);assert.ok(Math.min(...gaps)>=want,'최소 간격 '+Math.min(...gaps)+' < '+want);
+  /* 어느 1초 창에도 나무 호출 3건 이하(350ms 면 최대 3) */
+  if(want===350)for(const t0 of T)assert.ok(T.filter(t=>t>=t0&&t<t0+1000).length<=3);}});
+test('1.1.4 nextDelay: 회차 시작 = 주기 배수 + :37초(정각 피함) · 남은 시간이 주기 절반 미만이면 한 주기 뒤 · NH_TICK_OFFSET_SEC',()=>{
+ const at=s=>Date.parse('2026-12-30T05:'+s+'Z');
+ assert.equal(nextDelay(at('00:40'),60,37),57000);           // :40 에 끝 → 다음 :37
+ assert.equal(nextDelay(at('00:37'),60,37),60000);
+ assert.equal(nextDelay(at('00:10'),60,37),87000);           // 재시작 직후(:10) → :37 은 27초 뒤라 한 주기 더
+ for(const s of ['00:00','00:05','00:36.900','00:59.999']){const d=nextDelay(at(s),60,37);assert.equal(new Date(at(s)+d).getUTCSeconds(),37);assert.ok(d>=30000&&d<=90000);}
+ assert.equal(new Date(at('07:00')+nextDelay(at('07:00'),900,37)).toISOString().slice(11,19),'05:15:37'); // 장외 15분: :15:37
+ assert.equal(new Date(at('00:00')+nextDelay(at('00:00'),60,0)).getUTCSeconds(),0);
+ const r=rig({env:{NH_TICK_OFFSET_SEC:'12'}});assert.equal(r.c.cfg.tickOffsetSec,12);assert.equal(rig().c.cfg.tickOffsetSec,37);assert.equal(rig({env:{NH_TICK_OFFSET_SEC:'99'}}).c.cfg.tickOffsetSec,59);});
+test('1.1.4 거부사유명 칸: 정상·없음·0·- 는 거부 아님(스톱 칸 유지) · 실제 거부 문구는 거부',()=>{const N=new Map();
+ for(const v of ['','정상','정상처리','없음','0','00','-',' 정상 '])assert.equal(rejText(v),'',JSON.stringify(v));
+ assert.equal(rejText('주문가능수량 부족'),'주문가능수량 부족');
+ const row=o=>({itg_orr_no:'12',orr_mkt_cd_nm:'거래소',org_itg_orr_no:'0',iem_cd:'A123450',iem_nm:'삼현',sby_dit_cd_nm:'현금매도',cfd_lon_cd:'00',nmn_pr_tp_cd_nm:'스톱지정가',orr_qty:'100',orr_pr:'77200',tot_cns_qty:'0',cns_avg_uit_pr:'0',ny_cns_qty:'100',can_qty:'0',rmt_mkt_cd:'KRX',...o});
+ const a=normalizeOrder(row({orr_rjt_rsn_cd_nm:'정상'}),'2026-12-30',N);assert.deepEqual([a.status,a.stopPrice,a.symbol,a.side,a.remaining,a.reportedTime],['미체결','77200','123450','매도','100',null]);
+ const b=normalizeOrder(row({orr_rjt_rsn_cd_nm:'주문가능수량 부족'}),'2026-12-30',N);assert.equal(b.status,'거부 주문가능수량 부족');assert.equal(b.stopPrice,undefined);});
+test('1.1.4 시작 로그·--diag 머리 줄 그대로 · 시작 줄에 매분 :37초·호출 간격',()=>{const src=fs.readFileSync(new URL('../src/collector.mjs',import.meta.url),'utf8');
+ assert.match(src,/장중\(평일 07:50–20:10 KST\) \$\{c\.cfg\.sessionSec\}초\(매분 :\$\{String\(c\.cfg\.tickOffsetSec\)\.padStart\(2,'0'\)\}초\) · 나무 호출 간격 \$\{c\.cfg\.callGapMs\}ms/);
+ assert.match(src,/let wait=nextDelay\(Date\.now\(\),c\.interval\(phase\(Date\.now\(\)\)\),c\.cfg\.tickOffsetSec\)/);});

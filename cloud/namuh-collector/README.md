@@ -1,4 +1,11 @@
-# 나무증권 클라우드 수집기 (매매일지 v173 '국내 주식' · 수집기 1.1.3)
+# 나무증권 클라우드 수집기 (매매일지 v173 '국내 주식' · 수집기 1.1.4)
+
+## 1.1.4 (2026-12-30)
+- **나무 호출 간격 250ms → 350ms**: 같은 NH 앱키를 수집기·알림 중계·Cron·차트가 함께 씀(앱키당 초당 5건). 수집기 회차 안 연속 호출은 이제 초당 최대 3건(어느 1초에도 3건 이하). `.env NH_CALL_GAP_MS`(300–2000, 기본 350).
+- **회차 시작을 매분 정각 피해 :37초에**: 장중 60초 회차가 매분 `:37`초에 시작(장외 15분·주말 30분도 같은 격자 + 37초). 정각에 몰리는 Cron·중계 주기와 안 겹치게. `.env NH_TICK_OFFSET_SEC`(0–59, 기본 37). 실패 뒤 기다림(백오프)은 예전 그대로. 재시작 직후 첫 회차는 바로.
+- 시작 로그: `… 장중(평일 07:50–20:10 KST) 60초(매분 :37초) · 나무 호출 간격 350ms · …`.
+- 주문 거부사유명 칸에 `정상`·`없음`·`0`·`-` 같은 값이 와도 거부로 보지 않음(거부로 보면 스톱 칸이 빠져 앱 최초 손절이 안 생김). 실제 거부 문구는 그대로 '거부 …'.
+- 앱 v190(국내 최초 손절): 보유 종목의 살아 있는(미체결) 매도 스톱은 주문번호가 진입 매수보다 작아도 그 보유분 것으로 봄 · 동기화로 최초 손절만 빈 거래 다시 채움 · 진단 `v190Debug().krStop`.
 
 ## 1.1.3 (2026-12-30)
 - **스톱지정가(호가유형 16) 주문 → 일지 스탑**: 주문체결조회를 체결(`ost_cns_dit 1`)에 더해 전체(`0`)로 한 번 더 읽고, 호가유형명에 '스톱'이 든 주문만 주문 행으로 더함(이미 있는 주문번호·취소·거부·일반 지정가 미체결은 안 더함).
@@ -48,7 +55,7 @@ NH_TOKEN_URL=https://chart-viewer.stopfirst-cv.workers.dev/api/kr/nhtoken
 NH_TOKEN_CF_CLIENT_ID=<1번 Client ID, ….access>
 NH_TOKEN_CF_CLIENT_SECRET=<1번 Client Secret>
 ```
-기대 로그: `나무 수집기 v1.1.3 시작 · … · NH 토큰 Worker(chart-viewer.stopfirst-cv.workers.dev) · …` → `NH 토큰 Worker 에서 받음(source=worker · 만료 … KST)`.
+기대 로그: `나무 수집기 v1.1.4 시작 · … · NH 토큰 Worker(chart-viewer.stopfirst-cv.workers.dev) · …` → `NH 토큰 Worker 에서 받음(source=worker · 만료 … KST)`.
 Worker 403 이면 `NH 토큰: Worker HTTP 403 — Cloudflare Access 서비스 토큰(NH_TOKEN_CF_CLIENT_ID/SECRET)·chart-viewer Service Auth 정책·Worker ALLOWED_NHTOKEN_CLIENT_ID 확인 · 자체 발급 안 함`,
 302 면 `NH 토큰: Worker 가 리다이렉트(HTTP 302, Access 로그인 페이지) — …`.
 
