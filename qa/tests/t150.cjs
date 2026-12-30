@@ -64,7 +64,7 @@ const over=()=>{const d=document.documentElement;return d.scrollWidth>d.clientWi
  const snap=p=>p.evaluate(()=>{const c=state.settings.v126||null;return {ep:c&&c.epoch||null,act:state.trades.map(t=>t.name).sort(),gaps:v92Rows().length,st:V110.st,conf:(state.v110Conflicts||[]).length,open:v110Open().length,
    pcNote:(state.trades.find(t=>t.name==='SOL')||{}).entryComment||null,dbg:typeof v150Debug==='function'?(({st,remoteNewer})=>({softPush:st.softPush,baseAdv:st.baseAdv,remoteNewer}))(v150Debug()):null};});
  const ctxP=await mkCtx(1440,'pc'),ctxM=await mkCtx(390,'mobM'),ctxO=await mkCtx(390,'mobO'),ctxN=await mkCtx(390,'mobN');
- const P=await open(ctxP,'PC'),M=await open(ctxM,'M'),O=await open(ctxO,'O',URL0+'&v150=0'),N=await open(ctxN,'N');
+ const P=await open(ctxP,'PC'),M=await open(ctxM,'M'),O=await open(ctxO,'O',URL0+'&v150=0'),N=await open(ctxN,'N',URL0+'&v184f=0');
  for(const p of [P,M,O,N])await login(p);
  /* 새 출발 전 거래 6(10-27~28) + 뒤 거래 2(10-29~30) — 모두 종료 */
  const L=[],coins=['ETH','DOGE','XRP','BTC','ETH','DOGE'];
