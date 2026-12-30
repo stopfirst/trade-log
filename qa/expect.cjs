@@ -1656,8 +1656,9 @@ module.exports = {
     A.eq('errors', []); A.eq('csp', []); A.eq('ver.app', 'v186'); A.eq('ver.v186', true);
     A.eq('s0.r', 'pushed'); A.eq('c0.n', 1040); A.eq('fresh.ok', true); A.eq('fresh.n', 27); A.eq('fresh.arc', 1013);
     A.eq('A.r', 'pushed'); A.eq('A.busy', false); A.eq('A.cloud.n', 27); A.eq('A.cloud.arc', 1013); A.eq('A.pushEp', null);
-    A.eq('B.res.r', false); A.has('B.res.err', '클라우드에 올리기'); A.has('B.res.err', '응답 없음'); A.ok('B.res.timeout'); A.eq('B.res.v114Skip', 1); A.eq('B.res.relBusy0', true); A.eq('B.res.relBusy', true);
+    A.eq('B.res.r', false); A.has('B.res.err', '클라우드에 올리기'); A.has('B.res.err', '응답 없음'); A.ok('B.res.timeout');
     A.ok('B.res.free'); A.has('B.res.v110err', '응답 없음');
+    A.eq('B2.busy0', true); A.eq('B2.stage', '클라우드에 올리기'); A.eq('B2.busy1', false); A.eq('B2.r', false); A.has('B2.killed', '멈춘 동기화'); A.eq('B2.big', 215000);
     A.eq('C.r1', 'busy'); A.has('C.msg1', '초째'); A.has('C.toast1', '저장 중'); A.has('C.msg1b', '올리지 못했어요'); A.eq('C.busyAfter', false);
     A.eq('C.stuck.before.btn', true); A.ok('C.stuck.before.pend'); A.eq('C.stuck.r', 'pushed'); A.has('C.stuck.msg', '올렸어요'); A.eq('C.stuck.kind', 'ok'); A.has('C.stuck.toast', '올렸어요');
     A.eq('C.stuck.busy', false); A.eq('C.stuck.pushEp', null); A.eq('C.stuck.kill', 1);

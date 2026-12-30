@@ -71,9 +71,12 @@ const seed=async([N,KEEP,PRJ,UID,BIG])=>{const D=Date.now()-86400000;
  R.B=await P.evaluate(async()=>{if(typeof V186==='undefined')return {skip:true};Object.assign(V186.lim,{fixed:true,push:3000,remote:3000,ser:3000,worker:3000,base:3000,adopt:3000,head:3000,token:3000,snap:3000,all:12000,stuck:4000});
   V114T.sync=2000;state.trades[0].review='고착 시험 '+Date.now();state.updatedAt=Date.now();await persist();return {ok:true};});
  if(!R.B.skip){C.hang=60000;
-  R.B.res=await P.evaluate(async()=>{const t=Date.now();const k0=V186.n.v114Skip;const pr=v110Sync('manual',{force:true});await new Promise(r=>setTimeout(r,1000));
-   /* v114 워치독이 끊으려 해도(170초 규칙) V186 실행이 자기 상한 안이면 건너뜀 */const relBusy0=V110.busy;try{v114Release('시험 멈춤','sync');}catch(e){}const relBusy=V110.busy;const r=await pr;const h=V186.hist.slice(-1)[0];let free=-1;for(let i=0;i<200;i++){if(!V110.busy){free=Date.now()-t;break;}await new Promise(r=>setTimeout(r,100));}
-   return {r,ms:Date.now()-t,err:h&&h.err,timeout:V186.n.timeout,v114Skip:V186.n.v114Skip-k0,free,relBusy0,relBusy,chip:(document.querySelector('#v110Sync .v110-st')||{}).textContent||'',v110err:V110.err};});
+  R.B.res=await P.evaluate(async()=>{const t=Date.now();const k0=V186.n.v114Skip;const r=await v110Sync('manual',{force:true});const h=V186.hist.slice(-1)[0];let free=-1;for(let i=0;i<200;i++){if(!V110.busy){free=Date.now()-t;break;}await new Promise(r=>setTimeout(r,100));}
+   return {r,ms:Date.now()-t,err:h&&h.err,timeout:V186.n.timeout,v114Skip:V186.n.v114Skip-k0,free,chip:(document.querySelector('#v110Sync .v110-st')||{}).textContent||'',v110err:V110.err};});
+  /* (B2) v114 워치독이 끊으면(진전 없는 단계) 이 실행의 대기 단계도 즉시 실패 → 바로 busy 해제·끊김 기록 */
+  R.B2=await P.evaluate(async()=>{for(let i=0;i<100&&V110.busy;i++)await new Promise(r=>setTimeout(r,100));const t=Date.now();const pr=v110Sync('manual',{force:true});await new Promise(r=>setTimeout(r,1200));
+   const busy0=V110.busy,stage=V186.run&&V186.run.stage;v114Release('시험 멈춤','sync');const busy1=V110.busy;const r=await pr;const h=V186.hist.slice(-1)[0];
+   return {busy0,stage,busy1,r,ms:Date.now()-t,killed:h&&h.killed,big:(()=>{const s0=V114T.sync,p0=V113T.push,r0=V113T.remote;V186.lim.fixed=false;V114T.sync=170000;V113T.push=180000;V113T.remote=180000;v186V114Test();const v=V114T.sync;V114T.sync=s0;V113T.push=p0;V113T.remote=r0;V186.lim.fixed=true;return v;})()};});
   /* (C) [지금 올리기]: 진행 중이면 'n초째' 안내(아무 일 없음 아님), 끝나면 결과 */
   R.C=await P.evaluate(async()=>{const out={};const p1=v110Sync('manual',{force:true});await new Promise(r=>setTimeout(r,1300));
    out.r1=await v186Now();out.msg1=V186.msg;out.toast1=(document.getElementById('toast')||{}).textContent||'';out.busy1=V110.busy;
@@ -83,7 +86,7 @@ const seed=async([N,KEEP,PRJ,UID,BIG])=>{const D=Date.now()-86400000;
   R.C.stuck=await P.evaluate(async()=>{const ep=(state.settings.v126||{}).epoch;v126SetPush(ep);try{v126Paint();}catch{}
    const card=document.querySelector('[data-v186-now]');const before={btn:!!card,pend:V126.pushEp};
    V110.busy=true;V113S.busyAt=Date.now()-200000;V186.lim.stuck=90000;
-   const n0=V186.n.now;card.click();for(let i=0;i<150&&(V186.n.now===n0||/중…/.test(V186.msg));i++)await new Promise(r=>setTimeout(r,100));const r=(V186.hist.slice(-1)[0]||{}).res;
+   const n0=V186.n.now;card.click();for(let i=0;i<150&&(V186.n.now===n0||!V186.msgKind);i++)await new Promise(r=>setTimeout(r,100));const r=(V186.hist.slice(-1)[0]||{}).res;
    const cardMsg=(document.querySelector('[data-v186-msg]')||{}).textContent||'';return {before,r,cardMsg,msg:V186.msg,kind:V186.msgKind,busy:V110.busy,st:V110.st,pushEp:V126.pushEp,kill:V186.n.nowKill,toast:(document.getElementById('toast')||{}).textContent||''};});
   R.C.dbg=await P.evaluate(()=>{const d=v186Debug();return {ver:d.ver,on:d.on,busy:d.busy,n:d.n,hist:d.hist.map(h=>({why:h.why,res:h.res,err:h.err,killed:h.killed,timeout:h.timeout}))};});
  }
