@@ -1724,6 +1724,8 @@ module.exports = {
     }
     A.eq('ok390.dlgOver', false);
     A.eq('ok1440.again', { w: 0, c: 0, svg: true });
+    /* 여러 날(사용자 승인 15:17): 1시간봉 7거래일 빈칸 없음 · 5분봉 12/24 13:00 → 12/29 11:00(성탄 휴장·주말 끼움) 봉 간격 모두 5분 */
+    A.eq('ok1440.multi.h1', { svg: true, gap: true, days: true, mode: 'i', date: true, g: 1, n: 7 }); A.eq('ok1440.multi.m5', { n: 133, gaps: 0, days: ['2026-12-24', '2026-12-28', '2026-12-29'] });
     A.eq('ok1440.hy.w', 1); A.eq('ok1440.hy.u', ['/api/kr/bars?code=000660&tf=15m&src=journal']); A.eq('ok1440.hy.minIv', 900000); A.eq('ok1440.hy.iv', '15m'); A.eq('ok1440.hy.g.dis', ['1m', '5m']); A.eq('ok1440.hy.g.svg', true);
     A.eq('ok1440.flow.w', 3); A.eq('ok1440.flow.max', 1); A.eq('ok1440.flow.budget', true); if (!(o.ok1440.flow.minGap >= 1100)) A.fail('flow.minGap ' + o.ok1440.flow.minGap + ' < 1100');
     A.eq('ok1440.today', [{ w: 0, n: 60 }, { w: 0, n: 60 }, { w: 1, n: 60 }]);

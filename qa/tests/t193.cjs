@@ -97,6 +97,14 @@ const GEO=()=>{const box=document.querySelector('#v37Chart'),svg=box&&!box.hidde
    return {src:d.src,mask:d.mask,iv:pl.iv,mode:pl.v165m,marks:d.plan.marks.map(m=>[m.k,kst(m.ts),m.px,m.how]),inBar:pl.marks.map(inBar),minIv:d.minIv,
     xh:pl.marks.map(m=>v165Kst(m.ts,true)===v37Kst(m.rts,true)),kw:window.__qa.kw||0};},ss);
   if(W===1440){
+   /* 여러 날: 1시간봉·5분봉 → 밤·주말 접힘(봉 간격 고름), 눈금에 날짜 */
+   const ivc=async k=>{await E(k=>{const b=document.querySelector('#v37Chart [data-v38iv="'+k+'"]');if(b)b.click();},k);await page.waitForFunction(k=>{const b=document.querySelector('#v37Chart .v38-ivb.on');return b&&b.dataset.v38iv===k&&!!document.querySelector('#v37Chart svg.v37-svg .v37-body');},k,{timeout:15000}).catch(()=>{});await page.waitForTimeout(1500);
+    const g=await E(GEO);const span=await E(()=>{const t=state.trades.find(x=>x.id===document.querySelector('#v37Chart').dataset.trade),p=v37ChartPlan(t),S=V165.sym.get('005930');return {days:new Set((V37_CHART.get(p.key)||{K:[]}).K.map(k=>new Date(v165R(S,p.v165m,k.t)+9*36e5).toISOString().slice(0,10))).size,mode:p.v165m};});
+    return {svg:g.svg,gap:g.gapRatio!=null&&g.gapRatio<=1.5,days:span.days>=2,mode:span.mode,date:g.ax.some(x=>/^\d\d\/\d\d$/.test(x)),g:g.gapRatio,n:span.days};};
+   o.multi={h1:await ivc('1h')};
+   o.multi.m5=await E(async()=>{const S=v165S('005930'),now=Date.now(),a=v165V(S,'i',Date.parse('2026-12-24T13:00:00+09:00')),b=v165V(S,'i',Date.parse('2026-12-29T11:00:00+09:00'));
+    const K=await v164Serve({coin:'KW:005930',interval:'5m',startTime:a,endTime:b});let bad=0;for(let i=1;i<K.length;i++)if(K[i].t-K[i-1].t!==3e5)bad++;
+    const days=new Set(K.map(k=>new Date(v165R(S,'i',k.t)+9*36e5).toISOString().slice(0,10)));return {n:K.length,gaps:bad,days:[...days].sort()};});await page.screenshot({path:path.join(outDir,'t193-5m-multi.png')}).catch(()=>{});await E(()=>{try{localStorage.removeItem('tj.v38.chartIv');}catch{}});
    await close(E);const d2=await detail(page,E,ss);o.again={w:d2.w.length,c:d2.c.length,svg:d2.g.svg};
    await close(E);const d3=await detail(page,E,hy);o.hy={w:d3.w.length,u:d3.w.map(x=>x.u),g:d3.g,minIv:await E(id=>v189Debug(id).minIv,hy),iv:await E(id=>v37ChartPlan(state.trades.find(x=>x.id===id)).iv,hy)};
    await page.screenshot({path:path.join(outDir,'t193-hynix.png')}).catch(()=>{});await close(E);
