@@ -114,7 +114,7 @@ test('1.0.1 자산현황조회도 실패 → 수집은 계속 · 계좌 금액 �
  assert.equal(r.lines.filter(l=>/자산현황 조회 실패/.test(l)).length,1);});
 
 test('1.0.2 토큰 거부 판정: 401 · 400/403 IGW 토큰 코드 · 토큰 무효/만료 메시지만(일반 400·IGW 유량 코드는 아님)',()=>{
- assert.equal(VERSION,'1.1.4');
+ assert.equal(VERSION,'1.1.5');
  assert.equal(invalidWorthy(401,null),true);assert.equal(invalidWorthy(400,'IGW40043'),true);assert.equal(invalidWorthy(403,'igw40043'),true);assert.equal(invalidWorthy(400,'IGW00001'),false);assert.equal(invalidWorthy(429,'IGW42902'),false);assert.equal(invalidWorthy(500,'IGW40043'),false);
  assert.equal(tokenRejected(401,null,''),true);assert.equal(tokenRejected(400,'IGW40043',''),true);assert.equal(tokenRejected(400,'igw00002',''),true);assert.equal(tokenRejected(403,'IGW00001',''),true);
  assert.equal(tokenRejected(400,'IGW49999','접근 토큰이 만료되었습니다'),true);assert.equal(tokenRejected(400,null,'Invalid access token'),true);
@@ -455,3 +455,39 @@ test('1.1.4 거부사유명 칸: 정상·없음·0·- 는 거부 아님(스톱 �
 test('1.1.4 시작 로그·--diag 머리 줄 그대로 · 시작 줄에 매분 :37초·호출 간격',()=>{const src=fs.readFileSync(new URL('../src/collector.mjs',import.meta.url),'utf8');
  assert.match(src,/장중\(평일 07:50–20:10 KST\) \$\{c\.cfg\.sessionSec\}초\(매분 :\$\{String\(c\.cfg\.tickOffsetSec\)\.padStart\(2,'0'\)\}초\) · 나무 호출 간격 \$\{c\.cfg\.callGapMs\}ms/);
  assert.match(src,/let wait=nextDelay\(Date\.now\(\),c\.interval\(phase\(Date\.now\(\)\)\),c\.cfg\.tickOffsetSec\)/);});
+/* ================= 1.1.5: 그날 본 스톱은 장 마감 뒤 나무 조회에서 사라지거나 취소로 바뀌어도 스냅샷에 남김(앱 최초 손절 근거) ================= */
+const keepRig=(rows,o={})=>R1230({rows,...o});
+const only=(sn,id)=>sn.orders.find(x=>x.orderId===id);
+const appOk=sn=>{const keys=new Set(sn.orders.map(x=>x.key));assert.equal(keys.size,sn.orders.length);for(const x of sn.orders){assert.equal(x.orderDate,'2026-12-30');assert.ok(['매수','매도'].includes(x.side));assert.ok(Number(x.reportedQuantity)===0||Number(x.reportedPrice)>0);}};
+test('1.1.5 낮 회차 스톱 있음(stopLive true) → 장후 회차 조회에서 사라짐 → 마지막 값 유지(만료 · remaining 0 · stopLive false · stopGone) · 경고 · 로그 · 파일 0600',async()=>{
+ const rows=S1230.map(x=>({...x}));const r=keepRig(rows);await r.c.tick();let sn=r.sb.S.snaps.get('2026-12-30');
+ assert.equal(only(sn,'0000000202').stopLive,true);assert.equal(only(sn,'0000000206').stopLive,false,'발동·체결된 스톱은 살아 있지 않음');assert.ok(!sn.warnings.some(w=>/앞서 본 스톱/.test(w)));
+ rows.splice(1,1);r.set(K('2026-12-30','16:05'));const o=await r.c.tick();sn=r.sb.S.snaps.get('2026-12-30');
+ const st=only(sn,'0000000202');assert.ok(st,'사라진 스톱 유지');
+ assert.deepEqual([st.symbol,st.side,st.status,st.remaining,st.stopPrice,st.stopPriceSource,st.reportedQuantity,st.stopLive,st.stopGone],['222222','매도','만료','0','77200','orr_pr','0',false,true]);
+ assert.equal(o.stops,0);assert.equal(o.stopsKept,1);assert.equal(o.changed,1);appOk(sn);
+ assert.ok(sn.warnings.some(w=>/앞서 본 스톱 주문 1건/.test(w)));
+ const f=path.join(r.dir,'stops-seen.json');assert.equal(fs.statSync(f).mode&0o777,0o600);const j=JSON.parse(fs.readFileSync(f,'utf8'));assert.equal(j.v,1);assert.ok(!fs.readFileSync(f,'utf8').includes(ACCT),'계좌번호 없음');
+ assert.deepEqual(j.days['2026-12-30'].map(x=>x.orderId).sort(),['0000000202','0000000206']);
+ assert.match(fs.readFileSync(new URL('../src/collector.mjs',import.meta.url),'utf8'),/지난 스톱 '\+r\.stopsKept\+'\(만료·취소 보존\)'/);noSecrets(r,fs.readFileSync(f,'utf8'));});
+test('1.1.5 장후 나무가 스톱을 취소(can_qty)로 바꿈 → stopPrice 가 빠지던 것 → status 취소 · stopPrice 유지 · stopLive false',async()=>{
+ const rows=S1230.map(x=>({...x}));const r=keepRig(rows);await r.c.tick();
+ rows[1]={...rows[1],ny_cns_qty:0,can_qty:100};r.set(K('2026-12-30','15:40'));await r.c.tick();const st=only(r.sb.S.snaps.get('2026-12-30'),'0000000202');
+ assert.deepEqual([st.status,st.remaining,st.stopPrice,st.stopLive,st.stopGone],['취소','0','77200',false,true]);});
+test('1.1.5 재시작해도 그날 본 스톱 유지(stops-seen.json) · 다른 계좌 파일은 무시 · NH_STOPS_DISABLED=1 이면 기억 안 함',async()=>{
+ const rows=S1230.map(x=>({...x}));const r=keepRig(rows);await r.c.tick();const dir=r.dir;
+ const rows2=S1230.filter((_,i)=>i!==1).map(x=>({...x}));const r2=rig({now:K('2026-12-30','16:30'),dir,fail:{balRows:D1230,orders:{'20261230':rows2}}});await r2.c.tick();
+ const st=only(r2.sb.S.snaps.get('2026-12-30'),'0000000202');assert.ok(st);assert.equal(st.stopGone,true);assert.equal(st.stopPrice,'77200');
+ const f=path.join(dir,'stops-seen.json');const j=JSON.parse(fs.readFileSync(f,'utf8'));j.account='ffffffffffffffff';fs.writeFileSync(f,JSON.stringify(j));
+ const r3=rig({now:K('2026-12-30','16:40'),dir,fail:{balRows:D1230,orders:{'20261230':rows2}}});await r3.c.tick();assert.ok(!only(r3.sb.S.snaps.get('2026-12-30'),'0000000202'),'다른 계좌 기억은 안 씀');
+ const r4=keepRig(S1230.map(x=>({...x})),{env:{NH_STOPS_DISABLED:'1'}});await r4.c.tick();assert.ok(!fs.existsSync(path.join(r4.dir,'stops-seen.json')));});
+test('1.1.5 기억은 날짜별 · 10일 지난 날짜는 지움 · 어제 스냅샷도 같은 규칙',async()=>{
+ const rows=S1230.map(x=>({...x}));const r=keepRig(rows);await r.c.tick();
+ const f=path.join(r.dir,'stops-seen.json');const j=JSON.parse(fs.readFileSync(f,'utf8'));j.days['2026-12-01']=[{...j.days['2026-12-30'][0],key:'2026-12-01:222222:0000000001'}];fs.writeFileSync(f,JSON.stringify(j));r.c.seenStops=null;
+ rows.splice(1,1);r.set(K('2026-12-31','08:00'));await r.c.tick();const y=r.sb.S.snaps.get('2026-12-30');assert.ok(only(y,'0000000202')&&only(y,'0000000202').stopGone,'어제(12/30) 다시 읽을 때도 유지');
+ const j2=JSON.parse(fs.readFileSync(f,'utf8'));assert.ok(!j2.days['2026-12-01'],'10일 지난 날짜 지움');});
+test('1.1.5 전체(0) 조회가 그 회차만 실패 → 본 스톱을 만료로 바꾸지 않고 마지막 값 그대로(stopLive true) · 다음 회차 정상',async()=>{
+ const F={balRows:D1230,orders:{'20261230':S1230.map(x=>({...x}))}};const r=rig({now:K('2026-12-30','13:30'),fail:F});await r.c.tick();
+ F.oceFail=['0'];r.adv(60000);await r.c.tick();let st=only(r.sb.S.snaps.get('2026-12-30'),'0000000202');
+ assert.deepEqual([st.status,st.remaining,st.stopPrice,st.stopLive,!!st.stopGone],['미체결','100','77200',true,false]);assert.ok(!r.sb.S.snaps.get('2026-12-30').warnings.some(w=>/앞서 본 스톱/.test(w)));
+ delete F.oceFail;r.adv(60000);await r.c.tick();st=only(r.sb.S.snaps.get('2026-12-30'),'0000000202');assert.deepEqual([st.status,st.stopLive],['미체결',true]);});

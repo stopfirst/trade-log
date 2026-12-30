@@ -1,4 +1,4 @@
-// 나무증권 클라우드 수집기 1.1.3 (매매일지 v173 '국내 주식' 일지). Lightsail 에서 systemd 로 돌며
+// 나무증권 클라우드 수집기 1.1.5 (매매일지 v173 '국내 주식' 일지). Lightsail 에서 systemd 로 돌며
 // 나무 Open API 조회 전용 경로(주문체결 조회·잔고·기간손익 상세·계좌 목록)만 읽어 Supabase nh_push RPC 로 올립니다.
 // 주문·정정·취소 API 는 코드에 없음(namuh.mjs READ_PATHS 허용 목록). 앱키·시크릿은 이 서버 .env 에만.
 // Supabase 쪽은 publishable(anon) 키 + 수집기 토큰(kwc_… 형식, 앱 '국내 주식' 일지 설정에서 만듦)만. service_role 키는 거부.
@@ -105,7 +105,7 @@ export class Collector{
   checkDate(date);const acct=await this.account();const master=await this.loadMaster();const warnings=['주문일(한국 날짜) 기준 조회입니다. 나무 주문체결 조회에는 체결 시각이 없어 시각은 비워 둡니다.','실현손익·수수료·세금은 나무 기간손익 상세(HTS 8224) 보고값입니다(나무 설명: 수수료율 가정 계산이라 실제와 다를 수 있음).','보유잔고는 조회 시점 값입니다.'];
   const o=await this.api.pages('/krstock/inquiry/v1/dailyOrderExecution',{orr_dt:ymd(date),act_no:acct,orr_mkt_cd:'00',ost_cns_dit:'1'},'Output_0');
   for(const r of o.rows){const c=code(r&&r.iem_cd);if(c&&r.iem_nm&&!this.names.has(c))this.names.set(c,String(r.iem_nm).trim().slice(0,60));}
-  const orders=new Map(),hints={};
+  const orders=new Map(),hints={},cancelled=new Set();let stopFail=false;
   for(const raw of o.rows){const row=normalizeOrder(raw,date,this.names);if(!row)continue;if(row.market)hints[row.symbol]=row.market;const old=orders.get(row.key);
    if(old&&JSON.stringify(old)!==JSON.stringify(row)){/* 같은 주문번호 행이 둘(분할 체결 표시 등) → 수량 합·가격 가중 */const q=Number(old.reportedQuantity)+Number(row.reportedQuantity);
     if(q>0){old.reportedPrice=String(Math.round(((Number(old.reportedPrice||0)*Number(old.reportedQuantity))+(Number(row.reportedPrice||0)*Number(row.reportedQuantity)))/q*10000)/10000);old.reportedQuantity=String(q);}continue;}
@@ -113,8 +113,11 @@ export class Collector{
   /* 1.1.3: 전체(ost_cns_dit 0) 조회에서 스톱지정가 주문만 더함(위 체결 조회 '1' 에는 미체결 주문이 안 나옴) → 주문 행 stopPrice. 취소·거부(스톱 칸 없음)·이미 있는 주문번호는 안 더함. 실패해도 스냅샷은 계속 */
   if(!this.cfg.stopsOff){try{const u=await this.api.pages('/krstock/inquiry/v1/dailyOrderExecution',{orr_dt:ymd(date),act_no:acct,orr_mkt_cd:'00',ost_cns_dit:'0'},'Output_0');this.stopErr=null;
     for(const raw of u.rows){if(!isStopRow(raw))continue;const c=code(raw&&raw.iem_cd);if(c&&raw.iem_nm&&!this.names.has(c))this.names.set(c,String(raw.iem_nm).trim().slice(0,60));
-     const row=normalizeOrder(raw,date,this.names);if(!row||!row.stopPrice||orders.has(row.key))continue;if(row.market&&!hints[row.symbol])hints[row.symbol]=row.market;orders.set(row.key,row);}}
-   catch(e){const c=e.code||String(e.message).split(' ')[0];if(/AUTH|NHTOKEN|NH_TOKEN/.test(c))throw e;if(this.stopErr!==c){this.stopErr=c;this.log('WARN','주문 전체(스톱지정가) 조회 실패 · '+c+' · 체결 수집은 계속');}}}
+     const row=normalizeOrder(raw,date,this.names);if(row&&/^취소/.test(row.status))cancelled.add(row.key);if(!row||!row.stopPrice||orders.has(row.key))continue;if(row.market&&!hints[row.symbol])hints[row.symbol]=row.market;orders.set(row.key,row);}}
+   catch(e){const c=e.code||String(e.message).split(' ')[0];if(/AUTH|NHTOKEN|NH_TOKEN/.test(c))throw e;stopFail=true;if(this.stopErr!==c){this.stopErr=c;this.log('WARN','주문 전체(스톱지정가) 조회 실패 · '+c+' · 체결 수집은 계속');}}}
+  /* 1.1.5: 그날 한 번이라도 본 스톱 주문은 스냅샷에서 안 사라지게(장 마감 뒤 나무가 당일 스톱지정가를 취소·만료로 바꾸거나 조회에서 빼면 회차마다 통째로 다시 만드는 주문 목록에서 stopPrice 가 없어져 앱 최초 손절 근거가 사라졌음) */
+  let kept=0;if(!this.cfg.stopsOff){try{kept=await this.keepStops(date,orders,cancelled,stopFail);}catch(e){if(!this.keepErr){this.keepErr=true;this.log('WARN','지난 스톱 기억 실패 · '+(e.code||e.message)+' · 수집은 계속');}}}
+  if(kept)warnings.push(`이날 앞서 본 스톱 주문 ${kept}건이 지금 나무 조회에서 사라지거나 취소로 바뀌어 마지막으로 본 값으로 남겨 둡니다(stopLive:false — 최초 손절 근거로만, 현재 스탑 아님).`);
   if([...orders.values()].some(o=>o.stopPriceSource==='orr_pr'))warnings.push('스톱지정가 가격은 나무 주문가격(지정가)입니다 — 나무 주문체결 조회에 정지조건가 칸이 없습니다.');
   const p=await this.api.pages('/common/inquiry/v1/periodPnlDetail',{act_no:acct,bnc_tp_cd:'0',iqr_dit:'1',orr_dt:ymd(date),fc_sec_trd_nat_cd:'000',cur_cd:'KRW'},'Output_0');
   for(const r of p.rows){const c=code(r&&r.iem_cd);if(c&&r.iem_nm&&!this.names.has(c))this.names.set(c,String(r.iem_nm).trim().slice(0,60));}
@@ -122,6 +125,31 @@ export class Collector{
   let bal=balance;if(!bal)bal=await this.balance();
   return {version:1,journalVersion:1,source:'namuh',executionImport:false,account:this.acctHash,orderDate:date,asOf:this.now(),orders:[...orders.values()],realized,positions:bal.positions,summary:bal.summary,warnings:[...new Set(warnings)].slice(0,50),collector:VERSION};
  }
+ /* 1.1.5: 본 스톱 주문 기억(stateDir/stops-seen.json, 0600, 계좌 해시별, 최근 10일). 재시작해도 그날 본 스톱이 남음 */
+ async stopMem(){if(this.seenStops&&this.seenAcct===this.acctHash)return this.seenStops;this.seenStops=new Map();this.seenAcct=this.acctHash;
+  try{const j=JSON.parse(await readFile(join(this.cfg.stateDir,'stops-seen.json'),'utf8'));
+   if(j&&j.v===1&&j.account===this.acctHash&&j.days&&typeof j.days==='object')for(const [d,rows] of Object.entries(j.days))if(/^\d{4}-\d{2}-\d{2}$/.test(d)&&Array.isArray(rows))
+    this.seenStops.set(d,new Map(rows.filter(r=>r&&typeof r==='object'&&typeof r.key==='string'&&r.key.startsWith(d+':')&&Number(r.stopPrice)>0).map(r=>[r.key,r])));}catch{}
+  const min=kstDate(this.now()-10*DAY);if([...this.seenStops.keys()].some(d=>d<min))await this.stopSave().catch(()=>{});
+  return this.seenStops;}
+ async stopSave(){const m=this.seenStops;if(!m)return;const min=kstDate(this.now()-10*DAY);for(const d of [...m.keys()])if(d<min)m.delete(d);
+  const body=JSON.stringify({v:1,account:this.acctHash,days:Object.fromEntries([...m].map(([d,x])=>[d,[...x.values()]]))});
+  await mkdir(this.cfg.stateDir,{recursive:true,mode:0o700});const f=join(this.cfg.stateDir,'stops-seen.json'),tmp=f+'.'+process.pid+'.tmp';
+  try{await writeFile(tmp,body,{mode:0o600});await rename(tmp,f);}finally{await rm(tmp,{force:true}).catch(()=>{});}}
+ /* 지금 스냅샷 orders(Map, 제자리 수정)에 그날 앞서 본 스톱을 되살림. 반환 = 되살린 수.
+    - 주문번호가 아예 없어짐 → 마지막으로 본 행 + remaining '0' · status '만료'(전체 조회에 취소로 보였으면 '취소') · stopLive false · stopGone true
+    - 주문은 있는데 stopPrice 가 빠짐(취소·만료 표시) → 스톱 칸만 붙임 + stopLive false · stopKept true
+    - 살아 있는 스톱(미체결·부분체결 + 잔량>0)은 stopLive true, 그 밖(체결·취소)은 false. 앱은 stopLive false 를 최초 손절 근거로만 씀
+    - 이번 회차 전체(0) 조회가 실패(failed)했으면 모르는 것이므로 마지막으로 본 행을 그대로(만료로 바꾸지 않음) */
+ async keepStops(date,orders,cancelled=new Set(),failed=false){const mem=await this.stopMem();const seen=mem.get(date)||new Map();let kept=0,changed=false;
+  for(const [k,s] of seen){const cur=orders.get(k);
+   if(!cur&&failed){orders.set(k,{...s,stopLive:Number(s.remaining)>0&&/^(미체결|부분체결)$/.test(String(s.status))});continue;}
+   if(!cur){orders.set(k,{...s,remaining:'0',status:cancelled.has(k)?'취소':'만료',stopLive:false,stopGone:true});kept++;continue;}
+   if(!(Number(cur.stopPrice)>0)){Object.assign(cur,{orderType:s.orderType||'스톱지정가',stopKind:s.stopKind||'stop_limit',stopPrice:s.stopPrice,stopPriceSource:s.stopPriceSource||null,limitPrice:s.limitPrice??null,stopLive:false,stopKept:true});kept++;}}
+  for(const o of orders.values()){if(!(Number(o.stopPrice)>0)||o.stopGone||o.stopKept||'stopLive' in o)continue;o.stopLive=Number(o.remaining)>0&&/^(미체결|부분체결)$/.test(String(o.status));
+   const rec={...o};delete rec.stopLive;const old=seen.get(o.key);if(!old||JSON.stringify(old)!==JSON.stringify(rec)){seen.set(o.key,rec);changed=true;}}
+  if(changed){mem.set(date,seen);await this.stopSave();}
+  return kept;}
  async balance(){const acct=await this.account();
   const b=await this.api.pages('/krstock/inquiry/v1/balance',{act_no:acct,bnc_bse_cd:'1',ltg_aot_dit_cd:'9',aet_bse:'1',qut_dit_cd:'UNT',aly_qut_cd:'2'},'Output_1');
   /* 요약(Output_0 객체)은 잔고를 다 조회한 뒤(마지막 페이지)에 옴 */
@@ -165,7 +193,7 @@ export class Collector{
   if(!this.cfg.tokenReady)return this.idle(now,ph);
   this.broker.newCycle();this.api.lastFail=null;
   const bal=await this.balance();const out={phase:ph,dates:[],changed:0};
-  const s=await this.snapshot(today,{balance:bal});const r=await this.push(s);out.dates.push(today);if(r.changed)out.changed++;out.orders=s.orders.length;out.stops=s.orders.filter(o=>Number(o.stopPrice)>0&&Number(o.remaining)>0).length;out.realized=s.realized.rows.length;out.positions=s.positions.length;out.balance=this.balanceText(bal);out.balanceChanged=out.balance!==this.lastBalanceText;this.lastBalanceText=out.balance;
+  const s=await this.snapshot(today,{balance:bal});const r=await this.push(s);out.dates.push(today);if(r.changed)out.changed++;out.orders=s.orders.length;out.stops=s.orders.filter(o=>Number(o.stopPrice)>0&&Number(o.remaining)>0).length;out.stopsKept=s.orders.filter(o=>o.stopGone||o.stopKept).length;out.realized=s.realized.rows.length;out.positions=s.positions.length;out.balance=this.balanceText(bal);out.balanceChanged=out.balance!==this.lastBalanceText;this.lastBalanceText=out.balance;
   /* 어제: 5분마다(정정·늦은 손익 반영) */
   const y=kstDate(now-DAY);if(!this.yAt||now-this.yAt>=5*MIN){this.yAt=now;const sy=await this.snapshot(y,{balance:bal});if(sy.orders.length||sy.realized.rows.length||this.sent.has(y)){const ry=await this.push(sy);out.dates.push(y);if(ry.changed)out.changed++;}}
   await this.closeBalance();
@@ -274,7 +302,7 @@ async function main(){
   let wait=nextDelay(Date.now(),c.interval(phase(Date.now())),c.cfg.tickOffsetSec); /* 1.1.4: 정각 피해 :37초(NH_TICK_OFFSET_SEC) */
   try{const r=await c.tick();failures=0;
    if(r.idle){/* 설정 필요: 경고는 tick 이 30분마다 */}
-   else if(r.changed||r.balanceChanged||c.ticks===1||c.ticks%60===0)log('INFO',`${r.dates.join('·')} · 주문 ${r.orders}${r.stops?' · 스톱 '+r.stops:''} · 실현 ${r.realized}종목 · 보유 ${r.positions}종목 · ${r.balance}${r.changed?' · 전송':' · 변경 없음'}`);}
+   else if(r.changed||r.balanceChanged||c.ticks===1||c.ticks%60===0)log('INFO',`${r.dates.join('·')} · 주문 ${r.orders}${r.stops?' · 스톱 '+r.stops:''}${r.stopsKept?' · 지난 스톱 '+r.stopsKept+'(만료·취소 보존)':''} · 실현 ${r.realized}종목 · 보유 ${r.positions}종목 · ${r.balance}${r.changed?' · 전송':' · 변경 없음'}`);}
   catch(e){const code=e.code||String(e.message||'').split(' ')[0];failures++;c.lastError=code;
    const d=c.api.lastFail?` · ${c.api.lastFail.path} HTTP ${c.api.lastFail.http}${c.api.lastFail.code?' '+c.api.lastFail.code:''}${c.api.lastFail.msg?' '+c.api.lastFail.msg:''}`:'';
    wait=backoffFor(code,failures,e.retryAfterMs);log(failures>=3?'ERROR':'WARN',`수집 실패 ${code}${/^NH/.test(code)&&e.detail?' · '+e.detail:''}${HELP[code]?' · '+HELP[code]:''}${/^NH/.test(code)?'':d} · ${Math.round(wait/MIN)}분 뒤 다시`);

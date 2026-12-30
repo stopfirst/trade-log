@@ -1,4 +1,10 @@
-# 나무증권 클라우드 수집기 (매매일지 v173 '국내 주식' · 수집기 1.1.4)
+# 나무증권 클라우드 수집기 (매매일지 v173 '국내 주식' · 수집기 1.1.5)
+
+## 1.1.5 (2026-12-30)
+- **그날 본 스톱 주문은 사라지지 않게**: 수집기는 회차마다 그날 주문 목록을 새로 만들어 통째로 올리는데(서버도 날짜별로 덮어씀), 장 마감 뒤 나무가 당일 스톱지정가를 취소·만료로 바꾸거나 조회에서 빼면 `stopPrice` 가 사라져 앱 '최초 손절' 근거가 없어졌음(12/30 삼현 77,200 — 14:03 진단엔 있었고 22:40 앱에는 없음).
+  이제 한 번이라도 본 스톱 주문은 `stops-seen.json`(상태 폴더, 0600, 계좌 해시별, 최근 10일)에 기억했다가, 조회에서 사라지면 마지막 값 + `status 만료`(전체 조회에 취소로 보이면 `취소`) · `remaining 0` · `stopLive:false` · `stopGone:true`, 주문은 있는데 스톱 칸만 빠지면 스톱 칸을 붙이고 `stopLive:false` · `stopKept:true`. 살아 있는 스톱(미체결·부분체결 + 잔량>0)은 `stopLive:true`.
+  앱 v192 는 `stopLive:false` 를 최초 손절 근거로만 쓰고 현재 스탑·합산 위험에는 안 씀. 재시작해도 유지. 스냅샷 경고 1줄, 장중 로그에 `· 지난 스톱 n(만료·취소 보존)`. `NH_STOPS_DISABLED=1` 이면 기억도 안 함.
+- 1.1.5 를 설치하기 **전에** 사라진 스톱(12/30 등)은 수집기가 되살릴 수 없음(기억 파일이 없었음).
 
 ## 1.1.4 (2026-12-30)
 - **나무 호출 간격 250ms → 350ms**: 같은 NH 앱키를 수집기·알림 중계·Cron·차트가 함께 씀(앱키당 초당 5건). 수집기 회차 안 연속 호출은 이제 초당 최대 3건(어느 1초에도 3건 이하). `.env NH_CALL_GAP_MS`(300–2000, 기본 350).
@@ -55,7 +61,7 @@ NH_TOKEN_URL=https://chart-viewer.stopfirst-cv.workers.dev/api/kr/nhtoken
 NH_TOKEN_CF_CLIENT_ID=<1번 Client ID, ….access>
 NH_TOKEN_CF_CLIENT_SECRET=<1번 Client Secret>
 ```
-기대 로그: `나무 수집기 v1.1.4 시작 · … · NH 토큰 Worker(chart-viewer.stopfirst-cv.workers.dev) · …` → `NH 토큰 Worker 에서 받음(source=worker · 만료 … KST)`.
+기대 로그: `나무 수집기 v1.1.5 시작 · … · NH 토큰 Worker(chart-viewer.stopfirst-cv.workers.dev) · …` → `NH 토큰 Worker 에서 받음(source=worker · 만료 … KST)`.
 Worker 403 이면 `NH 토큰: Worker HTTP 403 — Cloudflare Access 서비스 토큰(NH_TOKEN_CF_CLIENT_ID/SECRET)·chart-viewer Service Auth 정책·Worker ALLOWED_NHTOKEN_CLIENT_ID 확인 · 자체 발급 안 함`,
 302 면 `NH 토큰: Worker 가 리다이렉트(HTTP 302, Access 로그인 페이지) — …`.
 
