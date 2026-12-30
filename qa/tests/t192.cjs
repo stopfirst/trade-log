@@ -49,7 +49,7 @@ const login=()=>{cloudConfig={url:'https://qa0000000000000000.supabase.co',key:'
   await E(()=>{try{v174Save(true);}catch{}});R[k].digestHeat=(await look(E)).digestHeat;
   await page.screenshot({path:path.join(outDir,k+'.png')}).catch(()=>{});await ctx.close();}
  /* (2) 진입보다 먼저 낸 스톱 → 안 채움 */
- {const k='before';const {ctx,E}=await open(k,'?journal=namuh','before');R[k]={s1:await pull(E)};await E(()=>new Promise(r=>setTimeout(r,2500)));const L=await E(()=>{const t=state.trades.find(x=>x.sync&&x.sync.source==='kiwoom'&&KJ.kind(x)==='holding');return {stop0:t?n(t.stop0):null,find:t?v169Find(t):'no-trade'};});Object.assign(R[k],L);await ctx.close();}
+ {const k='before';const {ctx,E}=await open(k,'?journal=namuh&v190=0','before');R[k]={s1:await pull(E)};await E(()=>new Promise(r=>setTimeout(r,2500)));const L=await E(()=>{const t=state.trades.find(x=>x.sync&&x.sync.source==='kiwoom'&&KJ.kind(x)==='holding');return {stop0:t?n(t.stop0):null,find:t?v169Find(t):'no-trade'};});Object.assign(R[k],L);await ctx.close();}
  /* (3) 손으로 넣은 최초 손절 유지 */
  {const k='manual';const {ctx,E}=await open(k,'?journal=namuh','after');R[k]={s1:await pull(E)};
   R[k].r=await E(async()=>{const t=state.trades.find(x=>x.sync&&x.sync.source==='kiwoom'&&KJ.kind(x)==='holding');if(!t)return null;t.stop0=76000;t.stop0Src='manual';delete t.v169Stop;touch(t);await persist();V169.key='';await v169Scan('qa');return {stop0:n(t.stop0),src:t.stop0Src};});await ctx.close();}
