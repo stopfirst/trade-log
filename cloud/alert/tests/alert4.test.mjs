@@ -9,7 +9,7 @@ import {Alerter,readConfig,VERSION} from '../src/alert.mjs';
 import {kstWall,etWall} from '../src/calendar.mjs';
 
 const BOT='123456789:AAH'+'x'.repeat(32),TOKEN='kwc_'+'A'.repeat(43),KEY='sb_publishable_'+'k'.repeat(24),ADDR='0x'+'c'.repeat(40);
-const env=(dir,x={})=>({SUPABASE_URL:'https://abcdefgh.supabase.co',SUPABASE_KEY:KEY,KW_COLLECTOR_TOKEN:TOKEN,TELEGRAM_BOT_TOKEN:BOT,TELEGRAM_CHAT_ID:'987654321',ALERT_STATE_DIR:dir,DAILY_SUMMARY:'0',...x});
+const env=(dir,x={})=>({SUPABASE_URL:'https://abcdefgh.supabase.co',SUPABASE_KEY:KEY,KW_COLLECTOR_TOKEN:TOKEN,TELEGRAM_BOT_TOKEN:BOT,TELEGRAM_CHAT_ID:'987654321',ALERT_STATE_DIR:dir,DAILY_SUMMARY:'0',US_DAY_MODE:'et',...x});
 const NOW0=kstWall('2026-10-20',10); // 화 10:00 KST = UTC 10/20 01:00 · 미국 10/19 21:00 ET → US 거래일 10/20
 
 function world(){

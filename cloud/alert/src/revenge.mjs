@@ -189,8 +189,11 @@ export function judge({closes,entries},cfg,dayOf,nl=null){
  const stops=[],byDay=new Map(),stopOf=new Map();
  for(const c of closes){const d=dayOf(c.time);if(!byDay.has(d))byDay.set(d,[]);byDay.get(d).push(c);}
  const NL=useNewloss(cfg,nl);
- if(NL){const pct=Number(nl.pct);if(pct>0)for(const [d,list] of byDay){const den=typeof nl.denomFor==='function'?nl.denomFor(d):null;const r=newlossReach(list,{den,pct,dayOf});
-   if(r){const s={day:d,at:r.at,market:r.close.market,kind:'newloss',losses:r.closes,close:r.close,sum:r.sum,den:r.den,pct:r.pct,mode:'newloss'};stops.push(s);stopOf.set(d,s);}}}
+ // 2.24.0: 신규 거래 하루 = nl.dayOf(US UTC 하루 = 손실 한도 하루, 앱 v188 v149Index) · 없으면 dayOf. 갈아타기·연속 손실·위험 증가 '같은 날'은 dayOf(US ET 거래일, 앱 v99) 그대로.
+ const nlDay=NL&&typeof nl.dayOf==='function'?nl.dayOf:dayOf,nlUtc=!!(NL&&nl.utc);
+ if(NL){const pct=Number(nl.pct),nlBy=new Map();for(const c of closes){const d=nlDay(c.time);if(!nlBy.has(d))nlBy.set(d,[]);nlBy.get(d).push(c);}
+  if(pct>0)for(const [d,list] of nlBy){const den=typeof nl.denomFor==='function'?nl.denomFor(d):null;const r=newlossReach(list,{den,pct,dayOf:nlDay});
+   if(r){const s={day:d,at:r.at,market:r.close.market,kind:'newloss',losses:r.closes,close:r.close,sum:r.sum,den:r.den,pct:r.pct,mode:'newloss',...(nlUtc?{utc:true}:{})};stops.push(s);stopOf.set(d,s);}}}
  else if(cfg.streakMax>0)for(const [d,list] of byDay){const r=streakReach(list,cfg.streakMax,{mode,isLoss:loss});if(r){const s={day:d,at:r.at,market:r.close.market,losses:r.losses,close:r.close,mode};stops.push(s);stopOf.set(d,s);}}
  const out=[];const ents=[...entries].sort((a,b)=>a.time-b.time);
  for(const e of ents){
@@ -201,7 +204,7 @@ export function judge({closes,entries},cfg,dayOf,nl=null){
   const within=!!L&&cfg.cooldownMin>0&&gap<=cool;
   if(within)kinds.push('cooldown');
   if(e.market==='US'&&cfg.usSwitch){const sw=today.filter(c=>c.symbol!==e.symbol);if(sw.length){kinds.push('switch');info.switchFrom=sw.at(-1);info.switchSymbols=[...new Set(sw.map(c=>c.symbol))];}}
-  if(NL){const s=stopOf.get(d);if(s&&s.at<=e.time){kinds.push('newloss');info.newloss={sum:s.sum,den:s.den,pct:s.pct,n:s.losses.length};}}
+  if(NL){const s=stopOf.get(nlDay(e.time));if(s&&s.at<=e.time){kinds.push('newloss');info.newloss={sum:s.sum,den:s.den,pct:s.pct,n:s.losses.length,...(s.utc?{day:s.day,utc:true}:{})};}}
   else if(cfg.streakMax>0){
    if(mode==='count'){if(today.length>=cfg.streakMax){kinds.push('streak');info.streakLosses=today.length;info.streakMode=mode;}}
    else{const s=stopOf.get(d);if(s&&s.at<=e.time){kinds.push('streak');info.streakLosses=s.losses.length;info.streakMode=mode;}}
@@ -226,8 +229,9 @@ const md=d=>String(d).slice(5).replace('-','/');
 const DIRK={long:'롱',short:'숏'};
 const side=e=>e.market==='US'?'매수':DIRK[e.dir]+' 진입';
 const closeWord=c=>c.market==='US'?'매도':DIRK[c.dir];
-const dayLabel=(m,d)=>m==='HL'?`UTC ${md(d)}`:`미국 ${md(d)} 거래일`;
-export function resetText(m,d,cal){if(m==='HL'){const t=Date.parse(d+'T00:00:00Z')+DAY;return kst(t)+' KST';}try{return kst(cal.dayEnd(d))+' KST(미국 장 마감)';}catch{return '다음 거래일';}}
+const dayLabel=(m,d,utc=false)=>m==='HL'||utc?`UTC ${md(d)}`:`미국 ${md(d)} 거래일`;
+/** 리셋 시각: HL·US UTC 하루(utc) = 다음 00:00 UTC(09:00 KST) · US ET 거래일 = 그날 16:00 ET */
+export function resetText(m,d,cal,utc=false){if(m==='HL'||utc){const t=Date.parse(d+'T00:00:00Z')+DAY;return kst(t)+' KST';}try{return kst(cal.dayEnd(d))+' KST(미국 장 마감)';}catch{return '다음 거래일';}}
 const riskLine=r=>`${r.basis==='stop'?'스탑 기준 위험':'명목 금액'} ${money(r.now)} > 직전 손실 거래 ${money(r.prev)} (×${r.ratio.toFixed(2)})`;
 export function entryText(a,cfg,cal){
  const e=a.entry,c=a.last,k=a.kinds,cool=k.includes('cooldown'),nlo=k.includes('newloss'),st=k.includes('streak')||nlo,ru=k.includes('risk_up');
@@ -236,7 +240,7 @@ export function entryText(a,cfg,cal){
  const L=[`${title} ${HEAD[e.market]} · ${e.symbol} ${side(e)}`,''];
  if(c)L.push(`직전 ${c.pnl<0?'손실':'청산'}: ${c.symbol} ${closeWord(c)} ${usd(c.pnl)}${c.estimated?'(추정)':''} · 청산 ${kst(c.time)} KST`);
  L.push(`진입: ${kst(e.time)} KST${c?` · 경과 ${a.minutes<1?'1분 미만':Math.floor(a.minutes)+'분'}`:''}${cool?` (쿨다운 ${cfg.cooldownMin}분 안)`:''}`);
- if(nlo)L.push(`⛔ 오늘(${dayLabel(e.market,a.day)}) 신규 거래 손실 ${nlPct(a.newloss.sum,a.newloss.den)} (한도 −${nlTh(a.newloss.pct)}%) 도달 뒤 진입 — 신규 진입 중지 규칙 위반 · 리셋 ${resetText(e.market,a.day,cal)}`);
+ if(nlo){const nd=a.newloss.day||a.day,nu=!!a.newloss.utc;L.push(`⛔ 오늘(${dayLabel(e.market,nd,nu)}) 신규 거래 손실 ${nlPct(a.newloss.sum,a.newloss.den)} (한도 −${nlTh(a.newloss.pct)}%) 도달 뒤 진입 — 신규 진입 중지 규칙 위반 · 리셋 ${resetText(e.market,nd,cal,nu)}`);}
  else if(st)L.push(`⛔ 오늘(${dayLabel(e.market,a.day)}) ${streakWord(a.streakMode)} ${a.streakLosses}회 뒤 진입 — 오늘은 여기까지 규칙 위반 · 리셋 ${resetText(e.market,a.day,cal)}`);
  if(ru){L.push('',`🔥 ${riskLine(a.risk)}`,'   잃은 걸 한 번에 되찾으려는 크기입니다. 지금 크기를 줄이거나 정리하세요.');}
  else if(cool)L.push('','손실 직후 감정이 남아 있을 때의 진입입니다. 계획에 있던 자리가 아니면 정리하고 쉬세요.');
@@ -247,9 +251,9 @@ const nlTh=p=>String(Math.round(p*100)/100);
 export const nlPct=(sum,den)=>den>0?(sum<0?'−':sum>0?'+':'')+Math.abs(sum/den*100).toFixed(2)+'%':'—';
 export function stopText(s,cal){
  if(s.kind==='newloss'){const L=[`🛑 [오늘 신규 진입 중지] ${HEAD[s.market]} · 오늘 신규 거래 ${nlPct(s.sum,s.den)} (한도 −${nlTh(s.pct)}%)`,''];
-  L.push(`오늘(${dayLabel(s.market,s.day)}) 새로 연 거래: `+s.losses.map(c=>`${c.symbol} ${usd(c.pnl)}`).join(' · '));
+  L.push(`오늘(${dayLabel(s.market,s.day,s.utc)}) 새로 연 거래: `+s.losses.map(c=>`${c.symbol} ${usd(c.pnl)}`).join(' · '));
   L.push(`합계: ${usd(s.sum)} ÷ 분모 ${money(s.den)} · 마지막 청산 ${kst(s.at)} KST (이월 포지션 손익은 뺌)`);
-  L.push('',`오늘은 신규 진입을 멈추세요. 남은 새 진입은 규칙 위반으로 경고합니다. 하루 손실 한도는 그대로 최종 한도. 리셋: ${resetText(s.market,s.day,cal)}`);
+  L.push('',`오늘은 신규 진입을 멈추세요. 남은 새 진입은 규칙 위반으로 경고합니다. 하루 손실 한도는 그대로 최종 한도. 리셋: ${resetText(s.market,s.day,cal,s.utc)}`);
   return L.join('\n');}
  const L=[`🛑 [오늘은 여기까지] ${HEAD[s.market]} · 오늘 ${streakWord(s.mode)} ${s.losses.length}회`,''];
  L.push(`오늘(${dayLabel(s.market,s.day)}): `+s.losses.map(c=>`${c.symbol} ${usd(c.pnl)}`).join(' · '));

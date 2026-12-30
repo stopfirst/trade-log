@@ -9,7 +9,7 @@ import {Alerter,readConfig,VERSION} from '../src/alert.mjs';
 import {kstWall,etWall} from '../src/calendar.mjs';
 
 const BOT='123456789:AAH'+'x'.repeat(32),TOKEN='kwc_'+'A'.repeat(43),KEY='sb_publishable_'+'k'.repeat(24),ADDR='0x'+'c'.repeat(40);
-const env=(dir,x={})=>({SUPABASE_URL:'https://abcdefgh.supabase.co',SUPABASE_KEY:KEY,KW_COLLECTOR_TOKEN:TOKEN,TELEGRAM_BOT_TOKEN:BOT,TELEGRAM_CHAT_ID:'987654321',ALERT_STATE_DIR:dir,DAILY_SUMMARY:'0',...x});
+const env=(dir,x={})=>({SUPABASE_URL:'https://abcdefgh.supabase.co',SUPABASE_KEY:KEY,KW_COLLECTOR_TOKEN:TOKEN,TELEGRAM_BOT_TOKEN:BOT,TELEGRAM_CHAT_ID:'987654321',ALERT_STATE_DIR:dir,DAILY_SUMMARY:'0',US_DAY_MODE:'et',...x});
 const NOW0=kstWall('2026-10-20',10); // 화 10:00 KST = UTC 10/20 01:00 · 미국 10/19 21:00 ET → US 거래일 10/20
 
 function world(){
@@ -37,7 +37,7 @@ const F=(tid,time,closedPnl,fee,o={})=>({coin:'BTC',dir:'Close Long',side:'A',sz
 const mk=async(w,x={})=>{const dir=await mkdtemp(path.join(tmpdir(),'ta3-'));const a=new Alerter(env(dir,x),{fetcher:w.fetcher,now:()=>w.now,log:()=>{},sleep:async()=>{}});await a.init();return a;};
 
 test('버전 2.4.0 · DAY_LIMIT_BASIS 기본 realized, equity 허용, 그 밖은 오류',()=>{
- assert.equal(VERSION,'2.23.0');assert.equal(readConfig(env('/tmp')).dayBasis,'realized');assert.equal(readConfig(env('/tmp',{DAY_LIMIT_BASIS:'equity'})).dayBasis,'equity');
+ assert.equal(VERSION,'2.24.0');assert.equal(readConfig(env('/tmp')).dayBasis,'realized');assert.equal(readConfig(env('/tmp',{DAY_LIMIT_BASIS:'equity'})).dayBasis,'equity');
  assert.throws(()=>readConfig(env('/tmp',{DAY_LIMIT_BASIS:'x'})),/CONFIG_INCOMPLETE/);
 });
 

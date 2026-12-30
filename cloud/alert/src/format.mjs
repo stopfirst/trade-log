@@ -27,7 +27,7 @@ export function multi(title,blocks,foot=[]){
 }
 
 /** 한도 적용 시작 표시(표시만 — 실제 경계 계산은 risk/alert의 riskStartFor 그대로).
- *  HL: '10/26(월) 09:00 KST부터'  ·  US: '10/26(월) 미국 장부터 (KST 10/26 22:30~)' (정규장 09:30 ET, 서머타임 자동) */
+ *  HL·US-UTC(2.24.0): '10/26(월) 09:00 KST부터'  ·  US(16:00 ET 경계): '10/26(월) 미국 장부터 (KST 10/26 22:30~)' (정규장 09:30 ET, 서머타임 자동) */
 export function applyText(market,day,at){
  if(market==='US'&&day){let o;try{o=etWall(day,9,30);}catch{o=null;}
   if(o){const k=new Date(o+9*3600000).toISOString();return `${dayWithDow(day)} 미국 장부터 (KST ${md(k.slice(0,10))} ${k.slice(11,16)}~)`;}
