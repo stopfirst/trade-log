@@ -1529,13 +1529,13 @@ module.exports = {
     const ON = ['123456=56', 'KODEX 200=KO', 'SK하이닉스=SK', '삼성 직접=삼성', '삼성전자=삼성', '카카오=카카'];
     const OFF = ['123456=12', 'KODEX 200=06', 'SK하이닉스=00', '삼성 직접=삼성', '삼성전자=00', '카카오=03'];
     A.eq('errors', []);
-    for (const k of ['namuh1440', 'namuh390']) { A.eq(k + '.rec', ON); A.eq(k + '.cal', ON); A.eq(k + '.dbg.on', true); A.eq(k + '.dbg.st.err', ''); A.eq(k + '.over', false); A.eq(k + '.calOver', false); A.eq(k + '.ver', ['v186', 'v186-syncfix']); }
+    for (const k of ['namuh1440', 'namuh390']) { A.eq(k + '.rec', ON); A.eq(k + '.cal', ON); A.eq(k + '.dbg.on', true); A.eq(k + '.dbg.st.err', ''); A.eq(k + '.over', false); A.eq(k + '.calOver', false); A.eq(k + '.ver', ['v187', 'v187-slim']); }
     A.eq('namuhOff1440.rec', OFF); A.eq('namuhOff1440.cal', OFF); A.eq('namuhOff1440.dbg.on', false); A.eq('namuhOff1440.dbg.kr', 0);
     for (const k of ['hl1440', 'hl390', 'lighter390']) { A.eq(k + '.rec', ['BTC=BT', 'ETH=ET', 'hype=HY']); A.eq(k + '.cal', ['BTC=BT', 'ETH=ET', 'hype=HY']); A.eq(k + '.dbg.on', false); A.eq(k + '.dbg.kr', 0); A.eq(k + '.over', false); }
     A.eq('us1440.rec', ['AAPL=AA', 'NVDA=NV']); A.eq('us1440.cal', ['AAPL=AA', 'NVDA=NV']); A.eq('us1440.dbg.on', false); A.eq('us1440.dbg.kr', 0);
     } },
   t179: { check(A, o) {
-    A.eq('errors', []); A.eq('ver', ['v186', 'v186-syncfix']);
+    A.eq('errors', []); A.eq('ver', ['v187', 'v187-slim']);
     A.eq('hl.scope', 'HL'); A.eq('hl.acct', 10000); A.eq('hl.r1.on', true); A.eq('hl.r1.lighter', false); A.eq('hl.r1.fx.rate', 1450.25);
     A.eq('hlPut.scope', 'HL'); A.eq('hlPut.r1.on', true); A.eq('hlPut.r1.fx.rate', 1450.25);
     A.eq('hl.keys', o.off.keys.filter(k => k !== 'r1'));
@@ -1548,7 +1548,7 @@ module.exports = {
     A.eq('off.r1', 'none'); A.eq('offDbg.on', false); A.eq('offDbg.save', 0); A.eq('offDbg.local', false);
   } },
   t180: { check(A, o) {
-    A.eq('errors', []); A.eq('full.ver', ['v186', 'v186-syncfix']);
+    A.eq('errors', []); A.eq('full.ver', ['v187', 'v187-slim']);
     A.eq('full.acct', 1213369); A.eq('full.on', true); A.has('full.tile', '₩1,213,369'); A.eq('full.digest', 1213369);
     for (const k of ['close', 'close390']) { A.eq(k + '.acct', 500000); A.has(k + '.tile', '₩500,000'); A.has(k + '.tile', '나무 장 마감'); A.has(k + '.tile', '10/30 장 마감 잔액'); A.eq(k + '.digest', 500000); A.eq(k + '.dbg.used.nhClose', '2026-10-30'); A.eq(k + '.over', false); }
     A.eq('nodays.acct', 0); A.has('nodays.tile', '미설정'); A.eq('nodaysManual.acct', 4000000);
@@ -1556,7 +1556,7 @@ module.exports = {
     A.eq('us.on', false); A.eq('us.acct', 5000);
   } },
   t181: { check(A, o) {
-    A.eq('errors', []); A.eq('a1440.ver', ['v186', 'v186-syncfix']);
+    A.eq('errors', []); A.eq('a1440.ver', ['v187', 'v187-slim']);
     for (const W of ['1440', '390']) { const a = 'a' + W, b = 'b' + W;
       A.eq(a + '.other', ['bybit']); A.eq(a + '.chk', false); A.eq(a + '.poolLighterRow', false); A.eq(a + '.pool.lighter', false); A.eq(a + '.r1.lighter', false); A.eq(a + '.key', null); A.eq(a + '.over', false);
       A.eq(b + '.other', ['lighter', 'bybit']); A.eq(b + '.chk', true); A.eq(b + '.poolLighterRow', true); A.eq(b + '.pool.lighter', true); A.eq(b + '.key', '1'); A.eq(b + '.over', false); }
@@ -1567,7 +1567,7 @@ module.exports = {
     A.eq('f.other', ['lighter', 'bybit']); A.eq('f.chk', null); A.eq('f.poolLighterRow', true); A.eq('f.pool.lighter', true);
   } },
   t183: { check(A, o) {
-    A.eq('errors', []); A.eq('w1440.ver', ['v186', 'v186-syncfix']);
+    A.eq('errors', []); A.eq('w1440.ver', ['v187', 'v187-slim']);
     for (const W of ['w1440', 'w390']) {
       A.eq(W + '.acct', 10000); A.eq(W + '.d.shown', true); A.eq(W + '.d.den', 16000); A.eq(W + '.d.amount', 350); A.eq(W + '.d.used', 2.188); A.eq(W + '.d.hlOnly', 2); A.eq(W + '.d.excl', 1);
       A.eq(W + '.d.accts', ['HL:200:2:hl', 'US:100:1:digest', 'NAMUH:70000:1:open']); A.eq(W + '.d.rows', ['HL:BTC:200', '미국:AAPL:100', '국내:삼성전자:50', 'HL:ETH:x']);
@@ -1635,7 +1635,7 @@ module.exports = {
   t188: { check(A, o) {
     A.eq('errors', []);
     for (const W of ['w1440', 'w390']) {
-      A.eq(W + '.ver', ['v186', 'v186-syncfix']); A.eq(W + '.on', true); A.has(W + '.s1', '반영 완료');
+      A.eq(W + '.ver', ['v187', 'v187-slim']); A.eq(W + '.on', true); A.has(W + '.s1', '반영 완료');
       A.eq(W + '.old.acct', 'aaaaaaaaaaaaaaaa'); A.eq(W + '.old.pnl', 3000); A.eq(W + '.old.active', ['a:005930:day', 'a:005930:day']);
       A.has(W + '.s2', '다른 나무증권 계좌'); A.eq(W + '.need', true);
       A.eq(W + '.box1.box', true); A.eq(W + '.box1.btn', true); A.eq(W + '.box1.inPanel', true); A.has(W + '.box1.text', '보관함'); A.has(W + '.box1.text', '메모'); A.eq(W + '.box1.over', false);
@@ -1653,7 +1653,7 @@ module.exports = {
   } },
   /* v186: HL 클라우드 저장 '저장 중' 고착 — 새 출발+보관 1013건 업로드 · 단계 상한 해제 · [지금 올리기] 피드백·고착 끊고 다시 · v114 가 V186 실행 안 자름 · CSP 인라인 onsubmit 없음 */
   t189: { skipGeneric: ['err'], check(A) {
-    A.eq('errors', []); A.eq('csp', []); A.eq('ver.app', 'v186'); A.eq('ver.v186', true);
+    A.eq('errors', []); A.eq('csp', []); A.eq('ver.app', 'v187'); A.eq('ver.v186', true);
     A.eq('s0.r', 'pushed'); A.eq('c0.n', 1040); A.eq('fresh.ok', true); A.eq('fresh.n', 27); A.eq('fresh.arc', 1013);
     A.eq('A.r', 'pushed'); A.eq('A.busy', false); A.eq('A.cloud.n', 27); A.eq('A.cloud.arc', 1013); A.eq('A.pushEp', null);
     A.eq('B.res.r', false); A.has('B.res.err', '클라우드에 올리기'); A.has('B.res.err', '응답 없음'); A.ok('B.res.timeout');
@@ -1664,5 +1664,24 @@ module.exports = {
     A.eq('C.stuck.busy', false); A.eq('C.stuck.pushEp', null); A.eq('C.stuck.kill', 1);
     A.eq('O.on', false); A.eq('O.busy', true); A.eq('O.st', 'saving');
     A.eq('D.has', true); A.eq('D.inline', false); A.eq('D.sameUrl', true);
+  } },
+  /* v187: 화면 복귀 감시가 진행 중 올리기를 안 끊음 · 새 출발 보관함을 Storage(PNG)로 분리하고 본 저장본엔 참조 · 폰 받기·지난 기록·새 출발 취소·구버전 병합 안전 */
+  t190: { skipGeneric: ['err'], check(A) {
+    A.eq('errors', []); A.eq('csp', []); A.eq('ver.app', 'v187'); A.eq('ver.on', true); A.eq('bad', []);
+    A.eq('s0.r', 'pushed'); A.eq('c0.n', 1040); A.eq('o1.n', 1040); A.eq('fresh.ok', true); A.eq('fresh.n', 27); A.eq('fresh.arc', 1013);
+    A.eq('before.r', 'pushed'); A.eq('before.cas.arc', 1013); A.eq('before.cas.ref', null); A.eq('o2.n', 27); A.eq('o2.arc', 1013);
+    A.eq('after.r', 'pushed'); A.eq('after.cas.n', 27); A.eq('after.cas.arc', null); A.eq('after.cas.ref.n', 1013); A.eq('after.post', 1); A.eq('after.small', true); A.eq('after.faster', true);
+    A.eq('after.cloud.arc', null); A.eq('after.dbg.lastPush.slim', true); A.eq('after.dbg.size.confirmed', true); A.ok('after.dbg.v186.prep.up');
+    A.eq('png.ct', 'image/png'); A.eq('png.ok', true); A.eq('png.arcN', 1013); A.eq('png.ep', true); A.eq('png.sha', true); A.has('png.key', 'UID/archive/');
+    A.eq('o3.arc', 1013); A.eq('o4.r', 'pushed'); A.eq('o4.arc', 1013); A.eq('o4.cloud.arc', 1013);
+    A.eq('p7.arc', 1013); A.eq('p8.r', 'pushed'); A.eq('p8.cloud.arc', null); A.eq('p8.cloud.ref.n', 1013); A.eq('p8.post', 0); A.eq('p8.prep.have', true);
+    A.eq('m1.n', 27); A.eq('m1.arc', 1013); A.eq('m1.err', ''); A.eq('m1.w.lastIn.src', 'storage');
+    A.eq('view.ok', true); A.eq('view.mode', 'arc'); A.eq('view.n', 1013); A.eq('view.after', 27); A.eq('view.arc', 1013);
+    A.eq('q1.n', 27); A.eq('q1.cloud.ref.n', 1013); A.eq('q2.arc', 1013); A.eq('q2.heal.last.got', true); A.eq('q2.heal.key', false); A.eq('q2.cloud.ref.n', 1013);
+    A.eq('f1.r', 'pushed'); A.eq('f1.cloud.arc', 1013); A.has('f1.err', '400'); A.eq('f2.r', 'pushed'); A.eq('f2.cloud.arc', null); A.eq('f2.cloud.ref.n', 1013);
+    A.eq('m2.arc', 1013); A.eq('m2.get', 1); A.eq('m2.qa', 1);
+    A.eq('vis.r', 'pushed'); A.eq('vis.stage', '클라우드에 올리기'); A.eq('vis.visAbort', 0); A.ok('vis.keep');
+    A.eq('visOff.r', false); A.eq('visOff.visAbort', 1); A.has('visOff.err', '화면 복귀'); A.eq('visOff.stuckKeep', false); A.eq('visOff.upKeep', true); A.eq('visOff.headKeep', false);
+    A.eq('undo.ok', true); A.eq('undo.n', 1040); A.eq('u1.r', 'pushed'); A.eq('u1.cloud.n', 1040); A.eq('u1.cloud.arc', null); A.eq('u1.cloud.ref', null); A.eq('u2.n', 1040); A.eq('u2.arc', null);
   } },
 };
