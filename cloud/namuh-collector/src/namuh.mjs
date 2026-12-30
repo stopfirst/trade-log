@@ -5,7 +5,7 @@ import {createHash} from 'node:crypto';
 import {readFile,writeFile,rename,mkdir,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 
-export const VERSION='1.1.1';
+export const VERSION='1.1.2';
 export const BASE='https://api.nhplug.com:8443';
 export const MASTER_URL='https://www.nhplug.com/instruments/m_new_stock.mst';
 export const MIN=60000,DAY=86400000;
@@ -112,9 +112,12 @@ export function normalizeRealized(rows,date,names,master,rates,orderHints={}){
 }
 /* 주식잔고조회 → 보유 행 + 요약 */
 export function normalizeBalance(summary,rows,names){
- const pos=[],seen=new Set(),skip={code:0,qty:0}; // 1.1.1: 빠진 행 이유 개수(종목코드 못 읽음 · 통합잔고수량 0/없음) — 로그 진단용
+ const pos=[],seen=new Set(),skip={code:0,qty:0,valNoQty:0}; // 1.1.1: 빠진 행 이유 개수(종목코드 못 읽음 · 수량 0/없음) — 로그 진단용 · 1.1.2: 평가액>0 인데 수량 0
+ const pos0=x=>{const d=dec(x);return d&&d!=='0'&&!d.startsWith('-')?d:null;};
  for(const r of rows){if(!r||typeof r!=='object')throw new NamuhError('NAMUH_SCHEMA_CHANGED','잔고 행');const sym=code(r.iem_cd);if(!sym){skip.code++;continue;}
-  const q=dec(r.itg_bnc_qty)||'0';if(q==='0'||q.startsWith('-')){skip.qty++;continue;}
+  /* 1.1.2: 보유 수량 = 잔량수량(rsdl_qty)>0 이면 그것(당일 매수·미결제 포함, 12/30 실제 --diag), 아니면 통합잔고수량(itg_bnc_qty)>0.
+     미결제수량(ny_stl_qty)은 안 씀 — 오늘 사서 다 판 종목도 양수로 옴 */
+  const q=pos0(r.rsdl_qty)||pos0(r.itg_bnc_qty);if(!q){skip.qty++;if(pos0(r.eal_amt))skip.valNoQty++;continue;}
   if(seen.has(sym)){/* 같은 종목 여러 잔고유형(신용 등) → 수량·평가 합침, 평균가는 매입금액 가중 */const p=pos.find(x=>x.symbol===sym);const tq=Number(p.quantity)+Number(q);
    const avg=(Number(p.averagePrice||0)*Number(p.quantity)+Number(dec(r.phs_pr)||0)*Number(q))/tq;p.quantity=add(p.quantity,q);p.averagePrice=dec(avg.toFixed(4));p.reportedValue=add(p.reportedValue||'0',dec(r.eal_amt)||'0');p.reportedPnl=add(p.reportedPnl||'0',dec(r.eal_pls_amt)||'0');continue;}
   seen.add(sym);pos.push({symbol:sym,name:names.get(sym)||txt(r.iem_nm)||sym,currency:'KRW',quantity:q,averagePrice:dec(r.phs_pr),currentPrice:dec(r.now_pr),reportedValue:dec(r.eal_amt),reportedPnl:dec(r.eal_pls_amt)});}
