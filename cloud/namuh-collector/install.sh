@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 나무증권 클라우드 수집기 설치/업데이트 (Ubuntu 22.04/24.04, AWS Lightsail) — 매매일지 v173 '국내 주식'
+# 나무증권 클라우드 수집기 설치/업데이트 (Ubuntu 22.04/24.04, AWS Lightsail) — 매매일지 v173 '국내 주식' · 수집기 1.0.3
 #   curl -fsSL https://raw.githubusercontent.com/stopfirst/trade-log/main/cloud/namuh-collector/install.sh | sudo bash
 # 다시 실행하면 코드만 업데이트합니다(.env·토큰 캐시는 절대 덮어쓰지 않음).
 # 옵션: NHC_REF=<커밋 또는 브랜치> (기본 main)
@@ -82,5 +82,5 @@ else
   sleep 3
   systemctl --no-pager --lines=0 status "$SVC" | head -n 3 || true
   echo
-  echo "업데이트 완료 · 로그 보기: sudo journalctl -u namuh-collector -n 30 --no-pager"
+  echo "업데이트 완료(수집기 $(node -p "require('$DIR/package.json').version" 2>/dev/null || echo ?)) · 로그 보기: sudo journalctl -u namuh-collector -n 30 --no-pager"
 fi

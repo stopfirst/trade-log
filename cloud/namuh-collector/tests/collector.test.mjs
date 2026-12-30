@@ -108,7 +108,7 @@ test('1.0.1 자산현황조회도 실패 → 수집은 계속 · 계좌 금액 �
  assert.equal(r.lines.filter(l=>/자산현황 조회 실패/.test(l)).length,1);});
 
 test('1.0.2 토큰 거부 판정: 401 · 400/403 IGW 토큰 코드 · 토큰 무효/만료 메시지만(일반 400·IGW 유량 코드는 아님)',()=>{
- assert.equal(VERSION,'1.0.2');
+ assert.equal(VERSION,'1.0.3');
  assert.equal(tokenRejected(401,null,''),true);assert.equal(tokenRejected(400,'IGW40043',''),true);assert.equal(tokenRejected(400,'igw00002',''),true);assert.equal(tokenRejected(403,'IGW00001',''),true);
  assert.equal(tokenRejected(400,'IGW49999','접근 토큰이 만료되었습니다'),true);assert.equal(tokenRejected(400,null,'Invalid access token'),true);
  assert.equal(tokenRejected(400,'40001','계좌번호를 확인하세요.'),false);assert.equal(tokenRejected(400,'IGW00201','초당 거래건수를 초과하였습니다.'),false);assert.equal(tokenRejected(500,'IGW40043',''),false);assert.equal(tokenRejected(429,null,'token rate'),false);
@@ -163,3 +163,27 @@ test('1.0.2 NAMUH_ACCOUNT 맞는 계좌가 01·02 아닌 구분(예: 05·빈 값
  const r2=rig({env:{NAMUH_ACCOUNT:'39'},fail:{acct:A39,accounts:accts}});const out=(await r2.c.diag()).join('\n');
  assert.match(out,/acctinfo 계좌 4개/);assert.match(out,/#2 \*\*39 · acct_type 05 \(알 수 없음\) · 모양 #########39 \(11자리\) · prd_nm=CMA · 다른 칸 prd_nm  ← 선택/);assert.match(out,/#1 .*prd_nm=종합매매/);assert.match(out,/#3 \*\*21 · acct_type 03 \(모의투자\)/);assert.match(out,/#4 \*\* · acct_type \?/);
  assert.match(out,/nas_amt=1213369/);assert.ok(!out.includes(A39)&&!out.includes(ACCT));});
+
+/* 1.0.3: acctinfo 가 같은 계좌를 여러 행으로 줄 때(사용자 서버: **39 01 · **47 03 ×3 · **39 01) */
+const DUP5=[{acct_no:A39,acct_type:'01'},{acct_no:'20333333347',acct_type:'03'},{acct_no:'20333333347',acct_type:'03'},{acct_no:'20333333347',acct_type:'03'},{acct_no:A39,acct_type:'01'}];
+test('1.0.3 NAMUH_ACCOUNT=39 · 같은 번호 39(01) 2행 + 47(03) 중복 3행 → 39 선택 성공(PICK 오류 없음) · 계좌번호 로그 없음',async()=>{
+ const r=rig({env:{NAMUH_ACCOUNT:'39'},fail:{acct:A39,accounts:DUP5}});await r.c.tick();
+ assert.equal(r.sb.S.snaps.get('2026-12-28').account,accountHash(A39));assert.ok(r.lines.some(l=>/나무 계좌 \*\*39 사용 \(acct_type 01 · 끝자리\)/.test(l)));
+ assert.ok(!r.lines.some(l=>/NAMUH_ACCOUNT_PICK|운영 계좌 \d+개/.test(l)));assert.ok(!r.lines.join('\n').includes(A39));});
+test('1.0.3 NAMUH_ACCOUNT 비어 있음 · 같은 번호 중복 → 운영 계좌 1개로 셈(경고 없음) · 39 선택',async()=>{
+ const r=rig({fail:{acct:A39,accounts:DUP5}});await r.c.tick();assert.equal(r.sb.S.snaps.get('2026-12-28').account,accountHash(A39));
+ assert.ok(!r.lines.some(l=>/운영 계좌 \d+개/.test(l)));});
+test('1.0.3 끝자리 39 인 서로 다른 번호 2개(01) → 예전처럼 NAMUH_ACCOUNT_PICK',async()=>{
+ const r=rig({env:{NAMUH_ACCOUNT:'39'},fail:{acct:A39,accounts:[{acct_no:A39,acct_type:'01'},{acct_no:'20444444439',acct_type:'01'},{acct_no:A39,acct_type:'01'}]}});
+ await assert.rejects(r.c.tick(),e=>/NAMUH_ACCOUNT_PICK/.test(e.code||e.message)&&/계좌 2개/.test(e.detail||e.message));});
+test('1.0.3 NAMUH_ACCOUNT=47 · 모의투자(03) 같은 번호 3행 → 중복 무시해도 NAMUH_ACCOUNT_TYPE',async()=>{
+ const r=rig({env:{NAMUH_ACCOUNT:'47'},fail:{accounts:DUP5}});await assert.rejects(r.c.tick(),/NAMUH_ACCOUNT_TYPE/);});
+test('1.0.3 --diag: 중복 행 (같은 번호 중복) · 첫 39 행 ← 선택 · 선택 줄 · 잔고조회 rsp_cd · 계좌번호 없음',async()=>{
+ const r=rig({env:{NAMUH_ACCOUNT:'39'},fail:{acct:A39,accounts:DUP5}});const out=(await r.c.diag()).join('\n');
+ assert.match(out,/acctinfo 계좌 5개/);
+ assert.match(out,/#1 \*\*39 · acct_type 01 \(운영 일반\) · 모양 #########39 \(11자리\)  ← 선택\n/);
+ assert.match(out,/#2 \*\*47 · acct_type 03 \(모의투자\) · 모양 #########47 \(11자리\)\n/);
+ assert.match(out,/#3 \*\*47 · acct_type 03 \(모의투자\) · 모양 #########47 \(11자리\) \(같은 번호 중복\)\n/);
+ assert.match(out,/#4 \*\*47 .* \(같은 번호 중복\)\n/);assert.match(out,/#5 \*\*39 · acct_type 01 \(운영 일반\) · 모양 #########39 \(11자리\) \(같은 번호 중복\)\n/);
+ assert.match(out,/선택: \*\*39 \(acct_type 01 운영 일반 · 끝자리\)/);assert.match(out,/잔고조회 \(\/krstock\/inquiry\/v1\/balance\) · rsp_cd 00000/);
+ assert.ok(!out.includes(A39)&&!out.includes('20333333347'));assert.equal(r.sb.S.pushes,0);});

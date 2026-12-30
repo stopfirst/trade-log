@@ -1,4 +1,4 @@
-// 나무증권 클라우드 수집기 1.0.2 (매매일지 v173 '국내 주식' 일지). Lightsail 에서 systemd 로 돌며
+// 나무증권 클라우드 수집기 1.0.3 (매매일지 v173 '국내 주식' 일지). Lightsail 에서 systemd 로 돌며
 // 나무 Open API 조회 전용 경로(주문체결 조회·잔고·기간손익 상세·계좌 목록)만 읽어 Supabase nh_push RPC 로 올립니다.
 // 주문·정정·취소 API 는 코드에 없음(namuh.mjs READ_PATHS 허용 목록). 앱키·시크릿은 이 서버 .env 에만.
 // Supabase 쪽은 publishable(anon) 키 + 수집기 토큰(kwc_… 형식, 앱 '국내 주식' 일지 설정에서 만듦)만. service_role 키는 거부.
@@ -67,7 +67,7 @@ export class Collector{
  async account(){if(this.acct&&this.now()-this.acctAt<6*3600000)return this.acct;const a=await this.api.account(this.cfg.account);
   if(!this.pickLogged){this.pickLogged=true;this.log(a.note?'WARN':'INFO',`나무 계좌 **${a.picked} 사용 (acct_type ${a.type||'빈 값'} · ${a.how}${a.note?' · '+a.note:''})`);}
   /* 1.0.2: 운영 계좌가 여럿인데 NAMUH_ACCOUNT 가 비었으면 한 번만 경고(끝 2자리만) */
-  if(!this.cfg.account&&a.count>1&&!this.multiWarned){this.multiWarned=true;this.log('WARN',`나무 운영 계좌 ${a.count}개(${a.list.filter(x=>x.type==='01'||x.type==='02').map(x=>'**'+x.tail+' '+x.type).join(', ')}) · NAMUH_ACCOUNT 비어 있어 **${a.picked}(${a.type}) 사용 · 다른 계좌면 .env 에 NAMUH_ACCOUNT=끝자리 넣고 재시작`);}
+  if(!this.cfg.account&&a.count>1&&!this.multiWarned){this.multiWarned=true;this.log('WARN',`나무 운영 계좌 ${a.count}개(${a.list.filter(x=>!x.dup&&(x.type==='01'||x.type==='02')).map(x=>'**'+x.tail+' '+x.type).join(', ')}) · NAMUH_ACCOUNT 비어 있어 **${a.picked}(${a.type}) 사용 · 다른 계좌면 .env 에 NAMUH_ACCOUNT=끝자리 넣고 재시작`);}
   if(this.acctHash&&this.acctHash!==accountHash(a.acct))throw new NamuhError('NAMUH_ACCOUNT_CHANGED');this.acct=a.acct;this.acctHash=accountHash(a.acct);this.acctAt=this.now();this.acctCount=a.count;return this.acct;}
  /* 종목 마스터: 하루 한 번(파일 캐시). 실패해도 수집은 계속(응답의 종목명 사용) */
  async loadMaster(){
@@ -140,7 +140,7 @@ export class Collector{
  async diag(){const out=[],TYPE={'01':'운영 일반','02':'운영 주문대리인','03':'모의투자'};
   out.push(`나무 수집기 v${VERSION} 진단 · 조회 전용 · NAMUH_ACCOUNT ${this.cfg.account?'끝자리 '+this.cfg.account.slice(-2)+' 지정':'비어 있음'}`);
   let a=null;try{a=await this.api.account(this.cfg.account);}catch(e){out.push('계좌 선택 실패 · '+(e.code||e.message)+(e.detail?' · '+e.detail:''));if(e.list)a={list:e.list,failed:true};else{const l=this.api.lastFail;if(l)out.push(`  ${l.path} HTTP ${l.http}${l.code?' '+l.code:''}${l.msg?' '+l.msg:''}`);return out;}}
-  out.push(`acctinfo 계좌 ${a.list.length}개:`);for(const [i,x] of a.list.entries())out.push(`  #${i+1} **${x.tail} · acct_type ${x.type||'?'} (${TYPE[x.type]||'알 수 없음'}) · 모양 ${x.shape||'-'} (${x.len}자리)${x.prod?' · '+x.prod:''}${x.keys&&x.keys.length?' · 다른 칸 '+x.keys.join(','):''}${!a.failed&&i===a.index?'  ← 선택':''}`);
+  out.push(`acctinfo 계좌 ${a.list.length}개:`);for(const [i,x] of a.list.entries())out.push(`  #${i+1} **${x.tail} · acct_type ${x.type||'?'} (${TYPE[x.type]||'알 수 없음'}) · 모양 ${x.shape||'-'} (${x.len}자리)${x.prod?' · '+x.prod:''}${x.keys&&x.keys.length?' · 다른 칸 '+x.keys.join(','):''}${x.dup?' (같은 번호 중복)':''}${!a.failed&&i===a.index?'  ← 선택':''}`);
   if(a.failed)return out;
   out.push(`선택: **${a.picked} (acct_type ${a.type||'빈 값'} ${TYPE[a.type]||''} · ${a.how})${a.note?' · '+a.note:''}`);this.acct=a.acct;this.acctHash=accountHash(a.acct);this.acctAt=this.now();
   const acct=a.acct,BAD_KEY=/(^|_)(act|acct|cust)(_|$)|^act|_no$|_nm$|name|_cd$|_dt$/i;
