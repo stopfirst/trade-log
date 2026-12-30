@@ -114,7 +114,7 @@ test('1.0.1 자산현황조회도 실패 → 수집은 계속 · 계좌 금액 �
  assert.equal(r.lines.filter(l=>/자산현황 조회 실패/.test(l)).length,1);});
 
 test('1.0.2 토큰 거부 판정: 401 · 400/403 IGW 토큰 코드 · 토큰 무효/만료 메시지만(일반 400·IGW 유량 코드는 아님)',()=>{
- assert.equal(VERSION,'1.1.1');
+ assert.equal(VERSION,'1.1.2');
  assert.equal(invalidWorthy(401,null),true);assert.equal(invalidWorthy(400,'IGW40043'),true);assert.equal(invalidWorthy(403,'igw40043'),true);assert.equal(invalidWorthy(400,'IGW00001'),false);assert.equal(invalidWorthy(429,'IGW42902'),false);assert.equal(invalidWorthy(500,'IGW40043'),false);
  assert.equal(tokenRejected(401,null,''),true);assert.equal(tokenRejected(400,'IGW40043',''),true);assert.equal(tokenRejected(400,'igw00002',''),true);assert.equal(tokenRejected(403,'IGW00001',''),true);
  assert.equal(tokenRejected(400,'IGW49999','접근 토큰이 만료되었습니다'),true);assert.equal(tokenRejected(400,null,'Invalid access token'),true);
@@ -340,10 +340,10 @@ const BR0=[{iem_nm:'삼성전자',iem_cd:'A005930',tp_cd_nm:'현금',itg_bnc_qty
 test('1.1.1 수집: Output_1 행이 있는데 보유 0 · tot_eal_amt>0 → WARN 한 줄(30분에 1번) · 이유 개수 · 계좌번호·종목 없음',async()=>{
  const r=rig({fail:{balRows:BR0}});const o=await r.c.tick();assert.equal(o.positions,0);
  const w=()=>r.lines.filter(l=>/잔고 행 \d+개인데 보유 0/.test(l));assert.equal(w().length,1);
- assert.match(w()[0],/WARN 잔고 행 1개인데 보유 0 — --diag 로 칸 확인 \(주식 평가 205,000원 · 종목코드 못 읽음 0 · 통합잔고수량 0\/없음 1\)$/);
+ assert.match(w()[0],/WARN 잔고 행 1개인데 보유 0 — --diag 로 칸 확인 \(주식 평가 205,000원 · 종목코드 못 읽음 0 · 잔량·통합잔고수량 0\/없음 1 · 그중 평가액 있음 1\)$/);
  assert.ok(!w()[0].includes('005930')&&!w()[0].includes('삼성')&&!w()[0].includes(ACCT));
  r.adv(10*60000);await r.c.tick();assert.equal(w().length,1,'30분 안엔 다시 안 씀');r.adv(21*60000);await r.c.tick();assert.equal(w().length,2,'30분 지나면 1줄 더');
- const r2=rig({fail:{balRows:[{...BR0[0],iem_cd:'KR7005930003',itg_bnc_qty:10}]}});await r2.c.tick();assert.ok(r2.lines.some(l=>/종목코드 못 읽음 1 · 통합잔고수량 0\/없음 0/.test(l)));
+ const r2=rig({fail:{balRows:[{...BR0[0],iem_cd:'KR7005930003',itg_bnc_qty:10}]}});await r2.c.tick();assert.ok(r2.lines.some(l=>/종목코드 못 읽음 1 · 잔량·통합잔고수량 0\/없음 0 · 그중 평가액 있음 0/.test(l)));
  const r3=rig();await r3.c.tick();assert.equal(r3.lines.filter(l=>/보유 0 —/.test(l)).length,0,'보유 있으면 안 씀');
  const r4=rig({fail:{emptyBalance:true}});await r4.c.tick();assert.equal(r4.lines.filter(l=>/보유 0 —/.test(l)).length,0,'주식 평가 0 이면 안 씀');noSecrets(r);});
 test('1.1.1 --diag 잔고조회: Output_1 행#n 칸 이름 목록 · qty/amt/pr 숫자 칸만 이름=값 · 종목코드는 모양만 · 종목명·계좌·코드 칸 없음',async()=>{
@@ -353,6 +353,32 @@ test('1.1.1 --diag 잔고조회: Output_1 행#n 칸 이름 목록 · qty/amt/pr 
  assert.match(out,/  행#1  itg_bnc_qty=0  ny_stl_qty=10  rsdl_qty=0  phs_pr=78300  now_pr=78300  eal_amt=783000\n  행#1  eal_pls_amt=0\n/);
  assert.match(out,/  행#2 칸 8개: iem_nm,iem_cd,itg_bnc_qty,bnc_qty,ord_psb_qty,act_no,acct_amt,phs_pr · 종목코드 모양 XX9999999999 \(못 읽음\)\n  행#2  bnc_qty=3  ord_psb_qty=3  phs_pr=40000\n/);
  for(const x of ['삼성','카카오','005930','035720',ACCT,'tp_cd_nm=','pft_rt=','wtm_rt='])assert.ok(!out.includes(x),x);noSecrets(r,out);});
-test('1.1.1 normalizeBalance: 수량 판정은 itg_bnc_qty 만(보조 칸 추측 안 함) · 빠진 이유 개수',()=>{
+test('1.1.1→1.1.2 normalizeBalance: 잔량·통합잔고수량 0 이면 빠짐(bnc_qty 같은 보조 칸 추측 안 함) · 빠진 이유 개수',()=>{
  const b=normalizeBalance({tot_eal_amt:783000},[...BR0,{iem_cd:'KR7005930003',itg_bnc_qty:5},{iem_cd:'035720',itg_bnc_qty:'',bnc_qty:3}],new Map());
- assert.equal(b.positions.length,0);assert.deepEqual(b.skip,{code:1,qty:2});assert.equal(b.rows,3);});
+ assert.equal(b.positions.length,0);assert.deepEqual(b.skip,{code:1,qty:2,valNoQty:1});assert.equal(b.rows,3);});
+
+/* ================= 1.1.2: 당일 매수 보유(미결제) — 12/30 12:41 실제 --diag 3행 그대로 ================= */
+const D1230=[
+ {iem_nm:'가종목',iem_cd:'111111',tp_cd_nm:'현금',itg_bnc_qty:0,ny_stl_qty:200,rsdl_qty:0,phs_pr:30743,now_pr:30050,eal_amt:0,eal_pls_amt:0,sll_amt:30350,sll_pls_amt:-78749,pft_rt:0,lon_byn_dt:'',xrn_dt:'',wtm_rt:0,lon_bnc_amt:0}, // 오늘 사서 다 판 종목
+ {iem_nm:'',iem_cd:'',tp_cd_nm:'',itg_bnc_qty:0,ny_stl_qty:-200,rsdl_qty:0,phs_pr:0,now_pr:0,eal_amt:0,eal_pls_amt:0,sll_amt:0,sll_pls_amt:0,pft_rt:0,lon_byn_dt:'',xrn_dt:'',wtm_rt:0,lon_bnc_amt:0}, // 미결제 조정행
+ {iem_nm:'나종목',iem_cd:'222222',tp_cd_nm:'현금',itg_bnc_qty:0,ny_stl_qty:100,rsdl_qty:100,phs_pr:77700,now_pr:78200,eal_amt:7820000,eal_pls_amt:50000,sll_amt:0,sll_pls_amt:0,pft_rt:0.64,lon_byn_dt:'',xrn_dt:'',wtm_rt:100,lon_bnc_amt:0}]; // 오늘 사서 보유(미결제)
+test('1.1.2 normalizeBalance: 실제 3행 → 보유 1개(잔량 rsdl_qty 100 · 평균 77700 · 평가 7,820,000 · 손익 50,000) · 다 판 종목·조정행 제외',()=>{
+ const b=normalizeBalance({tot_eal_amt:7820000},D1230,new Map());
+ assert.equal(b.positions.length,1);const p=b.positions[0];
+ assert.deepEqual({s:p.symbol,q:p.quantity,a:p.averagePrice,c:p.currentPrice,v:p.reportedValue,l:p.reportedPnl,n:p.name},{s:'222222',q:'100',a:'77700',c:'78200',v:'7820000',l:'50000',n:'나종목'});
+ assert.deepEqual(b.skip,{code:1,qty:1,valNoQty:0});
+ const sum=b.positions.reduce((t,x)=>t+Number(x.reportedValue),0);assert.equal(sum,7820000,'요약 tot_eal_amt 와 같음');});
+test('1.1.2 normalizeBalance 회귀: 결제된 보유(itg_bnc_qty>0, rsdl_qty 같거나 없음) 그대로 · 같은 종목 합산 · rsdl 우선',()=>{
+ const one=r=>normalizeBalance({},[r],new Map()).positions;
+ assert.equal(one({iem_cd:'035720',itg_bnc_qty:5,phs_pr:40000,eal_amt:205000})[0].quantity,'5','rsdl 없음');
+ assert.equal(one({iem_cd:'035720',itg_bnc_qty:5,rsdl_qty:5,phs_pr:40000})[0].quantity,'5','같음');
+ assert.equal(one({iem_cd:'035720',itg_bnc_qty:5,rsdl_qty:0,phs_pr:40000})[0].quantity,'5','rsdl 0 → itg');
+ assert.equal(one({iem_cd:'035720',itg_bnc_qty:5,rsdl_qty:'',phs_pr:40000})[0].quantity,'5','rsdl 빈칸 → itg');
+ assert.equal(one({iem_cd:'035720',itg_bnc_qty:10,rsdl_qty:7,phs_pr:40000})[0].quantity,'7','오늘 일부 매도 → 잔량');
+ assert.equal(one({iem_cd:'035720',itg_bnc_qty:0,rsdl_qty:-3,ny_stl_qty:3}).length,0,'음수·미결제만 → 제외');
+ const m=normalizeBalance({},[{iem_cd:'035720',tp_cd_nm:'현금',itg_bnc_qty:10,rsdl_qty:10,phs_pr:40000,eal_amt:410000,eal_pls_amt:10000},{iem_cd:'035720',tp_cd_nm:'신용',itg_bnc_qty:0,rsdl_qty:10,phs_pr:42000,eal_amt:410000,eal_pls_amt:-10000}],new Map()).positions;
+ assert.equal(m.length,1);assert.deepEqual([m[0].quantity,m[0].averagePrice,m[0].reportedValue,m[0].reportedPnl],['20','41000','820000','0']);});
+test('1.1.2 수집: 실제 3행 → 보유 1종목(tick.positions=1 → 로그 \'보유 1종목\') · 1.1.1 보유 0 WARN 안 뜸 · 스냅샷 positions 1개',async()=>{
+ const r=rig({fail:{balRows:D1230}});const o=await r.c.tick();assert.equal(o.positions,1);
+ assert.equal(r.lines.filter(l=>/보유 0 —/.test(l)).length,0);const sn=r.sb.S.snaps.get('2026-12-28');assert.ok(sn);assert.equal(sn.positions.length,1);
+ assert.deepEqual([sn.positions[0].symbol,sn.positions[0].quantity,sn.positions[0].averagePrice],['222222','100','77700']);noSecrets(r);});

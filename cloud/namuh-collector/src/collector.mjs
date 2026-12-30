@@ -125,7 +125,7 @@ export class Collector{
   /* 1.1.1: 주식 평가액(tot_eal_amt)은 있는데 보유 0 → 잔고 행을 못 읽은 것(필드명·당일 매수 수량 등). 30분에 1줄 */
   const sv=Number(out.summary.reportedSecuritiesValue);
   if(!out.positions.length&&sv>0&&(!this.zeroPosWarnAt||this.now()-this.zeroPosWarnAt>=30*MIN)){this.zeroPosWarnAt=this.now();
-   this.log('WARN',`잔고 행 ${b.rows.length}개인데 보유 0 — --diag 로 칸 확인 (주식 평가 ${Math.round(sv).toLocaleString('ko-KR')}원 · 종목코드 못 읽음 ${out.skip.code} · 통합잔고수량 0/없음 ${out.skip.qty})`);}
+   this.log('WARN',`잔고 행 ${b.rows.length}개인데 보유 0 — --diag 로 칸 확인 (주식 평가 ${Math.round(sv).toLocaleString('ko-KR')}원 · 종목코드 못 읽음 ${out.skip.code} · 잔량·통합잔고수량 0/없음 ${out.skip.qty} · 그중 평가액 있음 ${out.skip.valNoQty})`);}
   this.lastBalance={...out,at:this.now()};return out;}
  /* 1.0.1: 로그용 잔고 한 줄(금액만 · 계좌번호 없음) */
  balanceText(b){const s=b&&b.summary||{},v=accountTotal(s);const won=x=>Math.round(Number(x)).toLocaleString('ko-KR')+'원';const parts=[];
