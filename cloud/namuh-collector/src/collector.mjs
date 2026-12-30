@@ -1,9 +1,9 @@
-// 나무증권 클라우드 수집기 1.1.0 (매매일지 v173 '국내 주식' 일지). Lightsail 에서 systemd 로 돌며
+// 나무증권 클라우드 수집기 1.1.3 (매매일지 v173 '국내 주식' 일지). Lightsail 에서 systemd 로 돌며
 // 나무 Open API 조회 전용 경로(주문체결 조회·잔고·기간손익 상세·계좌 목록)만 읽어 Supabase nh_push RPC 로 올립니다.
 // 주문·정정·취소 API 는 코드에 없음(namuh.mjs READ_PATHS 허용 목록). 앱키·시크릿은 이 서버 .env 에만.
 // Supabase 쪽은 publishable(anon) 키 + 수집기 토큰(kwc_… 형식, 앱 '국내 주식' 일지 설정에서 만듦)만. service_role 키는 거부.
 // 1.1.0: 나무 접근 토큰은 chart-viewer Worker(NH_TOKEN_URL) 한 곳에서 받음(nhtoken.mjs). NH_TOKEN_URL·CF 서비스 토큰이 비면 '설정 필요' — 나무를 전혀 부르지 않음(자체 발급도 안 함).
-import {VERSION,MIN,DAY,MASTER_URL,NamuhClient,NamuhError,TokenStore,accountHash,checkDate,dec,ymd,kstDate,kstParts,parseMaster,normalizeOrder,normalizeRealized,normalizeBalance,accountTotal,fillSummary,taxRates,code} from './namuh.mjs';
+import {VERSION,MIN,DAY,MASTER_URL,NamuhClient,NamuhError,TokenStore,accountHash,checkDate,dec,ymd,kstDate,kstParts,parseMaster,normalizeOrder,normalizeRealized,normalizeBalance,accountTotal,fillSummary,taxRates,code,isStopRow,stopInfo,stopCandidates} from './namuh.mjs';
 import {TokenBroker,TOKEN_URL_RE} from './nhtoken.mjs';
 import {readFile,writeFile,mkdir,rename,rm} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -26,7 +26,7 @@ export function loadConfig(env){
  const int=(v,d,lo,hi)=>{const n=Number(v);return Number.isInteger(n)?Math.min(hi,Math.max(lo,n)):d;};
  return {url,key,token,appkey,appsecret,base,account:String(env.NAMUH_ACCOUNT||'').replace(/[^\d*]/g,'').replace(/\*+/g,'*').replace(/^\*$/,''),stateDir:String(env.NAMUH_STATE_DIR||'/var/lib/namuh-collector'),
   sessionSec:int(env.NH_SESSION_INTERVAL_SEC,60,30,600),offSec:int(env.NH_OFFHOURS_INTERVAL_SEC,900,300,3600),weekendSec:int(env.NH_WEEKEND_INTERVAL_SEC,1800,600,7200),
-  pricePushMin:int(env.NH_PRICE_PUSH_MIN,10,1,120),closeOff:env.NH_CLOSE_DISABLED==='1',rates:taxRates(env),...tokenConfig(env)};
+  pricePushMin:int(env.NH_PRICE_PUSH_MIN,10,1,120),closeOff:env.NH_CLOSE_DISABLED==='1',stopsOff:env.NH_STOPS_DISABLED==='1',rates:taxRates(env),...tokenConfig(env)};
 }
 /* 1.1.0: NH 토큰 Worker 설정. 셋 중 하나라도 비었거나 '여기에_붙여넣기'면 tokenReady=false(= 설정 필요, 나무 호출 없음). 모양이 틀리면 시작 오류 */
 export function tokenConfig(env){
@@ -106,6 +106,12 @@ export class Collector{
    if(old&&JSON.stringify(old)!==JSON.stringify(row)){/* 같은 주문번호 행이 둘(분할 체결 표시 등) → 수량 합·가격 가중 */const q=Number(old.reportedQuantity)+Number(row.reportedQuantity);
     if(q>0){old.reportedPrice=String(Math.round(((Number(old.reportedPrice||0)*Number(old.reportedQuantity))+(Number(row.reportedPrice||0)*Number(row.reportedQuantity)))/q*10000)/10000);old.reportedQuantity=String(q);}continue;}
    orders.set(row.key,row);}
+  /* 1.1.3: 전체(ost_cns_dit 0) 조회에서 스톱지정가 주문만 더함(위 체결 조회 '1' 에는 미체결 주문이 안 나옴) → 주문 행 stopPrice. 취소·거부(스톱 칸 없음)·이미 있는 주문번호는 안 더함. 실패해도 스냅샷은 계속 */
+  if(!this.cfg.stopsOff){try{const u=await this.api.pages('/krstock/inquiry/v1/dailyOrderExecution',{orr_dt:ymd(date),act_no:acct,orr_mkt_cd:'00',ost_cns_dit:'0'},'Output_0');this.stopErr=null;
+    for(const raw of u.rows){if(!isStopRow(raw))continue;const c=code(raw&&raw.iem_cd);if(c&&raw.iem_nm&&!this.names.has(c))this.names.set(c,String(raw.iem_nm).trim().slice(0,60));
+     const row=normalizeOrder(raw,date,this.names);if(!row||!row.stopPrice||orders.has(row.key))continue;if(row.market&&!hints[row.symbol])hints[row.symbol]=row.market;orders.set(row.key,row);}}
+   catch(e){const c=e.code||String(e.message).split(' ')[0];if(/AUTH|NHTOKEN|NH_TOKEN/.test(c))throw e;if(this.stopErr!==c){this.stopErr=c;this.log('WARN','주문 전체(스톱지정가) 조회 실패 · '+c+' · 체결 수집은 계속');}}}
+  if([...orders.values()].some(o=>o.stopPriceSource==='orr_pr'))warnings.push('스톱지정가 가격은 나무 주문가격(지정가)입니다 — 나무 주문체결 조회에 정지조건가 칸이 없습니다.');
   const p=await this.api.pages('/common/inquiry/v1/periodPnlDetail',{act_no:acct,bnc_tp_cd:'0',iqr_dit:'1',orr_dt:ymd(date),fc_sec_trd_nat_cd:'000',cur_cd:'KRW'},'Output_0');
   for(const r of p.rows){const c=code(r&&r.iem_cd);if(c&&r.iem_nm&&!this.names.has(c))this.names.set(c,String(r.iem_nm).trim().slice(0,60));}
   const realized=normalizeRealized(p.rows,date,this.names,master,this.cfg.rates,hints);warnings.push(...realized.warnings);delete realized.warnings;
@@ -155,7 +161,7 @@ export class Collector{
   if(!this.cfg.tokenReady)return this.idle(now,ph);
   this.broker.newCycle();this.api.lastFail=null;
   const bal=await this.balance();const out={phase:ph,dates:[],changed:0};
-  const s=await this.snapshot(today,{balance:bal});const r=await this.push(s);out.dates.push(today);if(r.changed)out.changed++;out.orders=s.orders.length;out.realized=s.realized.rows.length;out.positions=s.positions.length;out.balance=this.balanceText(bal);out.balanceChanged=out.balance!==this.lastBalanceText;this.lastBalanceText=out.balance;
+  const s=await this.snapshot(today,{balance:bal});const r=await this.push(s);out.dates.push(today);if(r.changed)out.changed++;out.orders=s.orders.length;out.stops=s.orders.filter(o=>Number(o.stopPrice)>0&&Number(o.remaining)>0).length;out.realized=s.realized.rows.length;out.positions=s.positions.length;out.balance=this.balanceText(bal);out.balanceChanged=out.balance!==this.lastBalanceText;this.lastBalanceText=out.balance;
   /* 어제: 5분마다(정정·늦은 손익 반영) */
   const y=kstDate(now-DAY);if(!this.yAt||now-this.yAt>=5*MIN){this.yAt=now;const sy=await this.snapshot(y,{balance:bal});if(sy.orders.length||sy.realized.rows.length||this.sent.has(y)){const ry=await this.push(sy);out.dates.push(y);if(ry.changed)out.changed++;}}
   await this.closeBalance();
@@ -195,6 +201,22 @@ export class Collector{
    catch(e){const l=this.api.lastFail;out.push(`${label} 실패 · ${e.code||e.message}${l?` · ${l.path} HTTP ${l.http}${l.code?' '+l.code:''}${l.msg?' '+l.msg:''}`:''}`);}};
   await show('잔고조회','/krstock/inquiry/v1/balance',{act_no:acct,bnc_bse_cd:'1',ltg_aot_dit_cd:'9',aet_bse:'1',qut_dit_cd:'UNT',aly_qut_cd:'2'},'Output_1',true);
   await show('자산현황조회','/krstock/inquiry/v1/assetStatus',{act_no:acct,eal_aly_cd:'2',aet_bse:'1',qut_dit_cd:'UNT',aly_qut_cd:'2'},'Output_1');
+  /* 1.1.3: 주문체결조회 오늘(한국 날짜) — 전체(0)·체결(1)·미체결(2) 행 수, 전체 행 요약(스톱 먼저, 20행까지). 종목명·계좌·주문번호 없음, 종목코드는 모양만 */
+  {const day=kstDate(this.now()),S=s=>String(s??'').trim().toUpperCase().replace(/[0-9]/g,'9').replace(/[A-Z]/g,'X').slice(0,14),T=(v,n=20)=>String(v??'').replace(/[\u0000-\u001f]/g,' ').trim().slice(0,n)||'-';
+   const N=v=>{const d=dec(v);if(d==null)return '-';if(d.replace(/^-/,'').length>=8&&acct.includes(d.replace(/^-/,'')))return '[가림]';return d;};
+   const SPEC=new Set(['itg_orr_no','orr_mkt_cd_nm','org_itg_orr_no','iem_cd','iem_nm','sby_dit_cd_nm','lon_dt','cfd_lon_cd','nmn_pr_tp_cd_nm','orr_cnd_dit_cd_nm','orr_qty','orr_pr','tot_cns_qty','cns_avg_uit_pr','cns_amt','cns_cnt','ny_cns_qty','can_qty','orr_mdi','orr_rjt_rsn_cd_nm','rmt_mkt_cd','sor_mkt_sli_yn']);
+   const cnt={};let all=null;
+   for(const k of ['0','1','2']){try{const p=await this.api.pages('/krstock/inquiry/v1/dailyOrderExecution',{orr_dt:ymd(day),act_no:acct,orr_mkt_cd:'00',ost_cns_dit:k},'Output_0');cnt[k]=p.rows.length+'행';if(k==='0')all=p.rows;}
+    catch(e){const l=this.api.lastFail;cnt[k]='실패 '+(e.code||e.message)+(l?` HTTP ${l.http}${l.code?' '+l.code:''}`:'');}}
+   out.push(`주문체결조회 ${day} (/krstock/inquiry/v1/dailyOrderExecution) · 전체(0) ${cnt['0']} · 체결(1) ${cnt['1']} · 미체결(2) ${cnt['2']}`);
+   if(all){const rows=all.filter(r=>r&&typeof r==='object');const ord=[...rows.filter(isStopRow),...rows.filter(r=>!isStopRow(r))];let stops=0;const src=new Set();
+    for(const [i,r] of ord.slice(0,20).entries()){
+     out.push(`  주문#${i+1} 호가유형 ${T(r.nmn_pr_tp_cd_nm)} · ${T(r.sby_dit_cd_nm)} · 주문 ${N(r.orr_qty)}주 @${N(r.orr_pr)} · 미체결 ${N(r.ny_cns_qty)} · 취소 ${N(r.can_qty)} · 체결 ${N(r.tot_cns_qty)} · 종목코드 ${'iem_cd' in r?S(r.iem_cd)||'빈 값':'없음'} · 주문시장 ${T(r.orr_mkt_cd_nm)}/${T(r.rmt_mkt_cd,3)}${r.orr_rjt_rsn_cd_nm&&String(r.orr_rjt_rsn_cd_nm).trim()?' · 거부 '+T(r.orr_rjt_rsn_cd_nm):''}`);
+     const cand=stopCandidates(r);if(cand.length)out.push(`  주문#${i+1}  정지조건가 후보 `+cand.map(([k,d])=>k.replace(/[^A-Za-z0-9_]/g,'').slice(0,40)+'='+N(d)).join('  '));
+     const extra=Object.keys(r).filter(k=>!SPEC.has(k)).map(k=>k.replace(/[^A-Za-z0-9_]/g,'').slice(0,40));if(extra.length)out.push(`  주문#${i+1}  명세 밖 칸: ${extra.slice(0,20).join(',')}`);
+     if(isStopRow(r)){const st=stopInfo(r);if(st&&Number(dec(r.ny_cns_qty))>0&&/매도/.test(String(r.sby_dit_cd_nm||''))){stops++;src.add(st.stopPriceSource);}}}
+    if(ord.length>20)out.push(`  … 주문 ${ord.length-20}개 더(생략)`);
+    out.push(stops?`→ 앱으로 보낼 미체결 스톱지정가 매도 ${stops}건 · 스톱 가격 출처 ${[...src].join(',')}${src.has('orr_pr')?'(주문가격 = 지정가)':''}`:`→ 미체결 스톱지정가 매도 없음${rows.some(isStopRow)?'(스톱 주문은 있으나 미체결 아님/매도 아님)':' — 효력 발생 전 스톱 주문이 이 조회에 안 나오는 것일 수 있음'}`);}}
   out.push(`NH 토큰 출처 ${this.broker.info().tokenSource??'-'} · 자체 발급 ${this.broker.selfIssued}번 · 요청 ${this.api.count}건`);return out;}
  /* 과거 채우기: 평일만, 오래된 날짜부터. 주문·실현 둘 다 없으면 안 올림(pushEmpty 면 올림) */
  async backfill(from,to,{pushEmpty=false,delayMs=1500,includeWeekends=false}={}){
@@ -248,7 +270,7 @@ async function main(){
   let wait=c.interval(phase(Date.now()))*1000;
   try{const r=await c.tick();failures=0;
    if(r.idle){/* 설정 필요: 경고는 tick 이 30분마다 */}
-   else if(r.changed||r.balanceChanged||c.ticks===1||c.ticks%60===0)log('INFO',`${r.dates.join('·')} · 주문 ${r.orders} · 실현 ${r.realized}종목 · 보유 ${r.positions}종목 · ${r.balance}${r.changed?' · 전송':' · 변경 없음'}`);}
+   else if(r.changed||r.balanceChanged||c.ticks===1||c.ticks%60===0)log('INFO',`${r.dates.join('·')} · 주문 ${r.orders}${r.stops?' · 스톱 '+r.stops:''} · 실현 ${r.realized}종목 · 보유 ${r.positions}종목 · ${r.balance}${r.changed?' · 전송':' · 변경 없음'}`);}
   catch(e){const code=e.code||String(e.message||'').split(' ')[0];failures++;c.lastError=code;
    const d=c.api.lastFail?` · ${c.api.lastFail.path} HTTP ${c.api.lastFail.http}${c.api.lastFail.code?' '+c.api.lastFail.code:''}${c.api.lastFail.msg?' '+c.api.lastFail.msg:''}`:'';
    wait=backoffFor(code,failures,e.retryAfterMs);log(failures>=3?'ERROR':'WARN',`수집 실패 ${code}${/^NH/.test(code)&&e.detail?' · '+e.detail:''}${HELP[code]?' · '+HELP[code]:''}${/^NH/.test(code)?'':d} · ${Math.round(wait/MIN)}분 뒤 다시`);
