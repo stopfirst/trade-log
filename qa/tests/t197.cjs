@@ -46,13 +46,15 @@ const init=(S)=>{const J=(t,s=200)=>new Response(typeof t==='string'?t:JSON.stri
   if(u.startsWith('https://api.hyperliquid.xyz'))return J('[]');
   return J('{"message":"nf"}',404);};};
 (async()=>{const S=await snaps();
- const browser=await chromium.launch({args:['--no-sandbox']});const R=global.__R={errors:[],csp:[],fix:S.fix};const base='http://127.0.0.1:'+srv.address().port+'/';
+ const browser=await chromium.launch({args:['--no-sandbox']});const R=global.__R={errors:[],csp:[],fix:S.fix};setTimeout(()=>{R.errors.push('watchdog 165s');console.log(JSON.stringify(R));process.exit(1);},165000).unref();const base='http://127.0.0.1:'+srv.address().port+'/';
  const open=async(key,q,mode,W=1440,ctx0)=>{const M=W<500;const ctx=ctx0||await browser.newContext({viewport:{width:W,height:900},isMobile:M,hasTouch:M,locale:'ko-KR',timezoneId:'Asia/Seoul'});
   if(!ctx0){await ctx.addInitScript(`sessionStorage.setItem('qa-mode',${JSON.stringify(mode)})`);await ctx.addInitScript(init,S);}const page=await ctx.newPage();
   page.on('pageerror',e=>R.errors.push(key+': '+e.message));page.on('console',m=>{if(/Content Security Policy/i.test(m.text()))R.csp.push(key+': '+m.text().slice(0,160));});
   await page.goto(base+q);await page.waitForFunction(()=>window.journalReady===true,null,{timeout:45000});return {ctx,page,E:(f,a)=>page.evaluate(f,a)};};
  const T='state.trades.find(x=>x.sync&&x.sync.source==="kiwoom"&&KJ.kind(x)==="holding")';
- const hold=async(E)=>{for(let i=0;i<300;i++){const id=await E(new Function('const t='+T+';return t?t.id:null;'));if(id)return id;await new Promise(r=>setTimeout(r,100));}return null;};
+ /* 보유 거래 id: 자동 받기·재구성이 끝나 2초 동안 같은 id 일 때(CI 에선 받기가 늦어 처음 잡은 id 가 바뀔 수 있음) */
+ const hold=async(E)=>{let last=null,same=0;for(let i=0;i<450;i++){const id=await E(new Function('const t='+T+';return t?t.id:null;'));if(id&&id===last){if(++same>=20)return id;}else{same=0;last=id;}await new Promise(r=>setTimeout(r,100));}
+  R.errors.push('hold: 보유 거래 없음 '+JSON.stringify(await E(()=>({n:state.trades.length,kinds:state.trades.map(t=>t.sync&&t.sync.journalKind),kwc:(($('kwcState')||{}).textContent||'').slice(0,80)}))));return last;};
  const detail=async(p,E,id)=>{await E(id=>{const d=document.getElementById('tradeDialog');if(d&&d.open)d.close();openTrade(id);},id);
   await p.waitForFunction(id=>{const b=document.querySelector('#v37Chart');if(!b||b.hidden||b.dataset.trade!==id||!b.querySelector('svg.v37-svg .v37-body'))return false;const t=state.trades.find(x=>x.id===id);
    try{return !!t&&v164Marks(t).length>0&&(!(window.V193&&V193.on)||!!b.querySelector('.v193-tm'));}catch{return false;}},id,{timeout:30000}).catch(e=>R.errors.push('detail wait: '+String(e.message).slice(0,80)));await p.waitForTimeout(1500);};
