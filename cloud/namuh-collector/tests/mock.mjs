@@ -52,7 +52,7 @@ export function server({now,fail={}}={}){
    return J({rsp_cd:'00000',rsp_msg:'조회가 완료되었습니다.',Output_0:{dca:500000,nxt_dd_dca:500000,nxt2_dd_dca:500000,nas_amt:500000,tot_aet_amt:500000,tot_byn_amt:0,tot_eal_amt:0,drn_pbl_amt:500000,lon_amt:0,rba:0}});}
   if(u.pathname==='/krstock/inquiry/v1/balance'&&fail.emptyBalance)return J({rsp_cd:'00310',rsp_msg:'조회할 내역이 없습니다.'});
   if(u.pathname==='/krstock/inquiry/v1/balance'){if(I.qut_dit_cd!=='UNT')return J({rsp_cd:'1',rsp_msg:'시세구분코드 항목을 입력하세요.'});
-   const rows=[{iem_nm:'카카오',iem_cd:'035720',itg_bnc_qty:5,phs_pr:40000,now_pr:41000,eal_amt:205000,eal_pls_amt:5000,pft_rt:2.5}];
+   const rows=fail.balRows||[{iem_nm:'카카오',iem_cd:'035720',itg_bnc_qty:5,phs_pr:40000,now_pr:41000,eal_amt:205000,eal_pls_amt:5000,pft_rt:2.5}]; // 1.1.1: fail.balRows = Output_1 행 바꾸기
    if(!cts)return J({rsp_cd:'00000',rsp_msg:'조회가 완료되었습니다.',Output_1:rows},200,{cts:'B2',cts_flag:'Y'});
    return J({rsp_cd:'00000',rsp_msg:'조회가 완료되었습니다.',Output_0:{dca:1000000,nxt_dd_dca:1000000,nxt2_dd_dca:1008369,nas_amt:1213369,tot_aet_amt:1213369,tot_byn_amt:200000,tot_eal_amt:205000,tot_eal_pls:5000,drn_pbl_amt:900000,lon_amt:0,rba:0,mgg_rt:'0.00000000',cfd_pdt_tp_nm:'일반',act_atv_tp_dtl_cd:'101'},Output_1:[]},200,{cts_flag:'N'});}
   return J({rsp_cd:'99999',rsp_msg:'mock: 없는 경로'},404);
@@ -64,14 +64,14 @@ export function server({now,fail={}}={}){
 /* 1.1.0: 목 chart-viewer Worker(GET /api/kr/nhtoken · POST /api/kr/nhtoken/invalid). workerHttp 와 같은 모양(wfetch) — 외부 연결 없음.
    w.mode: 'ok' | 403 | 400 | 500 | 'redirect' | 'net' | 'timeout' | 'cooldown' | 'rate' | 'probe' | 'token_busy'
    w.invalid: 'renew'(기본: 저장 토큰과 같으면 새로 발급 renewed:true, 다르면 renewed:false 저장 토큰) | 'still' | 'cooldown' | 'rate' | 403 | 400 | 'net'
-   w.ttlMs = 발급 토큰 수명(기본 24시간) */
+   w.ttlMs = 발급 토큰 수명(기본 24시간) · 1.1.1: w.ray = 403·400 의 cf-ray(기본 8f2c1a0b3d4e5f60-ICN, null 이면 없음) · w.body403/body400 = 그 응답 본문 */
 export const CF_ID='cfid0123456789abcdef.access',CF_SECRET='cfsecret_'+'S'.repeat(48);
-export function worker(nh,{now,mode='ok',invalid='renew',ttlMs=86400000,cooldownSec=420}={}){
- const st={mode,invalid,ttlMs,gets:0,invalids:[],headers:[],stored:null,urls:[]};
+export function worker(nh,{now,mode='ok',invalid='renew',ttlMs=86400000,cooldownSec=420,ray='8f2c1a0b3d4e5f60-ICN',body403,body400}={}){
+ const st={mode,invalid,ttlMs,ray,body403,body400,gets:0,invalids:[],headers:[],stored:null,urls:[]};
  const issue=()=>{const t=nh.mint();st.stored={token:t,issued_at:new Date(now()).toISOString(),expires_at:new Date(now()+st.ttlMs).toISOString()};return st.stored;};
  const R=(o,status=200)=>({status,text:JSON.stringify(o)});
  const err=m=>{if(m==='redirect')throw Object.assign(Error('worker redirect'),{kind:'redirect',status:302});if(m==='net')throw Object.assign(Error('worker net'),{kind:'net'});if(m==='timeout')throw Object.assign(Error('worker timeout'),{kind:'timeout'});
-  if(m===403)return R({error:'forbidden'},403);if(m===400)return R({error:'bad_request'},400);if(m===500)return R({error:'internal'},500);if(m===502)return {status:502,text:'<html>bad gateway</html>'};
+  if(m===403)return {status:403,text:st.body403??JSON.stringify({error:'forbidden'}),ray:st.ray};if(m===400)return {status:400,text:st.body400??JSON.stringify({error:'bad_request'}),ray:st.ray};if(m===500)return R({error:'internal'},500);if(m===502)return {status:502,text:'<html>bad gateway</html>'};
   if(m==='cooldown')return R({error:'token_cooldown',retry_after_sec:st.cooldownSec??cooldownSec},503);if(m==='rate'||m==='probe'||m==='token_busy')return R({error:m},503);return null;};
  const wfetch=async(url,init={})=>{st.urls.push(url);st.headers.push({...init.headers});
   if(init.headers['CF-Access-Client-Id']!==CF_ID||init.headers['CF-Access-Client-Secret']!==CF_SECRET)return R({error:'forbidden'},403);

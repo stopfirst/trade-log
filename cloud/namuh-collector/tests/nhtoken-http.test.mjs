@@ -24,3 +24,14 @@ test('workerHttp: 헤더 = CF 둘(+POST Content-Type·Length)·Host·Connection 
  srv.closeAllConnections?.();await new Promise(res=>srv.close(res));
  await assert.rejects(workerHttp(base+'/api/kr/nhtoken',{headers:H,tls,timeoutMs:2000}),e=>e.kind==='net');
 });
+
+test('1.1.1 workerHttp: 쿠키 저장·전송 없음(Set-Cookie 무시 · GET·GET·POST invalid 모두 Cookie 헤더 없음) · cf-ray 만 돌려줌',{skip:!cert&&'openssl 없음'},async()=>{
+ const seen=[];const srv=https.createServer(cert,(q,r)=>{seen.push(q.headers);q.resume();q.on('end',()=>{
+  r.writeHead(q.url.endsWith('/invalid')?403:200,{'content-type':'application/json','set-cookie':['CF_Authorization=abc.def.ghi; Path=/; Secure; HttpOnly','__cf_bm=zzz; Path=/'],'cf-ray':'8f2c1a0b3d4e5f60-ICN','x-other':'nope'});r.end('{"error":"forbidden"}');});});
+ await new Promise(res=>srv.listen(0,'127.0.0.1',res));const base=`https://127.0.0.1:${srv.address().port}`;const tls={ca:cert.cert};
+ const H={'CF-Access-Client-Id':'id.access','CF-Access-Client-Secret':'sec'};
+ const a=await workerHttp(base+'/api/kr/nhtoken',{headers:H,tls});const b=await workerHttp(base+'/api/kr/nhtoken',{headers:H,tls});
+ const p=await workerHttp(base+'/api/kr/nhtoken/invalid',{method:'POST',headers:{...H,'Content-Type':'application/json'},body:'{"token_hash":"x"}',tls});
+ assert.equal(seen.length,3);for(const h of seen){assert.ok(!('cookie' in h),JSON.stringify(h));assert.ok(!Object.keys(h).some(k=>/^(origin|sec-fetch-|referer)/.test(k)),JSON.stringify(h));}
+ for(const x of [a,b,p]){assert.deepEqual(Object.keys(x).sort(),['ray','status','text']);assert.equal(x.ray,'8f2c1a0b3d4e5f60-ICN');}assert.equal(p.status,403);
+ srv.closeAllConnections?.();await new Promise(res=>srv.close(res));});

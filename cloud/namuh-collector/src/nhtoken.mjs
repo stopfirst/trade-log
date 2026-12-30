@@ -1,10 +1,12 @@
-// 나무 접근 토큰 출처 1.1.0 — chart-viewer Worker(GET /api/kr/nhtoken) 한 곳에서만 받음 (계약: chart-viewer docs/NH_TOKEN.md, 2026-12-30).
+// 나무 접근 토큰 출처 1.1.1(1.1.0 부터) — chart-viewer Worker(GET /api/kr/nhtoken) 한 곳에서만 받음 (계약: chart-viewer docs/NH_TOKEN.md, 2026-12-30).
 // 이유: 같은 앱키(앱키당 유효 토큰 1개)를 Worker 와 수집기가 따로 발급하면 서로 무효화(IGW40043) → 장중 시세 끊김.
 // - 시작할 때 1번 GET, expires_at 5분 전에 1번 GET, 그 사이는 메모리(+ 600 파일 캐시) 재사용.
 // - NH 가 401, 또는 400/403 + IGW40043 일 때만 Worker 에 invalid 를 알림(그 토큰에 1번, 전체 1분에 1번). 429·네트워크·5xx 로는 안 부름.
 // - 예비 자체 발급: 평일 08:20–16:00 KST 금지(계약 08:30 + 장 전 자체 토큰 버리기 10분 여유), 그 밖 시간에 Worker 연결 실패·타임아웃·5xx(알려진 503 제외)일 때만, 10분에 1번.
 // - 토큰 값·해시는 로그·하트비트·Supabase 에 남기지 않음(mask/secrets).
 // - Worker 요청은 node:https 로 직접(헤더 = CF-Access-Client-Id/Secret 만, fetch 가 붙이는 Sec-Fetch-Mode 등 없음). 3xx 는 따라가지 않고 오류(redirect: 'error' 와 같음), 20초 타임아웃.
+//   쿠키 저장소 없음: 응답 Set-Cookie 는 버리고 요청에 Cookie 를 붙이지 않음(GET·POST invalid 모두).
+// - 1.1.1: Worker 400·401·403 이면 로그 한 줄에 응답 본문 앞 100자(개행 제거·32자+ 영숫자 가림)와 cf-ray 만 덧붙임.
 import {createHash} from 'node:crypto';
 import https from 'node:https';
 import {NamuhError,kstParts,MIN,invalidWorthy} from './namuh.mjs';
@@ -18,7 +20,12 @@ export function selfBlocked(ms){const p=kstParts(ms);if(p.wd==='Sat'||p.wd==='Su
 const hm=ms=>{if(!Number.isFinite(ms))return '?';const p=kstParts(ms);return `${p.date} ${String(Math.floor(p.hm/60)).padStart(2,'0')}:${String(p.hm%60).padStart(2,'0')} KST`;};
 const kerr=(kind,status)=>Object.assign(new Error('worker '+kind),{kind,status});
 
-/* Worker HTTP(S) 한 번. 반환 {status,text}. 실패 = 예외 {kind:'net'|'timeout'|'redirect'|'too_large'} */
+/* 1.1.1: 로그용 응답 본문 요약 — 제어문자·개행 → 공백, 토큰처럼 보이는 32자+ 영숫자(+_-./=) 덩어리 가림, 앞 100자 */
+export function bodyHint(text){let s=String(text??'').replace(/[\u0000-\u001f\u007f]+/g,' ').replace(/[A-Za-z0-9_\-+/=.]{32,}/g,'[가림]').replace(/\s+/g,' ').trim();
+ return s?s.slice(0,100):'(빈 본문)';}
+/* cf-ray 값만(모양 검사: 영숫자·하이픈 60자까지) */
+export const rayOf=v=>{const s=Array.isArray(v)?v[0]:v;return typeof s==='string'&&/^[A-Za-z0-9-]{1,60}$/.test(s.trim())?s.trim():null;};
+/* Worker HTTP(S) 한 번. 반환 {status,text,ray}(ray = cf-ray 헤더, 다른 응답 헤더·Set-Cookie 는 버림). 실패 = 예외 {kind:'net'|'timeout'|'redirect'|'too_large'} */
 export function workerHttp(url,{method='GET',headers={},body=null,timeoutMs=20000,tls={}}={}){
  return new Promise((resolve,reject)=>{let done=false;const fin=(f,v)=>{if(!done){done=true;clearTimeout(timer);f(v);}};
   let u;try{u=new URL(url);}catch{return reject(kerr('net'));}
@@ -26,7 +33,7 @@ export function workerHttp(url,{method='GET',headers={},body=null,timeoutMs=2000
   let req;try{req=https.request(u,{method,headers:h,...tls},res=>{const st=res.statusCode||0;
    if(st>=300&&st<400){res.resume();req.destroy();return fin(reject,kerr('redirect',st));}
    const chunks=[];let n=0;res.on('data',c=>{n+=c.length;if(n>65536){req.destroy();fin(reject,kerr('too_large',st));}else chunks.push(c);});
-   res.on('end',()=>fin(resolve,{status:st,text:Buffer.concat(chunks).toString('utf8')}));res.on('error',()=>fin(reject,kerr('net')));});}
+   res.on('end',()=>fin(resolve,{status:st,text:Buffer.concat(chunks).toString('utf8'),ray:rayOf(res.headers['cf-ray'])}));res.on('error',()=>fin(reject,kerr('net')));});}
   catch{return reject(kerr('net'));}
   const timer=setTimeout(()=>{req.destroy();fin(reject,kerr('timeout'));},timeoutMs);
   req.on('error',()=>fin(reject,kerr('net')));
@@ -63,14 +70,15 @@ export class TokenBroker{
  headers(json){const h={'CF-Access-Client-Id':this.cfId,'CF-Access-Client-Secret':this.cfSecret};if(json)h['Content-Type']='application/json';return h;}
  /* Worker 응답 → {ok,rec} 또는 {ok:false,code,fallback,retryAfterMs,msg} */
  parse(res,op){const st=res.status;let j=null;try{j=JSON.parse(res.text);}catch{}
+  const why=()=>` · 응답 본문: ${bodyHint(res.text)} · cf-ray: ${rayOf(res.ray)||'없음'}`; // 1.1.1: 400·401·403 원인 확인용(토큰·비밀은 bodyHint·mask 로 가림)
   if(st===200){const t=j&&j.access_token,exp=Date.parse(j&&j.expires_at);
    if(typeof t!=='string'||!t||t.length>8192||!/^[\x21-\x7e]+$/.test(t)||!Number.isFinite(exp))return {ok:false,code:'NHTOKEN_BAD_RESPONSE',fallback:false,status:st,msg:'Worker 200 인데 토큰·expires_at 모양이 아님'};
    return {ok:true,status:st,renewed:j.renewed===true,stillValid:j.still_valid===true,rec:{token:t,expiresAt:exp,issuedAt:typeof j.issued_at==='string'?j.issued_at.slice(0,40):null,source:'worker'}};}
   const err=j&&typeof j.error==='string'?j.error.replace(/[^a-z_]/g,'').slice(0,24):null;
   if(st===503&&err==='token_cooldown'){const n=Number(j.retry_after_sec);const sec=Number.isFinite(n)&&n>0?Math.min(n,3600):600;return {ok:false,code:'NHTOKEN_COOLDOWN',fallback:false,status:st,error:err,retryAfterMs:sec*1000,msg:`Worker 재발급 쿨다운 ${Math.round(sec)}초`};}
   if(st===503&&(err==='rate'||err==='probe'||err==='token_busy')||st===429)return {ok:false,code:'NHTOKEN_BUSY',fallback:false,status:st,error:err||'rate',retryAfterMs:MIN,msg:`Worker ${err||'rate'} → 1분 뒤 다시`};
-  if(st===403||st===401)return {ok:false,code:'NHTOKEN_FORBIDDEN',fallback:false,status:st,msg:`Worker HTTP ${st} — Cloudflare Access 서비스 토큰(NH_TOKEN_CF_CLIENT_ID/SECRET)·chart-viewer Service Auth 정책·Worker ALLOWED_NHTOKEN_CLIENT_ID 확인 · 자체 발급 안 함`};
-  if(st===400)return {ok:false,code:'NHTOKEN_BAD_REQUEST',fallback:false,status:st,msg:`Worker ${op} HTTP 400 — 요청 형식 오류(수집기 버그) · 자체 발급 안 함`};
+  if(st===403||st===401)return {ok:false,code:'NHTOKEN_FORBIDDEN',fallback:false,status:st,msg:`Worker HTTP ${st} — Cloudflare Access 서비스 토큰(NH_TOKEN_CF_CLIENT_ID/SECRET)·chart-viewer Service Auth 정책·Worker ALLOWED_NHTOKEN_CLIENT_ID 확인 · 자체 발급 안 함${why()}`};
+  if(st===400)return {ok:false,code:'NHTOKEN_BAD_REQUEST',fallback:false,status:st,msg:`Worker ${op} HTTP 400 — 요청 형식 오류(수집기 버그) · 자체 발급 안 함${why()}`};
   if(st>=500)return {ok:false,code:'NHTOKEN_UNREACHABLE',fallback:true,status:st,error:err,msg:`Worker HTTP ${st}${err?' '+err:''}`};
   return {ok:false,code:'NHTOKEN_BAD_RESPONSE',fallback:false,status:st,msg:`Worker ${op} HTTP ${st}`};}
  async call(op){const isInv=op==='invalid';const url=isInv?this.url+'/invalid':this.url;

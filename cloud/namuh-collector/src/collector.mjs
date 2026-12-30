@@ -122,6 +122,10 @@ export class Collector{
   if(!(accountTotal(out.summary)>0)){try{const a=await this.api.pages('/krstock/inquiry/v1/assetStatus',{act_no:acct,eal_aly_cd:'2',aet_bse:'1',qut_dit_cd:'UNT',aly_qut_cd:'2'},'Output_1');
     const o0=[a.last,a.first].map(x=>x&&x.data&&x.data.Output_0).find(x=>x&&typeof x==='object'&&!Array.isArray(x));out.summary=fillSummary(out.summary,o0);this.assetErr=null;}
    catch(e){const c=e.code||String(e.message).split(' ')[0];if(this.assetErr!==c){this.assetErr=c;this.log('WARN','자산현황 조회 실패(계좌 기준액 대체용) · '+c+' · 주문 수집은 계속');}}}
+  /* 1.1.1: 주식 평가액(tot_eal_amt)은 있는데 보유 0 → 잔고 행을 못 읽은 것(필드명·당일 매수 수량 등). 30분에 1줄 */
+  const sv=Number(out.summary.reportedSecuritiesValue);
+  if(!out.positions.length&&sv>0&&(!this.zeroPosWarnAt||this.now()-this.zeroPosWarnAt>=30*MIN)){this.zeroPosWarnAt=this.now();
+   this.log('WARN',`잔고 행 ${b.rows.length}개인데 보유 0 — --diag 로 칸 확인 (주식 평가 ${Math.round(sv).toLocaleString('ko-KR')}원 · 종목코드 못 읽음 ${out.skip.code} · 통합잔고수량 0/없음 ${out.skip.qty})`);}
   this.lastBalance={...out,at:this.now()};return out;}
  /* 1.0.1: 로그용 잔고 한 줄(금액만 · 계좌번호 없음) */
  balanceText(b){const s=b&&b.summary||{},v=accountTotal(s);const won=x=>Math.round(Number(x)).toLocaleString('ko-KR')+'원';const parts=[];
@@ -175,12 +179,21 @@ export class Collector{
   out.push(`선택: **${a.picked} (acct_type ${a.type||'빈 값'} ${TYPE[a.type]||''} · ${a.how})${a.note?' · '+a.note:''}`);this.acct=a.acct;this.acctHash=accountHash(a.acct);this.acctAt=this.now();
   const acct=a.acct,BAD_KEY=/(^|_)(act|acct|cust)(_|$)|^act|_no$|_nm$|name|_cd$|_dt$/i;
   const nums=o=>{const r=[];if(!o||typeof o!=='object'||Array.isArray(o))return r;for(const [k,v] of Object.entries(o)){if(BAD_KEY.test(k))continue;const d=dec(v);if(d==null)continue;if(d.replace(/^-/,'').length>=8&&acct.includes(d.replace(/^-/,'')))continue;r.push(`${k}=${d}`);}return r;};
-  const show=async(label,path,input,block)=>{try{const p=await this.api.pages(path,input,block);
+  /* 1.1.1: 잔고조회 Output_1 각 행 — 칸 이름 목록 + 이름에 qty·amt·pr 가 든 숫자 칸만 이름=값. 종목은 '행#n'·종목코드 모양만(값·이름·계좌·코드 칸 없음), 20행까지 */
+  const rowLines=rows=>{const S=s=>String(s??'').trim().toUpperCase().replace(/[0-9]/g,'9').replace(/[A-Z]/g,'X').slice(0,14);
+   for(const [i,r] of rows.slice(0,20).entries()){if(!r||typeof r!=='object'){out.push(`  행#${i+1} 객체 아님`);continue;}
+    const keys=Object.keys(r).map(k=>k.replace(/[^A-Za-z0-9_]/g,'').slice(0,40));
+    out.push(`  행#${i+1} 칸 ${keys.length}개: ${keys.join(',')} · 종목코드 모양 ${'iem_cd' in r?S(r.iem_cd)||'빈 값':'없음'} (${code(r.iem_cd)?'읽음':'못 읽음'})`);
+    const v=[];for(const [k,x] of Object.entries(r)){if(!/qty|amt|pr/i.test(k)||/^iem_/i.test(k)||BAD_KEY.test(k))continue;const d=dec(x);if(d==null)continue;if(d.replace(/^-/,'').length>=8&&acct.includes(d.replace(/^-/,'')))continue;v.push(`${k}=${d}`);}
+    for(let j=0;j<v.length;j+=6)out.push(`  행#${i+1}  `+v.slice(j,j+6).join('  '));}
+   if(rows.length>20)out.push(`  … 행 ${rows.length-20}개 더(생략)`);};
+  const show=async(label,path,input,block,rowsToo=false)=>{try{const p=await this.api.pages(path,input,block);
     const o0=[p.last,p.first].map(x=>x&&x.data&&x.data.Output_0).find(x=>x&&typeof x==='object'&&!Array.isArray(x));
     out.push(`${label} (${path}) · rsp_cd ${p.last&&p.last.code||'-'} · ${block} ${p.rows.length}행 · Output_0 ${o0?'있음':'없음'}`);
-    const n=nums(o0);for(let i=0;i<n.length;i+=6)out.push('  '+n.slice(i,i+6).join('  '));}
+    const n=nums(o0);for(let i=0;i<n.length;i+=6)out.push('  '+n.slice(i,i+6).join('  '));
+    if(rowsToo)rowLines(p.rows);}
    catch(e){const l=this.api.lastFail;out.push(`${label} 실패 · ${e.code||e.message}${l?` · ${l.path} HTTP ${l.http}${l.code?' '+l.code:''}${l.msg?' '+l.msg:''}`:''}`);}};
-  await show('잔고조회','/krstock/inquiry/v1/balance',{act_no:acct,bnc_bse_cd:'1',ltg_aot_dit_cd:'9',aet_bse:'1',qut_dit_cd:'UNT',aly_qut_cd:'2'},'Output_1');
+  await show('잔고조회','/krstock/inquiry/v1/balance',{act_no:acct,bnc_bse_cd:'1',ltg_aot_dit_cd:'9',aet_bse:'1',qut_dit_cd:'UNT',aly_qut_cd:'2'},'Output_1',true);
   await show('자산현황조회','/krstock/inquiry/v1/assetStatus',{act_no:acct,eal_aly_cd:'2',aet_bse:'1',qut_dit_cd:'UNT',aly_qut_cd:'2'},'Output_1');
   out.push(`NH 토큰 출처 ${this.broker.info().tokenSource??'-'} · 자체 발급 ${this.broker.selfIssued}번 · 요청 ${this.api.count}건`);return out;}
  /* 과거 채우기: 평일만, 오래된 날짜부터. 주문·실현 둘 다 없으면 안 올림(pushEmpty 면 올림) */
@@ -199,8 +212,9 @@ export class Collector{
 }
 
 const BACKOFF={NAMUH_AUTH_ERROR:[30*MIN,60*MIN],NAMUH_RATE_LIMIT:[2*MIN,15*MIN],NAMUH_NETWORK_ERROR:[MIN,10*MIN],NAMUH_UNAVAILABLE:[2*MIN,15*MIN],NAMUH_GATEWAY_ERROR:[5*MIN,30*MIN],
- SUPABASE_TOKEN_REJECTED:[10*MIN,30*MIN],NHTOKEN_FORBIDDEN:[5*MIN,30*MIN],NHTOKEN_REDIRECT:[5*MIN,30*MIN],NHTOKEN_BAD_REQUEST:[10*MIN,60*MIN],NHTOKEN_BAD_RESPONSE:[2*MIN,15*MIN],
+ SUPABASE_TOKEN_REJECTED:[10*MIN,30*MIN],NHTOKEN_FORBIDDEN:[5*MIN,5*MIN],NHTOKEN_REDIRECT:[5*MIN,30*MIN],NHTOKEN_BAD_REQUEST:[10*MIN,60*MIN],NHTOKEN_BAD_RESPONSE:[2*MIN,15*MIN],
  NHTOKEN_UNREACHABLE:[MIN,10*MIN],NHTOKEN_BUSY:[MIN,5*MIN],NHTOKEN_COOLDOWN:[MIN,15*MIN],NHTOKEN_STILL_VALID:[MIN,5*MIN],SUPABASE_SQL_NOT_INSTALLED:[10*MIN,30*MIN],NAMUH_ACCOUNT_CHANGED:[60*MIN,60*MIN],NAMUH_NO_ACCOUNT:[60*MIN,60*MIN],NAMUH_ACCOUNT_PICK:[60*MIN,60*MIN]};
+/* 1.1.1: NHTOKEN_FORBIDDEN(Worker 401·403)은 고정 5분 — Worker·Access 쪽 고치면 곧 붙도록(자체 발급 금지는 그대로) */
 export function backoffFor(code,failures,retryAfterMs){const [a,b]=BACKOFF[code]||[MIN,10*MIN];const w=Math.min(b,a*2**Math.max(0,failures-1));return Number.isFinite(retryAfterMs)&&retryAfterMs>0?Math.min(60*MIN,Math.max(w,retryAfterMs)):w;}
 export const HELP={NAMUH_AUTH_ERROR:'나무가 접근 토큰을 거부했습니다. 토큰은 Worker 가 관리합니다(무효 알림은 토큰당 1번·1분에 1번). 계속되면 Worker 쪽 나무 토큰 상태를 확인하세요.',
  NHTOKEN_FORBIDDEN:'Worker 가 수집기 요청을 거부(403)했습니다 — Cloudflare Zero Trust 서비스 토큰 namuh-collector 가 chart-viewer 앱 Service Auth 정책에 있는지, Worker 비밀 ALLOWED_NHTOKEN_CLIENT_ID 가 그 Client ID 인지, .env NH_TOKEN_CF_CLIENT_ID/SECRET 이 맞는지 확인하세요. 자체 발급은 하지 않습니다.',
