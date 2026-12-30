@@ -1773,7 +1773,7 @@ module.exports = {
     A.eq('F.nextE.stops', [['0000000010', '만료', '0', false, true, 'sync'], ['0000000021', '미체결', '100', true, false, null]]);
   } },
   /* v193: 국내 체결 시각(수집기 1.1.6 관측 창 > 추정, 직접 고치기) · 손익비 상자 시작 = 진입 마크 · 상자 호가 단위(KRX 2023 · 미국 $0.01 · HL 그대로) */
-  t197: { env: { QA_NOW: 'Wed 2026-12-30 4:00 PM KST (UTC+09:00)' }, check(A, o) {
+  t197: { env: { QA_NOW: '2026-12-30T16:00:00+09:00' }, check(A, o) {
     A.eq('errors', []); A.eq('csp', []);
     A.eq('fix', [['2026-12-30T10:40:37+09:00', '2026-12-30T10:41:38+09:00', '2026-12-30T10:41:38+09:00', 'collector_poll']]);
     for (const W of ['A1440', 'A390']) {
@@ -1797,7 +1797,7 @@ module.exports = {
     A.eq('F.ver', 'v193'); A.eq('F.on', false); A.eq('F.how', 'bar'); A.eq('F.kst', '10:14'); A.eq('F.tm', false); A.has('F.src', '추정'); A.eq('F.save', [70133.7, 69871.2, 70777.7]);
   } },
   /* v193us: 미국 주식 상세 차트 정규장만 강제(끔 기억 무시·스위치 없음) · '장외 체결' · 조기 폐장 13:00 · ?v193us=0 = v170 */
-  t198: { env: { QA_NOW: 'Wed 2026-12-02 12:00 PM KST (UTC+09:00)' }, check(A, o) {
+  t198: { env: { QA_NOW: '2026-12-02T12:00:00+09:00' }, check(A, o) {
     A.eq('errors', []);
     for (const W of ['w1440', 'w390']) { const O = o[W] || {};
       A.eq(W + '.ls', '0'); A.eq(W + '.dbg.on', true); A.eq(W + '.dbg.active', true); A.eq(W + '.dbg.mask', '0'.repeat(27) + '1'.repeat(13) + '0'.repeat(8)); A.eq(W + '.btn', null);
