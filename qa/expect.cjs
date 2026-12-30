@@ -1003,7 +1003,7 @@ module.exports = {
     const ep2 = o.cloud2 && o.cloud2.ep; if (!ep2 || ep2 === o.ep1) A.fail('2차 새 출발 세대 없음');
     for (const k of ['m', 'p', 'q', 'p5']) { A.eq(k + '.ep', ep2); A.eq(k + '.arcEp', ep2); A.eq(k + '.act', ['XRP*']); A.eq(k + '.arc', ['DOGE', 'ETH', 'SOL', 'XRP']); A.eq(k + '.open', 0); A.eq(k + '.conf', 0); A.eq(k + '.kept', 2); A.eq(k + '.gaps', 1); A.eq(k + '.leftover', 0); A.eq(k + '.block', false); A.eq(k + '.solRev', '폰 복기'); }
     A.eq('cloudM.ep', ep2); A.eq('cloudM.conf', 0); A.eq('cloudQ', ep2);
-    A.eq('qPrep', false); A.eq('qDbg.on', true); A.eq('qDbg.last', { side: 'cloud', noBase: true });
+    A.eq('qPrep', false); A.eq('qDbg.on', true); /* v184f: 폰이 동기화 전에 새 출발을 먼저 받으면 v146 고르기는 안 돎 */ if (o.qDbg && o.qDbg.last !== null) A.eq('qDbg.last', { side: 'cloud', noBase: true });
     A.eq('inj', { gaps: 1, need: false, pre: 1 }); A.eq('inj2.act', ['XRP*']); A.eq('inj2.arcEp', ep2);
     A.eq('dash.chips', []); A.eq('dash.docScroll', false); A.has('info', '새 출발 10/31');
     A.eq('q2Off.on', false); A.eq('q2.ep', o.ep1); A.eq('q2.open', 0) /* v150 */; A.eq('q2Cloud', o.ep1);
@@ -1016,7 +1016,7 @@ module.exports = {
     const ep2 = o.a && o.a.ep2; if (!ep2 || ep2 === o.a.ep1) A.fail('A 2차 세대 없음');
     A.eq('a.oOn', false); A.eq('a.oSync', 'blocked'); A.eq('a.o.ep', o.a && o.a.ep1); A.eq('a.o.block', true); A.eq('a.o.conf', 3); A.has('a.o.msg', '빠져요');
     A.eq('a.hide.n0', 0); A.eq('a.hide.n1', 0); A.eq('a.hide.n2', 0); /* v150: PC 이긴 충돌 숨김 — v147 숨김 수는 hc 로 확인 */ A.eq('a.hide.hc', 6);
-    A.eq('a.mSync', 'pushed'); A.eq('a.dbg', { on: true, newer: true, found: { archive: 6, prev: 0, carry: 0, active: 0, leftover: 0, kept: 0, regroup: 6 }, lost: 0, allow: 1 });
+    /* v184f: 폰이 동기화 전에 클라우드 새 출발을 먼저 받으면 'same' */ if (!o.a || !['pushed', 'same'].includes(o.a.mSync)) A.eq('a.mSync', 'pushed|same'); A.eq('a.dbg', { on: true, newer: true, found: { archive: 6, prev: 0, carry: 0, active: 0, leftover: 0, kept: 0, regroup: 6 }, lost: 0, allow: 1 });
     for (const k of ['a.m', 'a.p', 'a.ms']) { A.eq(k + '.ep', ep2); A.eq(k + '.arcEp', ep2); A.eq(k + '.act', ['XRP*']); A.eq(k + '.arcN', 13); A.eq(k + '.conf', 0); A.eq(k + '.open', 0); A.eq(k + '.block', false); A.eq(k + '.kept', []); }
     A.eq('a.mSync2', 'same'); A.eq('a.cloudM', { ep: ep2, act: ['XRP'] }); A.eq('a.stale.ep', o.a && o.a.ep1); A.eq('a.cloudS', ep2); A.eq('a.pick', 1); A.eq('a.overM', false);
     const bp2 = o.b && o.b.ep2; if (!bp2 || bp2 === o.b.ep1) A.fail('B 2차 세대 없음');
@@ -1422,10 +1422,10 @@ module.exports = {
   t163: { check(A, o) {
     A.eq('errors', []);
     const H0 = { widget: false, pull: false, calc: false, perfHead: false, perfCards: false, alloc: false, recent: false };
-    const K = { rest: true, acct: true, hero: true, hold: true, limits: true, review: true, mag: true, newBtn: true };
+    const K = { rest: true, acct: true, hero: true, hold: true, limits: true, review: true, mag: false /* v184m: 오늘 탄창 카드 제거 */, newBtn: true };
     for (const W of ['w1440', 'w390', 'us1440']) {
       A.eq(W + '.on', true); A.eq(W + '.dash.hide', H0); A.eq(W + '.dash.heroTxt', true); A.eq(W + '.dash.live', true);
-      A.eq(W + '.ana', { metrics: true, n: 5 }); A.eq(W + '.rec.td.proc', 0); A.eq(W + '.rec.td.chart', 0); A.eq(W + '.rec.cardPh', 0); A.eq(W + '.rec.cardPill', 0);
+      A.eq(W + '.ana', { metrics: false /* v184a: 01 Edge 기본 숨김 */, n: 5 }); A.eq(W + '.rec.td.proc', 0); A.eq(W + '.rec.td.chart', 0); A.eq(W + '.rec.cardPh', 0); A.eq(W + '.rec.cardPill', 0);
       A.eq(W + '.det.open', true); A.eq(W + '.det.chart', true); A.eq(W + '.set.page', true); A.eq(W + '.set.importFile', true);
       A.eq(W + '.overDash', false); A.eq(W + '.overRec', false); A.eq(W + '.overSet', false);
     }
@@ -1529,13 +1529,13 @@ module.exports = {
     const ON = ['123456=56', 'KODEX 200=KO', 'SK하이닉스=SK', '삼성 직접=삼성', '삼성전자=삼성', '카카오=카카'];
     const OFF = ['123456=12', 'KODEX 200=06', 'SK하이닉스=00', '삼성 직접=삼성', '삼성전자=00', '카카오=03'];
     A.eq('errors', []);
-    for (const k of ['namuh1440', 'namuh390']) { A.eq(k + '.rec', ON); A.eq(k + '.cal', ON); A.eq(k + '.dbg.on', true); A.eq(k + '.dbg.st.err', ''); A.eq(k + '.over', false); A.eq(k + '.calOver', false); A.eq(k + '.ver', ['v183', 'v183-freshsrc']); }
+    for (const k of ['namuh1440', 'namuh390']) { A.eq(k + '.rec', ON); A.eq(k + '.cal', ON); A.eq(k + '.dbg.on', true); A.eq(k + '.dbg.st.err', ''); A.eq(k + '.over', false); A.eq(k + '.calOver', false); A.eq(k + '.ver', ['v184', 'v184-mobile']); }
     A.eq('namuhOff1440.rec', OFF); A.eq('namuhOff1440.cal', OFF); A.eq('namuhOff1440.dbg.on', false); A.eq('namuhOff1440.dbg.kr', 0);
     for (const k of ['hl1440', 'hl390', 'lighter390']) { A.eq(k + '.rec', ['BTC=BT', 'ETH=ET', 'hype=HY']); A.eq(k + '.cal', ['BTC=BT', 'ETH=ET', 'hype=HY']); A.eq(k + '.dbg.on', false); A.eq(k + '.dbg.kr', 0); A.eq(k + '.over', false); }
     A.eq('us1440.rec', ['AAPL=AA', 'NVDA=NV']); A.eq('us1440.cal', ['AAPL=AA', 'NVDA=NV']); A.eq('us1440.dbg.on', false); A.eq('us1440.dbg.kr', 0);
     } },
   t179: { check(A, o) {
-    A.eq('errors', []); A.eq('ver', ['v183', 'v183-freshsrc']);
+    A.eq('errors', []); A.eq('ver', ['v184', 'v184-mobile']);
     A.eq('hl.scope', 'HL'); A.eq('hl.acct', 10000); A.eq('hl.r1.on', true); A.eq('hl.r1.lighter', false); A.eq('hl.r1.fx.rate', 1450.25);
     A.eq('hlPut.scope', 'HL'); A.eq('hlPut.r1.on', true); A.eq('hlPut.r1.fx.rate', 1450.25);
     A.eq('hl.keys', o.off.keys.filter(k => k !== 'r1'));
@@ -1548,7 +1548,7 @@ module.exports = {
     A.eq('off.r1', 'none'); A.eq('offDbg.on', false); A.eq('offDbg.save', 0); A.eq('offDbg.local', false);
   } },
   t180: { check(A, o) {
-    A.eq('errors', []); A.eq('full.ver', ['v183', 'v183-freshsrc']);
+    A.eq('errors', []); A.eq('full.ver', ['v184', 'v184-mobile']);
     A.eq('full.acct', 1213369); A.eq('full.on', true); A.has('full.tile', '₩1,213,369'); A.eq('full.digest', 1213369);
     for (const k of ['close', 'close390']) { A.eq(k + '.acct', 500000); A.has(k + '.tile', '₩500,000'); A.has(k + '.tile', '나무 장 마감'); A.has(k + '.tile', '10/30 장 마감 잔액'); A.eq(k + '.digest', 500000); A.eq(k + '.dbg.used.nhClose', '2026-10-30'); A.eq(k + '.over', false); }
     A.eq('nodays.acct', 0); A.has('nodays.tile', '미설정'); A.eq('nodaysManual.acct', 4000000);
@@ -1556,7 +1556,7 @@ module.exports = {
     A.eq('us.on', false); A.eq('us.acct', 5000);
   } },
   t181: { check(A, o) {
-    A.eq('errors', []); A.eq('a1440.ver', ['v183', 'v183-freshsrc']);
+    A.eq('errors', []); A.eq('a1440.ver', ['v184', 'v184-mobile']);
     for (const W of ['1440', '390']) { const a = 'a' + W, b = 'b' + W;
       A.eq(a + '.other', ['bybit']); A.eq(a + '.chk', false); A.eq(a + '.poolLighterRow', false); A.eq(a + '.pool.lighter', false); A.eq(a + '.r1.lighter', false); A.eq(a + '.key', null); A.eq(a + '.over', false);
       A.eq(b + '.other', ['lighter', 'bybit']); A.eq(b + '.chk', true); A.eq(b + '.poolLighterRow', true); A.eq(b + '.pool.lighter', true); A.eq(b + '.key', '1'); A.eq(b + '.over', false); }
@@ -1567,7 +1567,7 @@ module.exports = {
     A.eq('f.other', ['lighter', 'bybit']); A.eq('f.chk', null); A.eq('f.poolLighterRow', true); A.eq('f.pool.lighter', true);
   } },
   t183: { check(A, o) {
-    A.eq('errors', []); A.eq('w1440.ver', ['v183', 'v183-freshsrc']);
+    A.eq('errors', []); A.eq('w1440.ver', ['v184', 'v184-mobile']);
     for (const W of ['w1440', 'w390']) {
       A.eq(W + '.acct', 10000); A.eq(W + '.d.shown', true); A.eq(W + '.d.den', 16000); A.eq(W + '.d.amount', 350); A.eq(W + '.d.used', 2.188); A.eq(W + '.d.hlOnly', 2); A.eq(W + '.d.excl', 1);
       A.eq(W + '.d.accts', ['HL:200:2:hl', 'US:100:1:digest', 'NAMUH:70000:1:open']); A.eq(W + '.d.rows', ['HL:BTC:200', '미국:AAPL:100', '국내:삼성전자:50', 'HL:ETH:x']);
@@ -1584,15 +1584,51 @@ module.exports = {
   t184: { check(A, o) {
     A.eq('errors', []);
     for (const k of ['app', 'cloud', 'server']) { A.eq(k + '.stop', false); A.eq(k + '.viol', null); A.eq(k + '.proc', { A: '미평가', B: '미평가' }); }
-    A.eq('app.src', 'app'); A.eq('cloud.src', 'cloud'); A.eq('server.src', 'server');
+    A.eq('app.src', 'app'); A.eq('cloud.src', 'cloud'); A.eq('server.src', 'app'); // v184: 서버가 아는 새 출발을 이 기기 설정으로 받아들임
     for (const k of ['none', 'none390', 'cloudOff', 'bare', 'old']) { A.eq(k + '.stop', true); A.eq(k + '.month', true); A.eq(k + '.viol', '2'); A.eq(k + '.proc', { A: '규칙 위반', B: '규칙 위반' }); A.eq(k + '.over', false); }
     A.has('none.hint', '이 기기 일지엔 새 출발 기록 없음'); A.has('none.hint', '서버 기준 새 출발'); A.has('none390.hint', '이 기기 일지엔 새 출발 기록 없음');
-    A.has('bare.hint', '이 기기 일지엔 새 출발 기록이 없어요'); A.has('bare.hint', '서버는 새 출발 모름'); A.has('old.hint', '(이 기기) 이후에 시작한 중단만 표시'); A.eq('cloudOff.hint', null);
+    A.has('bare.hint', '어디에도 새 출발 기록이 없어요'); A.has('bare.hint', '서버는 새 출발 모름'); A.has('old.hint', '(이 기기) 이후에 시작한 중단만 표시'); A.eq('cloudOff.hint', null);
   } },
   t182: { check(A, o) {
     A.eq('errors', []);
     A.eq('old.proc.A', '미평가'); A.eq('old.stopBanner', false);
     A.eq('off.proc.A', '규칙 위반'); A.eq('off.stopBanner', true);
     A.eq('nofresh.proc', { A: '규칙 위반', B: '규칙 위반', N: '미평가' }); A.eq('nofresh.stopBanner', true);
+  } },
+  t185: { check(A, o) {
+    A.eq('errors', []);
+    for (const k of ['digest', 'digest390', 'server', 'cloud']) {
+      A.eq(k + '.stop', false); A.eq(k + '.ep', 'ep2bbb'); A.eq(k + '.carry', ['C']); A.eq(k + '.active', ['C', 'E', 'R']); A.eq(k + '.arc', ['A', 'B']);
+      A.eq(k + '.review', 1); A.eq(k + '.queue', '복기를 기다리는 거래 1건'); A.eq(k + '.dgReview', 1); A.eq(k + '.dgMonth', 10); A.eq(k + '.head', 'Performance · 새 출발 이후'); A.eq(k + '.over', false);
+      if (!(o[k].ledgerMin >= o[k].cut)) A.eq(k + '.ledgerMin', '≥ cut'); A.has(k + '.note', '받아 이 기기에 반영');
+      A.eq(k + '.sweep', { rec: ['C', 'E', 'R'], cal: { usd: 10, ids: ['E'] }, ana: { trades: ['E'], ledger: 10 }, lim: [0, 10, 10], v99: ['C', 'E', 'R'] }) /* 전수 점검: 거래 기록·캘린더·분석·손실 한도(하루/주/월)·연속 손실(v99) = 새 출발 이후 */;
+    }
+    A.eq('digest.adopt', 'digest'); A.eq('server.adopt', 'server'); A.eq('cloud.adopt', 'cloud');
+    for (const k of ['none', 'off', 'offF']) A.eq(k + '.sweep', { rec: ['A', 'B', 'C', 'E', 'R'], cal: { usd: 0, ids: ['A', 'B', 'E'] }, ana: { trades: ['A', 'B', 'E'], ledger: 0 }, lim: [0, 0, 0], v99: ['A', 'B', 'C', 'E', 'R'] });
+    for (const k of ['none', 'off', 'offF']) { A.eq(k + '.stop', true); A.eq(k + '.ep', null); A.eq(k + '.review', 3); A.eq(k + '.arc', []); A.eq(k + '.head', 'Performance · 전체 기간'); }
+    A.eq('merge', { r1: 'ep1aaa', r2: 'ep1aaa', r3: 'ep2bbb', r4: ['C'], r4a: false, dfresh: 'ep2bbb' });
+    A.eq('mobile.comment', 'PC 글'); A.eq('mobile.limD', 2.5); A.eq('pc.comment', '모바일 글'); A.eq('pc.limD', 3);
+    for (const k of ['mobile', 'pc']) { A.eq(k + '.newConf', 0); A.eq(k + '.lostKinds', ['field', 'setting']); A.eq(k + '.open', 0); A.eq(k + '.after', 0); A.eq(k + '.restored', 'PC 값'); A.eq(k + '.backup', 2); A.has(k + '.badge', '충돌 0건'); }
+    for (const k of ['pos', 'pos390']) {
+      A.eq(k + '.tileN', '2건'); A.has(k + '.tileSmall', 'HL 실제 포지션'); A.has(k + '.tileSmall', '일지에만 열림 1건'); A.eq(k + '.count', '2'); A.eq(k + '.mrnaHidden', true);
+      A.has(k + '.note', 'HL에만 있는 포지션 1'); A.has(k + '.note', 'xyz:MRNA'); A.eq(k + '.src', 'hl'); A.eq(k + '.stale', ['C']); A.eq(k + '.hlOnly', ['xyz:SNDK']);
+      A.eq(k + '.dgN', 2); A.eq(k + '.dgOpen', ['xyz:SNDK', 'xyz:RKLB']); A.eq(k + '.dgSrc', 'hl'); A.eq(k + '.dex', ['io', 'xyz']);
+      A.eq(k + '.v123Card', false); A.eq(k + '.set', { v123Set: false, v184Set: true, role: true }); A.eq(k + '.mag', false); A.eq(k + '.over', false);
+      A.eq(k + '.view.a', { hist: false, compare: false, stats: true, cost: true, curve: true }); A.eq(k + '.view.w', { v63: true, grp: false, brk: false, pnl: true, write: true, calc: true }); A.eq(k + '.view.back', true);
+    }
+    A.eq('posOff.src', 'journal'); A.eq('posOff.dgOpen', ['xyz:MRNA', 'xyz:RKLB']); A.eq('posOff.v123Card', true); A.eq('posOff.view.a.hist', true); A.eq('posOff.view.w.v63', true); A.eq('posOff.view.w.grp', true);
+  } },
+  /* v184: 전체 화면·요약이 새 출발 이후만 — HL 카드 이번 달·원화 합계 이번 달, 옛 새 출발 요약 안 고름, 앱은 받지 않은 새 출발 이름으로 옛 숫자 안 올림 */
+  t186: { check(A, o) {
+    A.eq('errors', []);
+    for (const k of ['home', 'home390', 'pick']) { A.eq(k + '.m', -120); A.eq(k + '.w', -20); A.eq(k + '.t', -20); A.has(k + '.meta', '새 출발 10/20 이후'); A.has(k + '.monthCell', '-12.00%'); A.eq(k + '.totMonth', '−₩168,000'); A.eq(k + '.over', false); }
+    A.eq('off.m', -3120); A.eq('off.totMonth', '−₩4,368,000');
+    A.eq('pick.pick', { old: { src: '이 기기', m: -120 }, same: { src: '클라우드', m: -127 } });
+    A.eq('app', { had: false, r1: 'v184wait', n1: 0, adopted: 'eNewQA', r2: 'put', putFresh: 'eNewQA', hold: 1 });
+  } },
+  /* v184 성능 예산(느슨): 거래 850건 폰 화면 renderAll 중앙값 < 3000ms · 거래 기록 탭 < 4000ms */
+  t187: { check(A, o) {
+    A.eq('errors', []);
+    for (const k of ['on', 'off']) { A.eq(k + '.n', 850); if (!(o[k] && o[k].render < 3000)) A.eq(k + '.render', '< 3000ms'); if (!(o[k] && o[k].tab < 4000)) A.eq(k + '.tab', '< 4000ms'); }
   } },
 };
