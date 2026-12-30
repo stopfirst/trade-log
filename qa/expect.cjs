@@ -1571,8 +1571,8 @@ module.exports = {
     for (const W of ['w1440', 'w390']) {
       A.eq(W + '.acct', 10000); A.eq(W + '.d.shown', true); A.eq(W + '.d.den', 16000); A.eq(W + '.d.amount', 350); A.eq(W + '.d.used', 2.188); A.eq(W + '.d.hlOnly', 2); A.eq(W + '.d.excl', 1);
       A.eq(W + '.d.accts', ['HL:200:2:hl', 'US:100:1:digest', 'NAMUH:70000:1:open']); A.eq(W + '.d.rows', ['HL:BTC:200', '미국:AAPL:100', '국내:삼성전자:50', 'HL:ETH:x']);
-      A.eq(W + '.d.big', '2.19% / 6%'); A.eq(W + '.d.amt', '합산 위험 $350.00'); A.has(W + '.d.hl', 'HL만: 2.00%'); A.eq(W + '.d.tick', '주의선 5%'); A.eq(W + '.d.badges', ['HL', '미국', '국내', 'HL']); A.eq(W + '.d.st.err', '');
-      A.has(W + '.basis', '1R 합산 기준과 같은 HL + 미국 + 국내 계좌 합 $16,000.00'); A.has(W + '.basis', '환율 1400.00원'); A.has(W + '.basis', '전부 스탑 시 6% 이내(주의선 5%)');
+      A.eq(W + '.d.big', '2.19% / 6%'); A.eq(W + '.d.amt', '합산 위험(USDC 환산) 350.00 USDC') /* v188: 계좌 원래 통화(USDC) · 원화 계좌가 섞여 환산 표시 */; A.has(W + '.d.hl', 'HL만: 2.00%'); A.eq(W + '.d.tick', '주의선 5%'); A.eq(W + '.d.badges', ['HL', '미국', '국내', 'HL']); A.eq(W + '.d.st.err', '');
+      A.has(W + '.basis', '1R 합산 기준과 같은 HL + 미국 + 국내 계좌 합 16,000.00 USDC (₩22,400,000) = Hyperliquid 10,000.00 USDC + 미국 주식 $5,000.00'); A.has(W + '.basis', '환율 1400.00원'); A.has(W + '.basis', '전부 스탑 시 6% 이내(주의선 5%)');
       A.eq(W + '.old', false); A.eq(W + '.vis', true); A.eq(W + '.open', { used: 2.188, combined: true, excl: 1 });
       A.eq(W + '.heat', { mode: 'hl', amount: 200, excl: 1, n: 2, rows: ['ETH:null:none', 'BTC:200:hl'] }); A.eq(W + '.over', false); A.eq(W + '.doc', false);
     }
@@ -1679,6 +1679,18 @@ module.exports = {
     A.eq('off.stop', { until: 1798664400000, srv: null, text: '12/31(목) 06:00 KST · 미국 12/30 16:00 ET' }); A.has('off.banner', '06:00 KST'); A.eq('off.digest.tz', 'America/New_York'); A.eq('off.digest.today', '2026-12-29');
     A.eq('hl.today', '2026-12-30'); A.eq('hl.on', false); A.has('hl.other', '12/31(목) 09:00 KST');
     A.has('home.hl', '새 출발 12/22 이후'); A.has('home.us', '오늘 12-30'); A.eq('home.ver', 'v188-home');
+  } },
+  t192: { env: { QA_NOW: '2026-12-30T14:05:00+09:00' }, check(A) {
+    A.eq('errors', []);
+    for (const k of ['nh1440', 'nh390']) { A.eq(k + '.ver', ['v188', 'v188-utcday']); A.eq(k + '.kind', 'holding'); A.eq(k + '.stop0', 77200); A.eq(k + '.stop', 77200); A.eq(k + '.ir', 50000); A.eq(k + '.src', 'kiwoom');
+      A.eq(k + '.v169', { px: 77200, orderId: '0000001002' }); A.eq(k + '.heat', [{ n: '삼현', stop: 77200, loss: 50000, excl: false }]);
+      A.eq(k + '.digest0', { amount: 50000, stop: 77200 }) /* 손절 채운 즉시 요약 저장(30초 제한 무관) */; A.eq(k + '.digestHeat', { amount: 50000, stop: 77200 }); }
+    A.eq('before.stop0', null); A.eq('before.find', null); A.eq('manual.r', { stop0: 76000, src: 'manual' });
+    A.eq('card.on', true); A.eq('card.mm.n', 3); A.eq('card.over', false);
+    A.has('card.akam', '스탑 $116.2'); A.has('card.akam', '· 스탑 시 손익 −$114.00'); A.has('card.akam', '≈ −₩159,600');
+    A.has('card.sndk', '스탑 88.25 USDC'); A.has('card.sndk', '스탑 시 손익 0.00 USDC'); A.has('card.own', '스탑 ₩77,200 −₩50,000');
+    A.has('card.hl', 'HL 계좌 10,279.50 USDC'); A.eq('card.accts', 'HL 0.00 USDC 1개 · 14:05 기준 미국 −$114.00 1개 · 14:05 기준 국내 −₩50,000 1개'); A.eq('card.amt', '합산 위험(원화 환산) ₩209,600');
+    A.has('card.basis', 'Hyperliquid 10,279.50 USDC'); A.has('card.basis', '미국 주식 $5,000.00');
   } },
   t190: { skipGeneric: ['err'], check(A) {
     A.eq('errors', []); A.eq('csp', []); A.eq('ver.app', 'v188'); A.eq('ver.on', true); A.eq('bad', []);
