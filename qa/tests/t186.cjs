@@ -22,7 +22,7 @@ const initHome=([mode,now,CUT])=>{const J=(t,s=200)=>new Response(typeof t==='st
   lim:[{label:'하루',limit:2,sum:-20,pct:-2,budget:20,hit:true}],open:[],openN:0,recent:[],gaps:0,review:0,ver:'v184',...(fresh?{fresh}:{})});}).toString()+';';
  const homeT=async(key,W,mode)=>{const ctx=await browser.newContext({viewport:{width:W,height:900},isMobile:W<500,hasTouch:W<500,locale:'ko-KR',timezoneId:'Asia/Seoul'});
   await ctx.addInitScript(mkSrc);await ctx.addInitScript(initHome,[mode,0,CUT]);const p=await ctx.newPage();p.on('pageerror',e=>R.errors.push(key+': '+e.message));
-  await p.goto(base+'home.html');await p.waitForTimeout(900);
+  await p.goto(base+'home.html?v200unit=0');await p.waitForTimeout(900);
   const o=await p.evaluate(()=>{const d=homeDebug();const hl=d.cards.find(c=>c.scope==='HL');const card=document.querySelector('.card[data-j="hyperliquid"]');const tot=document.getElementById('total');
    const cells=tot?[...tot.querySelectorAll('.cell')].map(c=>c.querySelector('b').textContent):[];
    return {ver:d.ver,m:hl&&hl.m,w:hl&&hl.w,t:hl&&hl.t,src:hl&&hl.src,meta:card?card.querySelector('.meta').textContent:'',monthCell:card?[...card.querySelectorAll('.cell')].map(c=>c.querySelector('i').textContent)[2]:'',

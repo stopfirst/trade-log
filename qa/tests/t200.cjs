@@ -154,7 +154,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
     heat:{v:1,mode:'journal',cur:'USD',amount:50,excl:1,n:2,at:now-120e3,rows:[{n:'MSFT',s:'long',stop:null,loss:null,src:'none',excl:true},{n:'NVDA',s:'long',stop:170,loss:50,src:'journal',excl:false}]}}));
    localStorage.setItem('tj-v174-sum:NAMUH',JSON.stringify({v:1,scope:'NAMUH',label:'국내 주식',cur:'KRW',tz:'Asia/Seoul',at:now-300e3,acct:20000000,today:kd,days:{},rd:{},lim:[],open:[{n:'삼현',s:'long',q:100,avg:72700,risk:55000}],openN:1,recent:[],
     heat:{v:1,mode:'journal',cur:'KRW',amount:55000,excl:0,n:1,at:now-300e3,rows:[{n:'삼현',s:'long',stop:72150,loss:55000,src:'journal',excl:false}]}}));});
-  const p=await ctx.newPage();p.on('pageerror',e=>rep.errors.push('home'+W+q+': '+e.message));await p.goto(base+'home.html'+q);await sleep(1500);
+  const p=await ctx.newPage();p.on('pageerror',e=>rep.errors.push('home'+W+q+': '+e.message));await p.goto(base+'home.html'+(q?q+'&':'?')+'v200unit=0') /* v200 ④ R 표시는 t205 */;await sleep(1500);
   const r=await p.evaluate(()=>{const h=$('heat');const vis=e=>!!e&&!e.hidden&&e.getClientRects().length>0;
    const card=j=>document.querySelector('a.card[data-j="'+j+'"]');const cells=j=>[...card(j).querySelectorAll('.cell')].map(c=>c.querySelector('i').textContent);
    const bh=[...document.querySelectorAll('.cell b')].map(b=>b.getClientRects().length);
