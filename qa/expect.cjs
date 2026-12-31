@@ -1550,7 +1550,7 @@ module.exports = {
   t180: { check(A, o) {
     A.eq('errors', []); A.eq('full.ver', ['v198', 'v198-simple']);
     A.eq('full.acct', 1213369); A.eq('full.on', true); A.has('full.tile', '₩1,213,369'); A.eq('full.digest', 1213369);
-    for (const k of ['close', 'close390']) { A.eq(k + '.acct', 500000); A.has(k + '.tile', '₩500,000'); A.has(k + '.tile', '나무 장 마감'); A.has(k + '.tile', '10/30 장 마감 잔액'); A.eq(k + '.digest', 500000); A.eq(k + '.dbg.used.nhClose', '2026-10-30'); A.eq(k + '.over', false); }
+    for (const k of ['close', 'close390']) { A.eq(k + '.acct', 500000); A.has(k + '.tile', '₩500,000'); A.has(k + '.tile', '나무 장 마감') /* v198 '10/30 장 마감 잔액' 출처 줄 숨김 */; A.eq(k + '.digest', 500000); A.eq(k + '.dbg.used.nhClose', '2026-10-30'); A.eq(k + '.over', false); }
     A.eq('nodays.acct', 0); A.has('nodays.tile', '미설정'); A.eq('nodaysManual.acct', 4000000);
     A.eq('off.on', false); A.has('off.tile', '미설정');
     A.eq('us.on', false); A.eq('us.acct', 5000);
