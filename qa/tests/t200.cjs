@@ -112,8 +112,14 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   const box=async()=>page.evaluate(()=>JSON.stringify((state.trades.find(t=>t.id==='oETH').chartNotes||[]).find(x=>x.kind==='rr')));
   const zr=await page.locator('#v37Chart [data-v43h="move"]').first().boundingBox();
   if(!zr){r.err='no box';await ctx.close();return r;}
-  await page.touchscreen.tap(zr.x+zr.width/2,zr.y+zr.height/2);await sleep(500);
   const cdp=await ctx.newCDPSession(page);const tp=(type,x,y)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y}]});
+  /* v201 ⑦: 폰은 [편집] 켠 뒤에만 상자 끌기 — 잠긴 채 몸통 끌기 = 그대로 */
+  const eb=page.locator('#v37Chart .v200-edit');r.edit=(await eb.count())>0&&await eb.first().isVisible();
+  if(r.edit){const bx0=JSON.parse(await box());{const x=zr.x+zr.width*0.5,y=zr.y+zr.height*0.5;await tp('touchStart',x,y);for(let i=1;i<=8;i++){await tp('touchMove',x,y+i*4);await sleep(30);}await tp('touchEnd',x,y+32);await sleep(700);}
+   const bx1=JSON.parse(await box());r.locked={moved:bx1.px!==bx0.px||bx1.sl!==bx0.sl};
+   await page.evaluate(()=>{window.scrollTo(0,0);for(const e of document.querySelectorAll('dialog[open],dialog[open] *'))if(e.scrollTop)e.scrollTop=0;});await sleep(200);
+   await eb.first().tap();await sleep(400);r.editOn=await page.evaluate(()=>!!(window.V200&&V200.edit));}
+  {const z=await page.locator('#v37Chart [data-v43h="move"]').first().boundingBox();await page.touchscreen.tap(z.x+z.width/2,z.y+z.height/2);await sleep(500);}
   const hs=await page.evaluate(()=>[...document.querySelectorAll('#v37Chart .v43-hh')].filter(e=>e.getClientRects().length).map(e=>{const b=e.getBoundingClientRect();return {k:e.getAttribute('data-v43h'),x:b.x+b.width/2,y:b.y+b.height/2};}));
   const h=hs.find(x=>x.k==='sl');const b0=JSON.parse(await box());
   const sc0=await page.evaluate(()=>{let s=0;for(const e of [document.scrollingElement,...document.querySelectorAll('dialog[open],dialog[open] *')])if(e&&e.scrollTop)s+=e.scrollTop;return s;});
@@ -135,9 +141,9 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
    r.recM=await page.evaluate(()=>{recordStatus='all';renderRecords();return new Promise(res=>setTimeout(()=>{const L=$('recordList').innerText;res({unit:/단위 보유|\d주 보유/.test(L),coin:/0\.1 BTC 보유/.test(L),chk:/계산 보류 · 체결 확인/.test(L)&&/체결 확인 필요/.test(L)});},500));});
    await page.evaluate(()=>window.scrollTo(0,400));await sleep(150);
    r.fab=await page.evaluate(()=>{const b=[...document.querySelectorAll('.header-right [data-action=new]')].find(x=>x.getClientRects().length);return {cls:document.documentElement.classList.contains('v195-scroll'),w:b?Math.round(b.getBoundingClientRect().width):null};});
-   await sleep(1300);r.fab.after=await page.evaluate(()=>{const b=[...document.querySelectorAll('.header-right [data-action=new]')].find(x=>x.getClientRects().length);return {cls:document.documentElement.classList.contains('v195-scroll'),w:Math.round(b.getBoundingClientRect().width)};});
+   await sleep(1300);r.fab.after=await page.evaluate(()=>{const b=[...document.querySelectorAll('.header-right [data-action=new]')].find(x=>x.getClientRects().length);return {cls:document.documentElement.classList.contains('v195-scroll'),w:b?Math.round(b.getBoundingClientRect().width):null};});
    await page.evaluate(()=>toast('긴 알림 문장 확인용 — 새 매매 버튼을 가리지 않아야 해요'));await sleep(300);
-   r.toast=await page.evaluate(()=>{const t=$('toast').getBoundingClientRect(),b=[...document.querySelectorAll('.header-right [data-action=new]')].find(x=>x.getClientRects().length).getBoundingClientRect();return t.bottom<=b.top+1;});
+   r.toast=await page.evaluate(()=>{const t=$('toast').getBoundingClientRect(),e=[...document.querySelectorAll('.header-right [data-action=new]')].find(x=>x.getClientRects().length)||document.querySelector('.v200-tab'),b=e.getBoundingClientRect();return t.bottom<=b.top+1;}) /* v201: 새 매매 버튼 없으면 하단 탭 위 */;
    await page.screenshot({path:path.join(outDir,'fab-390.png')});
    await page.evaluate(()=>{setPage('dashboard');renderAll();});await sleep(400);const mb=page.locator('.v153-more').first();if(await mb.count()){await mb.tap();await sleep(500);}
    r.sheetBybit=await page.evaluate(()=>[...document.querySelectorAll('[data-v161-j="bybit"]')].some(e=>e.getClientRects().length>0));}
