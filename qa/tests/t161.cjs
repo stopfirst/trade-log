@@ -48,7 +48,7 @@ const seed=async()=>{
 
 const over=()=>document.documentElement.scrollWidth>document.documentElement.clientWidth+1;
 const vis=el=>!!el&&el.getClientRects().length>0&&el.getBoundingClientRect().height>0;
-const SW=()=>[...document.querySelectorAll('.journal-switch button')].filter(b=>b.getClientRects().length&&b.getBoundingClientRect().height>0).map(b=>({j:b.dataset.journal,h:Math.round(b.getBoundingClientRect().height),p:b.getAttribute('aria-pressed')}));
+const SW=()=>{const t=document.querySelector('.v200-tab');if(t&&t.getClientRects().length)return [...t.querySelectorAll('button[data-v200t]')].filter(b=>!/^(\+|weekly)$/.test(b.dataset.v200t)).map(b=>({j:b.dataset.v200t,h:Math.round(b.getBoundingClientRect().height),p:String(b.classList.contains('on'))}));/* v201 ③ 폰 하단 탭 */return [...document.querySelectorAll('.journal-switch button')].filter(b=>b.getClientRects().length&&b.getBoundingClientRect().height>0).map(b=>({j:b.dataset.journal,h:Math.round(b.getBoundingClientRect().height),p:b.getAttribute('aria-pressed')}));}
 const TXT={records:'#recordList',calendar:'#page-calendar',analysis:'#page-analysis',weekly:'#page-weekly',settings:'#page-settings'};
 (async()=>{
  const browser=await chromium.launch({args:['--no-sandbox']});const base='http://127.0.0.1:'+srv.address().port+'/';const R={errors:[]};

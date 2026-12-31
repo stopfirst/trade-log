@@ -77,7 +77,7 @@ const look=()=>{const L=$('recordList'),cards=[...L.querySelectorAll('.record-de
   await page.evaluate(async()=>{await persist();setPage('records');recordStatus='all';renderRecords();});await page.waitForTimeout(600);
   r.a=await LK(page);
   if(W<500){await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));await page.waitForTimeout(1300);
-   r.fab=await page.evaluate(()=>{const b=$('v171Bar'),f=document.querySelector('.header-right [data-action=new]');if(!b||!f)return null;const x=b.getBoundingClientRect(),y=f.getBoundingClientRect(),nav=document.querySelector('.nav');const z=nav?nav.getBoundingClientRect():{top:1e9};
+   r.fab=await page.evaluate(()=>{const b=$('v171Bar'),f=document.querySelector('.header-right [data-action=new]');if(!b||!f)return null;const x=b.getBoundingClientRect(),y=f.getBoundingClientRect(),nav=document.querySelector('.v200-tab')&&document.querySelector('.v200-tab').getClientRects().length?document.querySelector('.v200-tab'):document.querySelector('.nav') /* v201 ③: 폰 아래는 하단 탭 */;const z=nav?nav.getBoundingClientRect():{top:1e9};
     const hit=(p,q)=>!(p.right<=q.left||q.right<=p.left||p.bottom<=q.top||q.bottom<=p.top);return {overlapFab:hit(x,y),overlapNav:x.bottom>z.top+0.5,visible:x.top>=0&&x.bottom<=innerHeight};});
    await page.screenshot({path:path.join(outDir,`${j}-${W}${q?'-off':''}-bottom.png`)});}
   await page.screenshot({path:path.join(outDir,`${j}-${W}${q?'-off':''}.png`),fullPage:true});

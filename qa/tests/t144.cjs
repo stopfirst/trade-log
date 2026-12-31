@@ -65,7 +65,7 @@ const login=()=>{cloudConfig={url:'https://qa0000000000000000.supabase.co',key:'
   await page.goto(base+'?journal=hyperliquid'+off);await boot();
   await E(async()=>{const a=Date.now()-5*864e5,d=new Date(a).toISOString();state.trades=[normaliseTrade({schema:5,currency:CURRENCY,market:MARKET,id:'HLONLY',at:a,name:'HYPE',direction:'long',date:d.slice(0,10),stop:9,stop0:9,initialRisk:1,riskR:1,setup:'눌림',leverage:5,marginMode:'isolated',process:'unreviewed',review:'',violations:[],
    entries:[{id:'he',date:d.slice(0,10),time:d.slice(11,19),timestamp:a,shares:1,price:10,fee:0,seq:1}],fills:[],funding:[],images:[]})];Object.assign(state.settings,{account:5000,limD:1.5});await persist();});
-  o.hlSwitch=await E(()=>[...document.querySelectorAll('.journal-switch button')].filter(b=>window.__vis(b)).map(b=>b.dataset.journal+':'+b.getAttribute('aria-pressed')));
+  o.hlSwitch=await E(()=>((()=>{const t=document.querySelector('.v200-tab');if(t&&window.__vis(t))return [...t.querySelectorAll('button[data-v200t]')].filter(b=>!/^(\+|weekly)$/.test(b.dataset.v200t)).map(b=>b.dataset.v200t+':'+String(b.classList.contains('on')));/* v201 ③: 폰은 하단 탭 */return [...document.querySelectorAll('.journal-switch button')].filter(b=>window.__vis(b)).map(b=>b.dataset.journal+':'+b.getAttribute('aria-pressed'));})()));
   /* 2) Bybit 일지 */
   await page.goto(base+'?journal=bybit'+off);await boot();await E(login);
   o.dbg0=await E(()=>typeof v144Debug==='function'?(({on,off,journal,scope})=>({on,off,journal,scope}))(v144Debug()):null);
@@ -88,7 +88,7 @@ const login=()=>{cloudConfig={url:'https://qa0000000000000000.supabase.co',key:'
     keys:(()=>{const out=[];for(let i=0;i<localStorage.length;i++)out.push(localStorage.key(i));return {n:out.length,hasJournal:out.includes('tl:journal:hyperliquid-v1')};})()}));
    /* 화면 */
    await E(()=>{setPage('dashboard');renderAll();});await page.waitForTimeout(500);
-   o.ui=await E(()=>{const sw=[...document.querySelectorAll('.journal-switch button')].filter(b=>window.__vis(b)).map(b=>b.dataset.journal+':'+b.getAttribute('aria-pressed'));
+   o.ui=await E(()=>{const sw=((()=>{const t=document.querySelector('.v200-tab');if(t&&window.__vis(t))return [...t.querySelectorAll('button[data-v200t]')].filter(b=>!/^(\+|weekly)$/.test(b.dataset.v200t)).map(b=>b.dataset.v200t+':'+String(b.classList.contains('on')));/* v201 ③: 폰은 하단 탭 */return [...document.querySelectorAll('.journal-switch button')].filter(b=>window.__vis(b)).map(b=>b.dataset.journal+':'+b.getAttribute('aria-pressed'));})());
     const txt=[...document.querySelectorAll('main *')].filter(e=>!e.closest('.journal-switch')&&window.__vis(e)&&e.children.length===0).map(e=>e.textContent).join(' ');
     return {sw,title:document.title,scope:$('journalScope').textContent,usdc:/USDC/.test(txt),hyper:/Hyperliquid|하이퍼리퀴드/.test(txt),hlText:/\bHL\b/.test(txt)};});
    await page.screenshot({path:path.join(outDir,key+'-dash.png')}).catch(e=>{o.shotErr=String(e.message||e);});
@@ -104,7 +104,7 @@ const login=()=>{cloudConfig={url:'https://qa0000000000000000.supabase.co',key:'
    o.back=await E(()=>({trades:state.trades.map(t=>t.id),limD:state.settings.limD,scope:cloudScope(),acct:acctBasis()}));
    /* 4) 미국 주식 일지 */
    await page.goto(base+'?journal=us');await boot();
-   o.us=await E(()=>({ok:window.journalReady===true,scope:cloudScope(),sw:[...document.querySelectorAll('.journal-switch button')].filter(b=>window.__vis(b)).map(b=>b.dataset.journal+':'+b.getAttribute('aria-pressed'))}));
+   o.us=await E(()=>({ok:window.journalReady===true,scope:cloudScope(),sw:((()=>{const t=document.querySelector('.v200-tab');if(t&&window.__vis(t))return [...t.querySelectorAll('button[data-v200t]')].filter(b=>!/^(\+|weekly)$/.test(b.dataset.v200t)).map(b=>b.dataset.v200t+':'+String(b.classList.contains('on')));/* v201 ③: 폰은 하단 탭 */return [...document.querySelectorAll('.journal-switch button')].filter(b=>window.__vis(b)).map(b=>b.dataset.journal+':'+b.getAttribute('aria-pressed'));})())}));
   }else{
    o.offState=await E(()=>({trades:state.trades.map(t=>t.id),bybitBtn:!!(document.querySelector('[data-journal="bybit"]')&&window.__vis(document.querySelector('[data-journal="bybit"]'))),v144b:!!window.V144B,title:document.title}));
   }

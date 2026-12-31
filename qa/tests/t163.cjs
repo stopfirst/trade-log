@@ -49,7 +49,7 @@ const over=()=>document.documentElement.scrollWidth>document.documentElement.cli
 const PROBE=()=>{const v=el=>!!el&&el.getClientRects().length>0&&el.getBoundingClientRect().height>0;const q=s=>document.querySelector(s);const D=q('#page-dashboard');
  const ph=[...D.querySelectorAll(':scope > .perf-heading')].find(x=>/Performance/.test(x.textContent));
  return {hide:{widget:v(q('#v36Open')),pull:v(q('#v52Pull')),calc:v(q('#v46Calc')),perfHead:v(ph),perfCards:v(q('#performanceDashboard')),alloc:v(q('#v22Alloc')),recent:v(q('#recentTrades')&&q('#recentTrades').closest('.card'))},
-  keep:{rest:v(q('#v95Rest')),acct:v(q('#accountRiskDashboard')),hero:v(q('#v12Hero')),hold:v(q('#holdings')&&q('#holdings').closest('.card')),limits:v(q('#riskLimits')&&q('#riskLimits').closest('.card')),review:v(q('#reviewQueue')&&q('#reviewQueue').closest('.card')),mag:v(q('#v123Card')),newBtn:v(q('.page-head [data-action="new"]'))},
+  keep:{rest:v(q('#v95Rest')),acct:v(q('#accountRiskDashboard')),hero:v(q('#v12Hero')),hold:v(q('#holdings')&&q('#holdings').closest('.card')),limits:v(q('#riskLimits')&&q('#riskLimits').closest('.card')),review:v(q('#reviewQueue')&&q('#reviewQueue').closest('.card')),mag:v(q('#v123Card')),newBtn:v(q('.page-head [data-action="new"]'))||v(q('.v200-tab .v200-tnew'))/* v201 ③: 폰은 하단 탭 '＋' */},
   heroTxt:/오늘 실현손익/.test(q('#v12Hero')?q('#v12Hero').innerText:'')&&/이번 주 실현손익/.test(q('#v12Hero')?q('#v12Hero').innerText:''),
   live:!!q('#v93Live'),liveDisp:q('#v93Live')?getComputedStyle(q('#v93Live')).display:null};};
 const REC=()=>{const v=el=>!!el&&el.getClientRects().length>0&&el.getBoundingClientRect().height>0;
