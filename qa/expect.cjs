@@ -1066,7 +1066,7 @@ module.exports = {
     A.eq('dup', 1); A.eq('pc.open0', ['qa-mobwin', 'qa-dup2']); A.eq('pc.n', 1); A.eq('pc.open1', ['qa-dup2']); A.eq('pc.val', 'PC 청산'); A.eq('pc.kept', true); A.eq('pc.stored', true); A.eq('pc.keptRec', '폰 청산');
     A.eq('fold.li0', 1); A.eq('fold.li1', 0); A.eq('fold.head', '일지 빈 칸 1건'); A.eq('fold.btn', '펼치기'); A.eq('fold.ls', '1'); A.eq('fold.fail', true);
     A.eq('fold2', { li: 0, btn: '펼치기', head: '일지 빈 칸 1건' });
-    for (const k of ['m390', 'm360', 'p1440']) { A.eq(k + '.sw', ['전체:1', 'Hyperliquid:1', '미국 주식:1', '국내 주식:1', 'Lighter:0']); /* v173·v174 전체·국내 주식 */ /* v151 · v161: HL 일지에선 Lighter 버튼 숨김(0줄, 설정·더보기 '다른 일지') */ A.eq(k + '.title', 1); A.eq(k + '.bad', []); A.eq(k + '.over', false); }
+    for (const k of ['m390', 'm360', 'p1440']) { A.eq(k + '.sw', k === 'p1440' ? ['전체:1', 'Hyperliquid:1', '미국 주식:1', '국내 주식:1', 'Lighter:0'] : ['전체:0', 'Hyperliquid:0', '미국 주식:0', '국내 주식:0', 'Lighter:0']) /* v201 ③: 폰 위쪽 일지 줄 → 하단 탭 */; /* v173·v174 전체·국내 주식 */ /* v151 · v161: HL 일지에선 Lighter 버튼 숨김(0줄, 설정·더보기 '다른 일지') */ A.eq(k + '.title', 1); A.eq(k + '.bad', []); A.eq(k + '.over', false); }
     A.eq('oOff', { on: false, attr: true });
   } },
   t151: { check(A, o) {
@@ -1469,20 +1469,20 @@ module.exports = {
   } },
   t173: { check(A, o) {
     for (const k of ['w1440', 'w390']) {
-      A.eq(k + '.hlSw', ['all:false', 'hyperliquid:true', 'us:false', 'namuh:false']); A.eq(k + '.scope', 'NAMUH'); A.eq(k + '.hl', false);
+      A.eq(k + '.hlSw', k === 'w390' ? [] : ['all:false', 'hyperliquid:true', 'us:false', 'namuh:false']) /* v201 ③ 폰 하단 탭 */; A.eq(k + '.scope', 'NAMUH'); A.eq(k + '.hl', false);
       A.eq(k + '.iso.trades', []); A.eq(k + '.iso.limD', null);
       A.eq(k + '.sync.T', [{ n: '005930', k: 'day', d: '2026-10-30', pnl: 8439, qty: 0, fees: 1561 }, { n: '035720', k: 'holding', d: '2026-10-31', pnl: 0, qty: 5, fees: null }]);
       A.eq(k + '.sync.basis', 1213369); A.has(k + '.sync.state', '반영 완료');
       A.eq(k + '.sync.dbg.today', '2026-10-31'); A.eq(k + '.sync.dbg.money', '−₩1,235'); A.eq(k + '.sync.dbg.journal', 'namuh'); A.eq(k + '.sync.dbg.names', 2); A.eq(k + '.sync.dbg.n.convErr', 0);
       A.eq(k + '.sync.dbg.charts', { v164: true, v170: false }) /* v189: 국내 일지도 v164·v165 차트 켬(v170 정규장 스위치는 미국만) */; A.eq(k + '.sync.dbg.kw', { total: 1213369, sec: 205000, cash: 1008369 });
       A.eq(k + '.ui', { title: '국내 주식 · 트레이딩 저널', scope: '국내 주식 · KRW · 한국 시간(KRX·NXT) · AUTO SYNC', kiwoom: false, usd: false, dollar: false, won: true, usText: false, clock: 'KST' } /* 머리 시계 KST(예전 ET 고정 글자) */);
-      A.eq(k + '.sw', ['all:false', 'hyperliquid:false', 'us:false', 'namuh:true']);
+      A.eq(k + '.sw', k === 'w390' ? [] : ['all:false', 'hyperliquid:false', 'us:false', 'namuh:true']);
       A.eq(k + '.rec', { samsung: true, kakao: true, code: false });
       A.eq(k + '.panel.vis', true); A.eq(k + '.panel.h3', '나무증권 클라우드 수집 · PC 없이'); A.eq(k + '.panel.namuhSql', true); A.eq(k + '.panel.over', false); A.has(k + '.panel.env', 'NH_COLLECTOR_TOKEN=kwc_X');
       A.eq(k + '.cas.us', 'blocked'); A.eq(k + '.cas.kw', 0); A.eq(k + '.cas.nh', true); A.eq(k + '.cas.reg', 1);
       const log = (o[k].cas && o[k].cas.log) || []; if (!log.length || !log.every(x => x.startsWith('{"p_scope":"NAMUH"') && x.includes('"p_payload":{"v144j":"namuh",'))) A.fail(k + ' cas.log 모두 NAMUH·표식 ' + JSON.stringify(log).slice(0, 200));
       A.eq(k + '.us', { scope: 'US', trades: 0, money: '−$1,234.50', today: '2026-10-30', title: 'TRADE JOURNAL v4 · AUTO SYNC', clock: ' ET' });
-      A.eq(k + '.usSw', ['all:false', 'hyperliquid:false', 'us:true', 'namuh:false']); A.eq(k + '.back', { trades: ['HLONLY'], scope: 'HL' });
+      A.eq(k + '.usSw', k === 'w390' ? [] : ['all:false', 'hyperliquid:false', 'us:true', 'namuh:false']); A.eq(k + '.back', { trades: ['HLONLY'], scope: 'HL' });
     }
     A.eq('off1440.scope', 'HL'); A.eq('off1440.hl', true); A.eq('off1440.offState', { trades: ['HLONLY'], namuhBtn: false, v173n: false });
     A.eq('off1440.hlSw', ['all:false', 'hyperliquid:true', 'us:false']);
