@@ -80,7 +80,7 @@ const vis=sel=>{const el=typeof sel==='string'?document.querySelector(sel):sel;r
   await E(()=>{const h=[...$('detailBody').querySelectorAll('h3')].find(x=>x.textContent.includes('펀딩비'));h&&h.scrollIntoView({block:'start'});});await page.waitForTimeout(200);
   await page.screenshot({path:path.join(outDir,key+'-fund-closed.png')}).catch(()=>{});
   if(mode==='on'){
-   await (M?page.tap('[data-v143-fund]'):page.click('[data-v143-fund]'));await page.waitForTimeout(300);
+   await E(()=>{const d=document.querySelector('details.v202-f[data-v202k="fund"]');if(d)d.open=true;}) /* v202 ⑥ 펀딩비 칸 접힘 → 펼친 뒤 */;await (M?page.tap('[data-v143-fund]'):page.click('[data-v143-fund]'));await page.waitForTimeout(300);
    o.F1=await F();o.F1.dlg=await E(()=>!!$('tradeDialog').open);o.F1.ls=await E(()=>localStorage.getItem('tj-v143-fund'));
    await E(()=>{const h=[...$('detailBody').querySelectorAll('h3')].find(x=>x.textContent.includes('펀딩비'));h&&h.scrollIntoView({block:'start'});});await page.waitForTimeout(200);
    await page.screenshot({path:path.join(outDir,key+'-fund-open.png')}).catch(()=>{});
