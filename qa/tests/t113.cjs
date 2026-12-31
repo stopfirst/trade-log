@@ -72,7 +72,8 @@ const init=([A])=>{
   const same=()=>P.evaluate(()=>{const bad=[];const rows=[...$('recordList').querySelectorAll('tr[data-open]')];for(const i of [0,99,rows.length-1]){const r=rows[i];if(!r)continue;const t=state.trades.find(x=>x.id===r.dataset.open);const d=document.createElement('div');d.innerHTML=tickerHTML(t);try{localizeJournal(d);}catch{}
     const btn=r.querySelector('.row-open');if(btn.textContent.replace(/\s+/g,' ').trim()!==d.textContent.replace(/\s+/g,' ').trim())bad.push(i);}return bad;});
   S.L.same0=await same();
-  await P.click('[data-v113-more]');await P.waitForTimeout(300);S.L.more1=await L(P);S.L.same1=await same();
+  /* v200: 스크롤 없이 누르기(Playwright 의 '보이게 스크롤'은 사용자 스크롤로 보여 자동 이어 받기와 경쟁) */
+  await P.evaluate(()=>document.querySelector('[data-v113-more]').click());await P.waitForTimeout(300);S.L.more1=await L(P);S.L.same1=await same();
   S.L.v99=await P.evaluate(()=>{const rows=[...$('recordList').querySelectorAll('tr[data-open]')].slice(100);let want=0,got=0;for(const r of rows){const t=state.trades.find(x=>x.id===r.dataset.open);if(v99Box(t,'row'))want++;if(r.querySelector('.v99-line'))got++;}return {want,got,ok:want===got};});
   await P.evaluate(()=>{renderRecords();});await P.waitForTimeout(200);S.L.keep=await L(P);
   await P.evaluate(async()=>{state.trades=state.trades.filter(t=>t.id!=='r5');await persist();renderAll();});await P.waitForTimeout(300);S.L.del=await L(P);

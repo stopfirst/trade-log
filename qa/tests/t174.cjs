@@ -69,8 +69,8 @@ const seed=([acct,pnl,open])=>{const md=marketNow().date,ts=Date.parse(md+'T'+(H
  /* (C) home */
  for(const W of [1440,390]){const M=W<500;const c2=M?await browser.newContext({viewport:{width:W,height:844},isMobile:true,hasTouch:true,bypassCSP:true,locale:'ko-KR',timezoneId:'Asia/Seoul'}):null;
   let pg=page;if(c2){await c2.addInitScript(init);pg=await c2.newPage();pg.on('pageerror',e=>R.errors.push('h390: '+e.message));
-   const st=await E(()=>{const o={};for(const k of Object.keys(localStorage))if(/^tj-v17[45]/.test(k))o[k]=localStorage.getItem(k);return o;});await pg.goto(base+'home.html');await pg.evaluate(o=>{for(const k in o)localStorage.setItem(k,o[k]);},st);}
-  await pg.goto(base+'home.html');await pg.waitForTimeout(1500);
+   const st=await E(()=>{const o={};for(const k of Object.keys(localStorage))if(/^tj-v17[45]/.test(k))o[k]=localStorage.getItem(k);return o;});await pg.goto(base+'home.html?v200unit=0');await pg.evaluate(o=>{for(const k in o)localStorage.setItem(k,o[k]);},st);}
+  await pg.goto(base+'home.html?v200unit=0');await pg.waitForTimeout(1500);
   const h=await pg.evaluate(()=>{const d=homeDebug();const tot=document.getElementById('total');return {cards:d.cards.map(c=>c.none?c.scope+':none':c.scope+':'+c.t+':'+c.acct),local:d.local,fx:d.fx&&d.fx.rate,
    total:tot&&!tot.hidden?tot.innerText.replace(/\s+/g,' ').slice(0,400):'',n:document.querySelectorAll('#cards .card').length,docScroll:document.documentElement.scrollWidth>document.documentElement.clientWidth+1,
    over:[...document.querySelectorAll('.card,.cell')].filter(e=>e.scrollWidth>e.clientWidth+1).length,title:document.title,nav:[...document.querySelectorAll('#sw a')].map(a=>a.textContent)};});

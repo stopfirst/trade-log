@@ -39,12 +39,12 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   const r=await page.evaluate(()=>{const L=[...document.querySelectorAll('#v182List li.v182-item')].filter(li=>li.getClientRects().length);
    const rows=L.map(li=>{const st=li.querySelectorAll('.v34-stop');const s0=st[0];const lh=s0?parseFloat(getComputedStyle(s0).lineHeight)||16:0;
     return {n:li.dataset.v182Name,stops:st.length,text:s0?s0.textContent.replace(/\s+/g,' ').trim():'',oneLine:!!s0&&s0.getBoundingClientRect().height<=lh*1.5,h:Math.round(li.getBoundingClientRect().height),
-     val:(li.querySelector('.v182-r b')||{}).textContent||''};});
+     val:(li.querySelector('.v182-r b')||{}).textContent||'',sm:(li.querySelector('.v200-sm')||{}).textContent||''};});
    const hs=rows.map(x=>x.h);return {ver:[APP_VER,(document.querySelector('[data-v]')||{dataset:{}}).dataset.v],rows,names:rows.map(x=>x.n),sameH:hs.length>0&&Math.max(...hs)-Math.min(...hs)<=2,
     dbg:typeof v199Debug==='function'?v199Debug():null,over:document.documentElement.scrollWidth>document.documentElement.clientWidth+1};});
   r.seed=seed;await page.screenshot({path:path.join(outDir,'us-dash-'+W+(q?q.replace(/[&=]/g,'_'):'')+'.png'),fullPage:true});
   await ctx.close();return r;};
- rep.pc=await us(1440,'');rep.ph=await us(390,'');rep.off=await us(1440,'&v199=0');rep.off198=await us(1440,'&v198=0&v199=0');rep.on198=await us(1440,'&v198=0');
+ rep.pc=await us(1440,'');rep.ph=await us(390,'');rep.off=await us(1440,'&v199=0&v200=0');rep.off198=await us(1440,'&v198=0&v199=0&v200=0') /* v200 끄면 예전 줄(재현) */;rep.on198=await us(1440,'&v198=0');
  const home=async(W,q)=>{const ctx=await ctxOf(W);const p=await ctx.newPage();p.on('pageerror',e=>rep.errors.push('home'+W+q+': '+e.message));await p.goto(URL0+'home.html'+q);await sleep(1500);
   const o=await p.evaluate(()=>({ver:(document.querySelector('[data-v]')||{dataset:{}}).dataset.v,heat:[...document.querySelectorAll('#heat li.hr')].map(li=>li.innerText.replace(/\s+/g,' ').trim()),
    open:[...document.querySelectorAll('#cards .card[data-j="namuh"] li.op')].map(li=>li.innerText.replace(/\s+/g,' ').trim()),over:document.documentElement.scrollWidth>document.documentElement.clientWidth+1}));

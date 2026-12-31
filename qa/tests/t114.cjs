@@ -73,7 +73,8 @@ const init=([A])=>{
   const idle=async()=>{await P.waitForFunction(()=>!V110.busy,null,{timeout:20000}).catch(()=>{});};
   await idle();await P.evaluate(()=>v110Sync('test',{force:true}));await idle();
   /* D1 정상 상태에서 칩 → 패널 */
-  await P.click('#v110Sync .v110-st');await P.waitForTimeout(300);
+  /* v200 ⑨: 정상 동기화 칩은 상태 점으로 → 점 → [진단] */
+  if(await P.$('#v200Dot')){await P.click('#v200Dot');await P.waitForTimeout(150);await P.click('#v200Pop [data-v200-diag]');}else await P.click('#v110Sync .v110-st');await P.waitForTimeout(300);
   S.D.open=await P.evaluate(()=>{const b=$('v114Diag');const c=b&&b.querySelector('.v114-card');return {vis:!!(b&&!b.hidden&&b.getClientRects().length),page:currentPage,txt:b?b.textContent:'',over:c?c.scrollWidth>c.clientWidth+1:true,docScroll:document.documentElement.scrollWidth>innerWidth+1};});
   S.D.has=['앱 버전','동기화','HL 요청','잔고·현물','실시간 체결','메인 스레드','부팅 단계','펀딩 검토 계산','자동 복구'].filter(k=>!S.D.open.txt.includes(k));
   S.D.txtLen=S.D.open.txt.length;delete S.D.open.txt;
