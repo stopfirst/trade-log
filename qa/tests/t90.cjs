@@ -53,7 +53,7 @@ const chk=()=>{const out=[];for(const el of document.querySelectorAll('#v90Card,
    R.plainMarks=document.querySelectorAll('#v37Chart .v90-lab').length;R.ver=APP_VER;R.dv=document.documentElement.outerHTML.includes('data-v="v90-addon"');
    $('tradeDialog').close();openTrade('pyr','review');await new Promise(r=>setTimeout(r,600));return R;},mkt==='US');
   r.trunc=await A.evaluate(chk);
-  try{await A.locator('#v90Card').screenshot({path:`${outDir}/card-${mkt}-${W}.png`});await A.locator('#v90Notes').screenshot({path:`${outDir}/notes-${mkt}-${W}.png`});if(mkt==='HL')await A.locator('#v37Chart').screenshot({path:`${outDir}/chart-${W}.png`});}catch(e){r.shotErr=e.message.slice(0,120);}
+  try{await A.evaluate(()=>{const d=document.querySelector('details.v202-f[data-v202k="add"]');if(d)d.open=true;}) /* v202 ⑥ 추매 기록 칸 접힘 → 펼친 뒤 */;await A.locator('#v90Card').screenshot({path:`${outDir}/card-${mkt}-${W}.png`});await A.locator('#v90Notes').screenshot({path:`${outDir}/notes-${mkt}-${W}.png`});if(mkt==='HL')await A.locator('#v37Chart').screenshot({path:`${outDir}/chart-${W}.png`});}catch(e){r.shotErr=e.message.slice(0,120);}
   /* 재로드 → 사유 유지 */
   await A.reload();await A.waitForTimeout(2500);
   r.reload=await A.evaluate(async()=>{const t=state.trades.find(x=>x.id==='pyr');if(!t)return 'no trade';openTrade('pyr','review');await new Promise(r=>setTimeout(r,700));return {notes:t.pyrNotes,ta:document.querySelector('#v90Notes textarea')?.value};});
