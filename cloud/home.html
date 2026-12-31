@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-RtqibBPoQoqfIfNMyqh/OC0DzGIbNsg3cEwu+fuzNzg='; style-src 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; connect-src https://*.supabase.co https://scanner.tradingview.com; base-uri 'none'; form-action 'none'; object-src 'none'"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#182a2e" data-v="v198-home"><title>전체 · 트레이딩 저널</title>
+<html lang="ko"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-lGXv7mxrvmSxmmqD5JwI0L+8giRVS55Ceer7VH+ulww='; style-src 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; connect-src https://*.supabase.co https://scanner.tradingview.com; base-uri 'none'; form-action 'none'; object-src 'none'"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#182a2e" data-v="v199-home"><title>전체 · 트레이딩 저널</title>
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png">
 <style>
 :root{--bg:#f3f5f7;--card:#fff;--ink:#1b2d35;--muted:#7b8992;--line:#e4e9ed;--nav:#182a2e;--accent:#187f72;--red:#c65363;--amber:#b28439;--sans:-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif;--mono:ui-monospace,SFMono-Regular,Consolas,'Noto Sans KR',monospace}
@@ -108,13 +108,17 @@ function v191Stop(o,d,used){if(o&&Object.prototype.hasOwnProperty.call(o,'st')){
  const H=d&&d.heat&&Array.isArray(d.heat.rows)?d.heat.rows:null;if(!H)return null;const k=String(o.n||'').toUpperCase(),sd=o.s==='short'?'short':'long';
  const i=H.findIndex((r,j)=>r&&!used.has(j)&&String(r.n||'').slice(0,24).toUpperCase()===k&&(r.s==='short'?'short':'long')===sd);if(i<0)return null;used.add(i);const v=H[i].stop==null?NaN:Number(H[i].stop);return Number.isFinite(v)&&v>0?{v}:{none:true,exp:!!H[i].exp};}
 function v191Ops(m,d){const O=(Array.isArray(d.open)?d.open:[]).filter(o=>o&&typeof o==='object'),used=new Set();const show=O.slice(0,3);
- let h=show.map(o=>{const st=v191Stop(o,d,used);const sp=!st?'':st.none?(st.exp?'<small class="st no" title="스톱 주문 만료·취소 — 살아 있는 스톱 없음">스탑 없음(만료)</small>':'<small class="st no">스탑 없음</small>'):`<small class="st">스탑 ${esc(v188Px(st.v,m.cur))}</small>`;
+ let h=show.map(o=>{const st=v191Stop(o,d,used);const sp=!st?'':st.none?(st.exp?'<small class="st no" title="스톱 주문 만료·취소 — 살아 있는 스톱 없음">스탑 없음(만료)</small>':'<small class="st no">스탑 없음</small>'):`<small class="st">스탑 ${esc(v188Px(v199Kr(st.v,m.cur,o.n),m.cur))}</small>`;
   return `<li class="op"><span>${esc(o.n)} · ${o.s==='short'?'숏':'롱'}</span><span><b>${v191Qty(m,o)}</b>${sp}${o.risk!=null?'<small class="rk"> · 위험 '+esc(fmt(o.risk,m.cur))+'</small>':''}</span></li>`;}).join('');
  const N=Math.max(Number(d.openN)||0,O.length),more=N-show.length;if(h&&more>0)h+=`<li class="more"><span>+${more}개 더</span><span>일지에서 보기</span></li>`;return h;}
 /* v195-home (사용자 지시 2026-12-31 "다 실시하자" — 검수 12·15·18·19): 전체 탭에 '총 보유 포지션 · 계좌 위험' 합산 카드(각 일지 요약의 heat 칸 = 일지 합산 카드와 같은 계산)
    · 순서 HL → 미국 → 국내, 그룹 안 위험 큰 순(스탑 없음 맨 뒤) · 줄 누르면 그 일지로 가서 그 거래 상세(v194 ?v194open=) · 합산 % 분모 = 원화 합계 카드의 합산 자산(1R 기준).
    · 부호: R·% 음수 '−', 양수 % '+' · R 없는 손익 'R 없음'(예전 '0R') · 금액 단위(USDC)는 숫자와 같은 줄(작게). 끄기 ?v195=0. */
 const V195OFF=/[?&]v195=0(&|$)/.test(location.search);
+/* v199-home: 국내 스탑 표시 = KRX 호가 단위(일지 v194 규칙, 표시만 · 저장값 그대로). 끄기 ?v199=0 */ const V199OFF=/[?&]v199=0(&|$)/.test(location.search);
+function v199Etf(n){return /\b(ETF|ETN)\b|^(KODEX|TIGER|RISE|ACE|SOL|HANARO|PLUS|KIWOOM|KoAct|TIMEFOLIO|TIME|1Q|WON|BNK|UNICORN|FOCUS|ITF|DAISHIN343|KCGI|VITA|TRUSTON|KOSEF|KBSTAR|ARIRANG|HK|TRUE|QV|N2)\b/.test(String(n||''));}
+function v199Tick(p,etf){p=Math.abs(p);if(etf)return p<2000?1:5;return p<2000?1:p<5000?5:p<20000?10:p<50000?50:p<200000?100:p<500000?500:1000;}
+function v199Kr(v,cur,n){if(V199OFF||cur!=='KRW'||!(v>0))return v;const k=v199Tick(v,v199Etf(n));let r=Math.round(v/k)*k;const k2=v199Tick(r,v199Etf(n));if(k2!==k)r=Math.round(v/k2)*k2;return Math.round(r);}
 /* v198-simple: 설명 꼬리말 정리(화면 문구만). 끄기 ?v198=0 */ const V198OFF=/[?&]v198=0(&|$)/.test(location.search);
 function v198St(s){if(V198OFF)return s;return s.replace(/\(일지 설정에서[^)]*\)/,'').replace(' · 일지를 한 번씩 열면 요약이 생겨요','').replace(' · 카드를 누르면 그 일지로','');}
 function v195Pct(x){if(!Number.isFinite(x))return '';const a=Math.abs(x).toFixed(2);return a==='0.00'?'0.00%':(x>0?'+':'−')+a+'%';}
@@ -132,7 +136,7 @@ function v195Heat(){const box=$('heat');if(!box)return;if(V195OFF){box.hidden=tr
   const cur=(H&&H.cur)||m.cur,k=toKrw(a||0,cur),ac=Number(d.acct)>0?toKrw(Number(d.acct),m.cur):0;if(!Number.isFinite(k)||!Number.isFinite(ac)){okFx=false;continue;}amt+=Math.max(0,k);acct+=ac;}
  const pct=okFx&&acct>0?amt/acct*100:null;
  const li=rows.map(r=>{const href='./?journal='+r.m.j+'&v194open='+encodeURIComponent(r.n.slice(0,24))+'&v194s='+r.s;
-  const st=r.stop!=null?'스탑 '+v188Px(r.stop,r.cur):(r.exp?'스탑 없음(만료)':'스탑 없음');const no=r.stop==null||r.loss==null;
+  const st=r.stop!=null?'스탑 '+v188Px(v199Kr(r.stop,r.cur,r.n),r.cur):(r.exp?'스탑 없음(만료)':'스탑 없음');const no=r.stop==null||r.loss==null;
   const val=r.loss!=null?`<b class="${r.loss>0.005?'neg':r.loss<-0.005?'pos':''}">${esc(fmt(-r.loss,r.cur))}</b>${r.cur!=='KRW'&&S.fx?`<small>≈ ${esc(fmt(-toKrw(r.loss,r.cur),'KRW'))}</small>`:''}`:'<b class="mut">—</b>';
   return `<li class="hr"><a href="${esc(href)}" title="${esc(r.m.label)} 일지에서 ${esc(r.n)} 거래 상세 열기"><span class="hl"><span class="bd ${r.m.scope.toLowerCase()}">${V195_B[r.m.scope]}</span><b class="nm">${esc(r.n)}</b> <small class="sd ${r.s}">${r.s==='short'?'숏':'롱'}</small><br><small class="st${no?' no':''}">${esc(st)}${no&&V198OFF?' · 합계 제외':''}</small></span><span class="hv">${val}</span></a></li>`;}).join('');
  box.hidden=false;box.innerHTML=`<div class="head"><h2>총 보유 포지션 · 계좌 위험</h2><span class="meta">${rows.length}개 포지션${V198OFF?' · 합산<br>'+scopes.map(s=>V195_B[s]).join(' + '):''}</span></div>
