@@ -1430,7 +1430,7 @@ module.exports = {
       A.eq(W + '.overDash', false); A.eq(W + '.overRec', false); A.eq(W + '.overSet', false);
     }
     A.eq('w1440.dash.keep', K); A.eq('w390.dash.keep', K); A.eq('us1440.dash.keep', { ...K, rest: false, mag: false }) /* US 모의: 휴식 배너·탄창은 HL 만 */;
-    A.eq('w1440.dash.liveDisp', 'flex'); A.eq('w390.dash.liveDisp', 'flex');
+    A.eq('w1440.dash.liveDisp', 'none'); A.eq('w390.dash.liveDisp', 'none') /* v200 ⑨: 체결 실시간 칩 → 상단 상태 점(t205) */;
     for (const W of ['w1440', 'us1440']) { A.eq(W + '.rec.th', ['종목 / 셋업', '한줄평가', '진입일', '상태', '실현 R', '순손익', '손실 유형']); A.eq(W + '.rec.td.one', 46); A.eq(W + '.rec.td.lt', 46); }
     A.eq('w390.rec.cards', 46); A.eq('w390.rec.cardOne', 46); A.eq('w390.rec.phDom', 46); A.eq('w390.rec.rev', { pnl: true, lt: true, bottom: '2026-10-28 청산 완료' });
     A.eq('off1440.on', false); A.eq('off390.on', false);
