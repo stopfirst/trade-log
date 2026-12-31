@@ -91,7 +91,7 @@ const SEL='#v121Today,#v121Today *,#v121Cal,#v121Cal *,#v92Rev,#v92Rev *,#v92Das
    openTrade('SBIG');await new Promise(r=>setTimeout(r,300));const e=$('detailTitle').querySelector('.v121-b');o.sbigExc=!!(e&&e.classList.contains('exc'));$('tradeDialog').close();return o;});
   /* 분석: 단타/스윙 접힘, 핵심 지표는 그대로 */
   r.ana=await A.evaluate(async()=>{setPage('analysis');await new Promise(r=>setTimeout(r,400));const body=()=>($('v71Body')||{}).textContent||'';const on=body();
-   V121.on=false;renderAnalysis();const off=body(),gone=!$('v121Split');V121.on=true;V121.memo=null;renderAnalysis();const d=$('v121Split');const closed=d?!d.open:null;d.open=true;d.dispatchEvent(new Event('toggle'));await new Promise(r=>setTimeout(r,100));
+   V121.on=false;renderAnalysis();await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,30)));/* v198 화면 문구 축약은 다음 프레임 */const off=body(),gone=!$('v121Split');V121.on=true;V121.memo=null;renderAnalysis();const d=$('v121Split');const closed=d?!d.open:null;d.open=true;d.dispatchEvent(new Event('toggle'));await new Promise(r=>setTimeout(r,100));
    const rows=Object.fromEntries([...d.querySelectorAll('tr[data-v121-row]')].map(tr=>[tr.dataset.v121Row,[...tr.querySelectorAll('td')].map(td=>td.textContent)]));
    return {same:on===off&&on.length>0,gone,closed,after:d.previousElementSibling===$('v71Stats'),rows};});
   r.anaChk=await A.evaluate(chk,SEL);
