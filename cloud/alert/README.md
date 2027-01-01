@@ -297,6 +297,9 @@ sudo sed -i '/^RISK_START_DATE=/d' /opt/trade-alert/.env; echo RISK_START_DATE=2
 1. Supabase → SQL Editor → `alert2.sql`(처음이면) → `alert3.sql`(처음이면) → `alert5.sql` 전체 붙여넣고 Run (모두 다시 실행해도 안전).
 2. `curl -fsSL https://raw.githubusercontent.com/stopfirst/trade-log/main/cloud/alert/install-alert.sh | sudo bash`
    (.env·기존 기록 유지. 기존 .env 끝에 v1.2 설정 안내 주석을 덧붙임.)
+   > **보안(2027-01-02)**: `install-alert.sh`는 스크립트 안에 고정된 커밋(`PIN_REF`)의 파일을 받아 **스크립트에 박힌 SHA256(`PIN_SUMS`)** 과 대조합니다(같은 곳의 SHA256SUMS를 믿지 않음). 위 `main` 명령도 그대로 동작하지만, 가장 안전한 건 스크립트도 커밋 SHA 주소로 받는 것 — `main` 자리에 Hark가 알려 준 커밋 SHA(40자)를 넣으세요:
+   > `curl -fsSL https://raw.githubusercontent.com/stopfirst/trade-log/<커밋SHA>/cloud/alert/install-alert.sh | sudo bash`
+   > `TA_REF=<커밋/브랜치>` 를 직접 주면 그 버전을 받고, 고정 해시와 다르면 경고 후 그 버전의 SHA256SUMS로만 확인합니다. 새 버전을 기본으로 고정: 서버 파일 PR 머지 후 `node cloud/tools/pin-install.mjs <머지 커밋 SHA>` 후속 PR.
 3. 확인: `sudo -u tradealert node --env-file=/opt/trade-alert/.env /opt/trade-alert/src/alert.mjs --test`
    → 텔레그램에 "✅ 매매일지 손실한도 판정 v1.5 테스트 · trade-alert 2.3.0" + 시장별 '오늘(실현) … · 기준 전일 마감 $X'가 오면 정상.
 4. 로그: `sudo journalctl -u trade-alert -n 30 --no-pager` (`trade-alert 2.3.0 시작 · 손실한도 판정 v1.5 …`, `alert5.sql 확인 → 주·월 한도·연속 손실일을 실현손익 기준…`)
