@@ -2,9 +2,24 @@
 # 나무증권 클라우드 수집기 설치/업데이트 (Ubuntu 22.04/24.04, AWS Lightsail) — 매매일지 v173 '국내 주식' · 수집기 1.1.1
 #   curl -fsSL https://raw.githubusercontent.com/stopfirst/trade-log/main/cloud/namuh-collector/install.sh | sudo bash
 # 다시 실행하면 코드만 업데이트합니다(.env·토큰 캐시는 절대 덮어쓰지 않음).
-# 옵션: NHC_REF=<커밋 또는 브랜치> (기본 main)
+# 보안(2027-01-02, 점검 M1): 기본은 아래 PIN_REF 커밋의 파일을 받아 **이 스크립트에 박힌 PIN_SUMS 해시**와 대조합니다
+#   (같은 곳의 SHA256SUMS 는 믿지 않음). 가장 안전한 실행은 스크립트 자체도 커밋 SHA 주소로 받는 것:
+#   curl -fsSL https://raw.githubusercontent.com/stopfirst/trade-log/<커밋 SHA>/cloud/namuh-collector/install.sh | sudo bash
+# 옵션: NHC_REF=<커밋 SHA 또는 브랜치> — 직접 고른 버전. 파일이 고정 해시와 같으면 그대로 설치, 다르면 경고 후
+#   그 버전의 SHA256SUMS 로만 확인(예전 동작, 전송 손상만 막음). 새 버전 고정: node cloud/tools/pin-install.mjs <머지 커밋 SHA>
 set -euo pipefail
-REF="${NHC_REF:-main}"
+# >>> PIN (cloud/tools/pin-install.mjs 가 씀 — 손으로 고치지 말 것)
+PIN_REF=136b3b4ce62db7c6eb5e891431e8281932c563e2
+PIN_SUMS='
+8788f02d14a8f49b35190ccfa3d3ad8abafe95ee18655015849e021bcf9fe7a7  package.json
+82ce490bafca332bb3d878e3a04c32ae1ca28cda69dbdef32efe65ebfa0a8287  src/collector.mjs
+86c3866f031437122e7cdcb3638ad935335b98202ffa90fc67987a5f774d5d73  src/namuh.mjs
+632bd16b501db2fb91d9985558be6354bacd80b917bf5d4ad7697e403aebc666  src/nhtoken.mjs
+d5214e48fc3b27319d6a51dd06fb4bf276adb27ed464b1317ee51cbe79ded5f6  env.template
+935bde983504cd83f9af3cd6c3954ca0c4f598babb116379fcd6905735efbc76  namuh-collector.service
+'
+# <<< PIN
+REF="${NHC_REF:-$PIN_REF}"
 BASE="https://raw.githubusercontent.com/stopfirst/trade-log/${REF}/cloud/namuh-collector"
 DIR=/opt/namuh-collector
 SVC=namuh-collector
@@ -36,12 +51,21 @@ echo "node $(node -v)"
 
 say "3/5 수집기 파일 받기 (${REF})"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
-curl -fsSL "$BASE/SHA256SUMS" -o "$TMP/SHA256SUMS" || die "SHA256SUMS 다운로드 실패 ($BASE)"
 for f in $FILES; do
   mkdir -p "$TMP/$(dirname "$f")"
   curl -fsSL "$BASE/$f" -o "$TMP/$f" || die "다운로드 실패: $f"
 done
-( cd "$TMP" && sha256sum -c --quiet SHA256SUMS ) || die "파일 무결성(SHA256) 확인 실패. 잠시 후 다시 실행하세요."
+printf '%s\n' "$PIN_SUMS" | sed '/^[[:space:]]*$/d' > "$TMP/PIN_SUMS"
+if ( cd "$TMP" && sha256sum -c --quiet --strict PIN_SUMS ) >/dev/null 2>&1; then
+  cp "$TMP/PIN_SUMS" "$TMP/SHA256SUMS"
+  echo "무결성 확인: 스크립트에 고정된 SHA256 $(wc -l < "$TMP/PIN_SUMS")개 일치 (PIN ${PIN_REF:0:12}, 받은 곳 ${REF:0:12})"
+elif [ -n "${NHC_REF:-}" ] && [ "$REF" != "$PIN_REF" ]; then
+  printf '\n\033[1;33m[경고] NHC_REF=%s 의 파일이 이 스크립트에 고정된 해시와 다릅니다 → 그 버전의 SHA256SUMS(같은 출처)로만 확인합니다.\033[0m\n' "$REF" >&2
+  curl -fsSL "$BASE/SHA256SUMS" -o "$TMP/SHA256SUMS" || die "SHA256SUMS 다운로드 실패 ($BASE)"
+  ( cd "$TMP" && sha256sum -c --quiet SHA256SUMS ) || die "파일 무결성(SHA256) 확인 실패. 잠시 후 다시 실행하세요."
+else
+  die "파일 무결성 확인 실패: 받은 파일이 이 스크립트에 고정된 SHA256 과 다릅니다(PIN ${PIN_REF:0:12}). 설치를 중단합니다 — 저장소 변조 또는 전송 오류일 수 있습니다."
+fi
 
 id -u "$USR" >/dev/null 2>&1 || useradd --system --home-dir "$DIR" --shell /usr/sbin/nologin "$USR"
 mkdir -p "$DIR/src"

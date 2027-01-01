@@ -128,6 +128,10 @@ sudo nano /opt/namuh-collector/.env
 sudo systemctl restart namuh-collector
 sudo journalctl -u namuh-collector -n 30 --no-pager
 ```
+
+> **보안(2027-01-02)**: `install.sh`는 스크립트 안에 고정된 커밋(`PIN_REF`)의 파일을 받아 **스크립트에 박힌 SHA256(`PIN_SUMS`)** 과 대조합니다(같은 곳의 SHA256SUMS를 믿지 않음). 위 `main` 명령도 그대로 동작하지만, 가장 안전한 건 스크립트도 커밋 SHA 주소로 받는 것 — `main` 자리에 Hark가 알려 준 커밋 SHA(40자)를 넣으세요:
+> `curl -fsSL https://raw.githubusercontent.com/stopfirst/trade-log/<커밋SHA>/cloud/namuh-collector/install.sh | sudo bash`
+> `NHC_REF=<커밋/브랜치>` 를 직접 주면 그 버전을 받고, 고정 해시와 다르면 경고 후 그 버전의 SHA256SUMS로만 확인합니다. 새 버전을 기본으로 고정: 서버 파일 PR 머지 후 `node cloud/tools/pin-install.mjs <머지 커밋 SHA>` 후속 PR.
 같은 첫 줄을 다시 실행하면 코드만 업데이트합니다(.env·토큰 캐시 유지).
 
 ## 과거 기록 채우기 (백필)
