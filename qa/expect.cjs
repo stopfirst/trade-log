@@ -1937,7 +1937,7 @@ module.exports = {
       A.eq(k + '.rows.2.text', '스탑 $481.49'); A.eq(k + '.rows.2.sm', '−$83.12');
       A.eq(k + '.rows.3.text', '스탑 ₩77,300') /* KRX 호가 표시만 · 손익 그대로 */; A.eq(k + '.rows.3.sm', '−₩42,108'); }
     for (const k of ['off', 'off198']) { A.eq(k + '.dbg.dup', ['ZETA']) /* 예전 재현 · v198 무관 */; A.eq(k + '.sameH', false); A.eq(k + '.rows.3.text', '스탑 ₩77,279 · 스탑 시 손익 −₩42,108'); }
-    for (const k of ['home1440', 'home390']) { A.eq(k + '.ver', 'v205-home'); A.has(k + '.heat.1', '스탑 ₩77,300'); A.has(k + '.heat.1', '−₩42,108') /* v200 ④: 계좌 % 크게 + 원래 통화 작게 */; A.has(k + '.open.0', '스탑 ₩77,300 · 위험 ₩42,108'); A.eq(k + '.over', false); }
+    for (const k of ['home1440', 'home390']) { A.eq(k + '.ver', 'v206-home'); A.has(k + '.heat.1', '스탑 ₩77,300'); A.has(k + '.heat.1', '−₩42,108') /* v200 ④: 계좌 % 크게 + 원래 통화 작게 */; A.has(k + '.open.0', '스탑 ₩77,300 · 위험 ₩42,108'); A.eq(k + '.over', false); }
     A.has('homeOff.heat.1', '스탑 ₩77,279');
   } },
   t205: { check(A, o) {
@@ -2021,9 +2021,9 @@ module.exports = {
       kbSb: false, kbTab: true, kbSb2: true, moreOk: true, toastOk: true, verOk: true, navCal: 'calendar', navWeekly: 'weekly', weeklyOn: true, newOk: true, over: 0, ver: ['v205', 'v205-perf'] }) /* 폰: 시장 탭 위 · 페이지 줄 하단 · '＋' 없음 · 입력 중 하단 숨김 · 가림 없음 */;
     A.eq('off.tabs', ['all', 'hyperliquid', '+', 'us', 'namuh', 'weekly']); A.eq('off.tabAtTop', false) /* ?v204=0 예전 그대로 */;
     A.eq('pc', { tabVis: false, newBtn: true, sbLeft: true, over: 0 }) /* PC 변경 없음 · 새 매매 버튼 유지 */;
-    for (const k of ['h390', 'h1440']) { A.eq(k + '.assets', true); A.eq(k + '.afterNow', true); A.eq(k + '.big', '₩46,100,000'); A.eq(k + '.rows', ['HLHyperliquid ₩14,500,00010,000.00 USDC', '미국미국 주식 ₩11,600,000$8,000.00', '국내국내 주식 ₩20,000,000']); A.eq(k + '.ver', 'v205-home'); A.eq(k + '.over', 0);
-      A.eq(k + '.usd', '$31,793') /* v205: 46,100,000 ÷ 1450 */; A.eq(k + '.abigOver', false); A.eq(k + '.usdLine', o[k].w2 ? 'below' : 'same'); if (o[k].w2) A.eq(k + '.usdFs', '14px'); }
-    A.eq('h1440.w2', false) /* PC 한 줄 */; A.eq('hBig.big', '₩123,482,889,012'); A.eq('hBig.usd', '$85,160,613'); A.eq('hBig.w2', true); A.eq('hBig.usdLine', 'below'); A.eq('hBig.usdFs', '14px'); A.eq('hBig.abigOver', false); A.eq('hBig.over', 0) /* 폰 390 한 줄에 안 들어가면 작게 아랫줄 */;
+    for (const k of ['h390', 'h1440']) { A.eq(k + '.assets', true); A.eq(k + '.afterNow', true); A.eq(k + '.big', '₩46,100,000'); A.eq(k + '.rows', ['HLHyperliquid ₩14,500,00010,000.00 USDC', '미국미국 주식 ₩11,600,000$8,000.00', '국내국내 주식 ₩20,000,000']); A.eq(k + '.ver', 'v206-home'); A.eq(k + '.over', 0);
+      A.eq(k + '.usd', '$31,793') /* v205: 46,100,000 ÷ 1450 */; A.eq(k + '.abigOver', false); A.eq(k + '.usdLine', o[k].w2 ? 'below' : 'same'); A.eq(k + '.usdFs', k === 'h390' ? '12px' : '13px'); A.eq(k + '.usdMuted', true); A.eq(k + '.usdBase', 0) /* v206: 달러 작게·회색·같은 기준선 */; A.eq(k + '.usdRatio', k === 'h390' ? 0.5 : 0.46); }
+    A.eq('h1440.w2', false) /* PC 한 줄 */; A.eq('hBig.big', '₩123,456,815,112,345'); A.eq('hBig.usd', '$85,142,631,112') /* v206: 달러가 작아져 더 큰 합계로 아랫줄 확인 */; A.eq('hBig.w2', true); A.eq('hBig.usdLine', 'below'); A.eq('hBig.usdFs', '12px'); A.eq('hBig.usdMuted', true); A.eq('hBig.abigOver', false); A.eq('hBig.over', 0) /* 폰 390 한 줄에 안 들어가면 작게 아랫줄 */;
     A.eq('hNoFx.usd', null) /* 환율 없으면 달러 생략 */;
     A.eq('h390.links', ['전체', 'HL', '미국', '국내', '복기']); A.eq('h390.tabTop', 0); A.eq('h390.padOk', true); A.eq('h1440.links', null);
     A.eq('hNoNh.big', '₩26,100,000'); A.eq('hNoNh.rows.length', 2) /* 데이터 없는 시장 제외 */; A.eq('hNoFx.big', '—') /* 환율 없으면 합계 숨김 */;
