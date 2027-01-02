@@ -2006,4 +2006,13 @@ module.exports = {
     }
     A.eq('indexTop.ready', true); A.eq('indexFramed.ready', false);
   } },
+  t210: { check(A, o) {
+    A.eq('errors', []); A.eq('csp', []);
+    A.eq('us.ui', true); A.eq('us.vis', true); A.eq('us.btns', ['alert', 'backup', 'kiwoom', 'bybit']); A.eq('us.retireShown', true);
+    for (const [p, n] of [['alert', 'KW_COLLECTOR_TOKEN'], ['backup', 'KW_BACKUP_TOKEN']]) A.eq('us.gen.' + p, { lines: 3, name: n, tokOk: true, hashOk: true, rawSent: false, shown: true, say: o.us.gen[p].say }) /* sha256만 등록·토큰 한 번 표시 */;
+    A.eq('us.dbg2.st', { legacy: false, auth_ok: true, tokens: ['alert', 'backup'] }); A.eq('us.dbg2.n.retire', 1) /* 예전 토큰 폐기 */;
+    A.eq('nosql.dbg2.st', null); A.eq('nosql.gen.alert.shown', false); A.eq('nosql.retireShown', false);
+    if (!/token-scope1\.sql/.test(o.nosql.info0)) A.eq('nosql.info0', 'token-scope1.sql 안내');
+    A.eq('off.ui', false); A.eq('kr.ui', false) /* ?kwt=0 · 국내 일지엔 없음 */;
+  } },
 };

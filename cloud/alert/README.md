@@ -1,4 +1,9 @@
-# 매매일지 손실한도 판정 v1.6 (trade-alert 2.24.1 · alert25)
+# 매매일지 손실한도 판정 v1.6 (trade-alert 2.24.2 · alert25)
+
+## 2.24.2 — 보안(M2): 용도별 수집 토큰 지원 (`token-scope1.sql` · 선택)
+- 앱 설정(미국 일지 → 키움 클라우드 수집 → '용도별 토큰')에서 알림·백업·키움·Bybit 토큰을 따로 만들 수 있음. 각 토큰은 자기 용도의 함수만 통과(`cloud/token-scope1.sql`).
+- trade-alert: `.env KW_COLLECTOR_TOKEN` = '알림' 토큰, (선택) `KW_BACKUP_TOKEN` = '백업' 토큰(서버 일일 백업만). `KW_BACKUP_TOKEN`이 비어 있으면 백업도 `KW_COLLECTOR_TOKEN`(예전과 같음). 로그에서 두 토큰 모두 가림.
+- 예전 토큰은 SQL 실행 뒤에도 계속 동작 → 모든 서버를 바꾼 뒤 앱에서 [예전 토큰 폐기].
 
 ## 2.24.1 — 보안(L1): Scalping 하위계정 주소를 저장소에서 뺌 (동작 같음 · SQL 선택)
 - 서버(`src/mag.mjs`)·`alert20.sql`은 Scalping 주소 대신 그 주소의 지문(sha256, 소문자)으로 판정 → 같은 계정이 예전처럼 탄창에서 제외됨. 테스트 주소는 가짜 값.

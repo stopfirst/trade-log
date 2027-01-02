@@ -25,7 +25,8 @@ export function readBackupConfig(env){
  if(key.startsWith('sb_secret_'))throw Error('CONFIG_SECRET_KEY_REFUSED');
  if(key.startsWith('eyJ')){let role='';try{role=JSON.parse(Buffer.from(key.split('.')[1],'base64url').toString('utf8')).role;}catch{}if(role!=='anon')throw Error('CONFIG_SECRET_KEY_REFUSED');}
  else if(!/^sb_publishable_[A-Za-z0-9_-]{16,}$/.test(key))P.push('SUPABASE_KEY');
- const token=String(env.KW_COLLECTOR_TOKEN||'').trim();if(!/^kwc_[A-Za-z0-9_-]{43}$/.test(token))P.push('KW_COLLECTOR_TOKEN');
+ // 2.24.2 보안(M2): 백업 전용 토큰(앱 '백업' 용도, token-scope1.sql)이 있으면 그것, 없으면 예전처럼 KW_COLLECTOR_TOKEN
+ const bt=String(env.KW_BACKUP_TOKEN||'').trim(),token=bt||String(env.KW_COLLECTOR_TOKEN||'').trim();if(!/^kwc_[A-Za-z0-9_-]{43}$/.test(token))P.push(bt?'KW_BACKUP_TOKEN':'KW_COLLECTOR_TOKEN');
  const dir=String(env.BACKUP_DIR||'/opt/trade-alert/backups').trim();if(!path.isAbsolute(dir))P.push('BACKUP_DIR (절대 경로)');
  const kd=String(env.BACKUP_KEEP_DAYS??'').trim();const keepDays=kd?Number(kd):30;if(!Number.isInteger(keepDays)||keepDays<1||keepDays>3650)P.push('BACKUP_KEEP_DAYS (1–3650)');
  const ph=String(env.BACKUP_PHOTOS??'').trim().toLowerCase();const photos=ph?['1','true','yes','on','켬'].includes(ph):true;
