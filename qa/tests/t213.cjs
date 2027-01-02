@@ -1,5 +1,6 @@
 /* v207-sync QA — 폰(PC 원본 아닌 기기)은 사용자가 직접 고친 변경만 클라우드에 올림 · 칩 단계 표시. 모의 클라우드(이 스크립트 node 메모리)·모의 HL만, 외부 연결 없음.
    PC(1440, tj-v119-dev=pc)가 원본을 올리고 폰(390 터치, tj-v119-dev=mobile)이 받음.
+   (0) 판정: 손 입력 없음 = idle · v159 보류 폼 되풀이 = 사용자 · 자동 작업 이름 = auto · 손 입력 직후 = 사용자
    (a) 폰 자동 변경만(손 입력 없음) → 기기 저장 ○ · 올리기 0 · 칩 '동기화' 정상 · 'edit' 건너뜀
    (b) 손 입력 직후라도 자동 작업(hlcSync 이름의 비동기 작업) 안 변경 → 올리기 0
    (c) PC가 올린 변경 → 폰 받기·합치기 ○(자동 변경도 기기에 남음) · 폰 올리기 0
@@ -59,6 +60,7 @@ const init=()=>{const J=(v,s=200)=>new Response(JSON.stringify(v),{status:s,head
  R.pc0=await sync(P.p,'test',{force:true});R.rev0=C.rev;
  const M=await mk(390,'mob','mobile');
  R.m0={r:await sync(M.p,'test',{force:true}),ids:await M.p.evaluate(()=>state.trades.map(t=>t.id).sort()),ver:await M.p.evaluate(()=>[APP_VER,document.querySelector('meta[name=theme-color]').dataset.v]),dbg:await dbg(M.p),casMob:casBy('mob')};
+ R.cls=await M.p.evaluate(()=>{const g=V207.gAt;V207.gAt=0;function v159Pump(){return v207Cls();}const idle=v207Cls(),pump=v159Pump();V207.gAt=Date.now();function hlcSync(){return v207Cls();}const hl=hlcSync(),user=v207Cls();V207.gAt=g;return {idle,pump,hl,user};});
  await idle(M.p);await M.p.waitForTimeout(1500);await idle(M.p);const cas0=casBy('mob');
  /* (a) 자동 변경만(손 입력 없음): 자동 예약(4초 디바운스) 그대로 둠 */
  R.a={persist:await auto(M.p,'gA','stop',97.5)};await M.p.waitForTimeout(7000);await idle(M.p);

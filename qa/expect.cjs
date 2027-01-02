@@ -2045,6 +2045,7 @@ module.exports = {
   t213: { check(A, o) {
     A.eq('errors', []); A.eq('pc0', 'pushed'); A.eq('m0.ids', ['gA', 'gB', 'gC', 'gD', 'gE']); A.eq('m0.ver', ['v207', 'v207-sync']); A.eq('m0.casMob', 0);
     A.eq('m0.dbg.phone', true); A.eq('m0.dbg.role', 'mobile');
+    A.eq('cls', { idle: 'idle', pump: 'user', hl: 'auto:hlcSync', user: 'user' }) /* (0) 판정 규칙 */;
     A.eq('a.persist', true); A.eq('a.casMob', 0); A.eq('a.dev', 97.5); A.eq('a.cloud', 98); A.eq('a.st', 'ok'); A.eq('a.casMob2', 0); A.eq('a.dbg.pending', false) /* (a) 자동 변경만: 기기 저장 ○ · 올리기 0 */;
     A.eq('b.ok', true); A.eq('b.g', 0); A.eq('b.stop', 97); A.eq('b.casMob', 0); A.eq('b.dbg.autoBy', { hlcSync: 1 }); A.eq('b.dbg.pending', false) /* (b) 손 입력 직후라도 자동 작업 안 변경 */;
     A.eq('c.pc', 'pushed'); A.eq('c.mobB', 'PC 복기 B'); A.eq('c.mobA', 97.5); A.eq('c.casMob', 0); A.eq('c.fulls2', 0) /* (c) PC 변경 받기·합치기 · 폰 자동 변경 유지 · 다시 받지 않음 */;
