@@ -2,7 +2,7 @@
 //  사용자 규칙(2026-11-05): 매일 HL 하루 시작(UTC 00:00 = 09:00 KST)에 계좌의 2%(= 하루 손실 한도)만 하위계정 하나('탄창')에 넣고
 //  그 계정으로만 거래. 장중 재충전 금지. 주계정 = 금고.
 //  * 탄창 목록: 앱 설정(Supabase 일지 state.settings.v123Subs, alert20.sql mag_status로 읽음) → 없으면 .env HL_SUBS.
-//    − v123Ex(앱 제외 목록, 없으면 Scalping 0x2b4f…eea9 + 이름 'Scalping') − 주계정 − Scalping(항상). 최대 5개.
+//    − v123Ex(앱 제외 목록, 없으면 Scalping(.env HL_SCALP·지문) + 이름 'Scalping') − 주계정 − Scalping(항상). 최대 5개.
 //  * 잔고: HL info subAccounts(주계정) 응답 — 앱 v123Bal과 같음(통합 계좌처럼 현물 USDC hold ≈ 무기한 계좌가치면 현물 USDC total, 아니면 무기한 + 현물 USDC).
 //    HIP-3 dex 잔고는 안 셈(앱은 거래한 dex 최대 4개를 더함 — 한계).
 //  * 마감값: 탄창 주소의 HL portfolio 계좌가치 기록점 중 마감 시각에 가장 가까운 점(4시간 이내, 근삿값 — 앱과 같음).
@@ -11,8 +11,14 @@
 import * as src from './sources.mjs';
 import * as day from './day.mjs';
 import * as fmt from './format.mjs';
+import {createHash} from 'node:crypto';
 
-export const SCALP='0x2b4f2042354fadf45922a6e7593b79adf0beeea9';
+// 2.24.1 보안(L1): Scalping 하위계정 주소를 공개 저장소에 두지 않음 — .env HL_SCALP(선택) 또는 예전 고정 주소의 지문(sha256, 소문자 주소)으로 판정(동작 같음).
+export const SCALP_FP=['4b92e9a6b17d9895775468f18adc308e2f20920901aecdf2491b7ba01243714d'];
+const fpMemo=new Map();
+export const fp=a=>{let h=fpMemo.get(a);if(!h){h=createHash('sha256').update(a).digest('hex');if(fpMemo.size<500)fpMemo.set(a,h);}return h;};
+/** Scalping 하위계정인가: .env HL_SCALP 와 같거나 지문이 SCALP_FP 중 하나 */
+export function isScalp(a,cfg){a=addr(a);if(!a)return false;if(cfg&&cfg.scalp&&a===cfg.scalp)return true;return SCALP_FP.includes(fp(a));}
 const MIN=60000,HOUR=3600000,DAY=86400000;
 const num=v=>{if(v===null||v===undefined||v==='')return null;const x=Number(String(v).replace(/,/g,''));return Number.isFinite(x)?x:null;};
 const r2=x=>Math.round(x*100)/100;
@@ -25,11 +31,12 @@ const onOff=(env,k,d)=>{const v=String(env[k]??'').trim().toLowerCase();if(!v)re
 export function magConfig(env){
  const errors=[];
  const raw=String(env.HL_SUBS??'').trim(),parts=raw?raw.split(/[\s,]+/).filter(Boolean):[];
+ const scRaw=String(env.HL_SCALP??'').trim();if(scRaw&&!addr(scRaw))errors.push('HL_SCALP (Scalping 하위계정 주소 0x… 40자리 · 비우면 예전 규칙)');
  if(parts.some(p=>!addr(p)))errors.push('HL_SUBS (탄창 하위계정 주소 0x… 40자리, 여러 개면 쉼표 · 비우면 앱 설정만)');
  const flag=(k,d)=>{const v=onOff(env,k,d);if(v===null){errors.push(k+' (1 = 켬, 0 = 끔)');return d;}return v;};
  const nm=(k,d,lo,hi)=>{const v=String(env[k]??'').trim();if(!v)return d;const x=Number(v);if(!Number.isFinite(x)||x<lo||x>hi){errors.push(`${k} (${lo}–${hi})`);return d;}return x;};
  const enabled=flag('MAG',true);
- return {enabled,envSubs:split(raw).slice(0,5),
+ return {enabled,envSubs:split(raw).slice(0,5),scalp:addr(scRaw),
   alerts:{empty:flag('MAG_EMPTY_ALERT',true),refill:flag('MAG_REFILL_ALERT',true),vault:flag('MAG_VAULT_ALERT',true),open:flag('MAG_OPEN_ALERT',true)},
   pct:nm('MAG_PCT',2,0.1,100),emptyPct:nm('MAG_EMPTY_PCT',10,1,50),openTolPct:nm('MAG_OPEN_TOL_PCT',10,1,100),openMin:nm('MAG_OPEN_CHECK_MIN',10,1,120),errors};
 }
@@ -50,8 +57,8 @@ export function subBalance(sa){
 /** 탄창 목록 결정. settings = mag_status.settings({subs,ex,pct,since}) 또는 null(alert20.sql 없음) */
 export function resolveSubs({settings,cfg,main,list=[]}){
  const s=settings||{},m=addr(main);
- const ex=typeof s.ex==='string'?new Set(split(s.ex)):new Set([SCALP,...(list||[]).filter(x=>/^scalping$/i.test(String(x.name||'').trim())).map(x=>x.addr)]);
- const ok=a=>a&&a!==m&&a!==SCALP&&!ex.has(a);
+ const ex=typeof s.ex==='string'?new Set(split(s.ex)):new Set([...(cfg&&cfg.scalp?[cfg.scalp]:[]),...(list||[]).filter(x=>/^scalping$/i.test(String(x.name||'').trim())||isScalp(x.addr,cfg)).map(x=>x.addr)]);
+ const ok=a=>a&&a!==m&&!isScalp(a,cfg)&&!ex.has(a);
  const app=typeof s.subs==='string'?split(s.subs).filter(ok):[],env=(cfg.envSubs||[]).filter(ok);
  const subs=(app.length?app:env).slice(0,5);
  const pv=num(s.pct),pct=pv>0&&pv<=100?pv:cfg.pct;

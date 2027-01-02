@@ -1,4 +1,4 @@
-/* v123 하위계정 탄창 (모의 데이터, 가짜 주소: 주계정 0x1111…, 탄창 '1R-1' 0x4444…, 'Scalping' 0x2b4f…eea9(기본 제외), '1R-2' 0x5555…).
+/* v123 하위계정 탄창 (모의 데이터, 가짜 주소: 주계정 0x1111…, 탄창 '1R-1' 0x4444…, 'Scalping' 0x5ca1…5ca1(기본 제외), '1R-2' 0x5555…).
    시계 2026-10-31 12:00 KST = 03:00 UTC → HL 오늘 10-31, 직전 마감 10-30(경계 10-31 00:00 UTC).
    모의 HL: subAccounts(3개, 1R-1 = 무기한 120 + 현물 USDC 50(hold 0 → 통합 아님) + xyz dex 10 = 180), portfolio(1R-1 week: 경계 1시간 전 180, 1시간 뒤 900 → 마감 180),
    탄창 체결(userFillsByTime): xyz:SPCX 01:00 롱 10@100(수수료 0.5) → 01:20 10@98(0.5) = −21, BTC 01:30 롱 0.01@60000 진행 중(tid 777 = 주계정 체결과 같은 tid),
@@ -13,7 +13,7 @@ const {chromium}=require('../lib/pw.cjs');const fs=require('fs'),path=require('p
 const [,,htmlPath,outDir]=process.argv;fs.mkdirSync(outDir,{recursive:true});
 const html=fs.readFileSync(htmlPath);
 const srv=http.createServer((q,r)=>{r.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});r.end(html);}).listen(0);
-const ME='0x1111111111111111111111111111111111111111',SUB='0x4444444444444444444444444444444444444444',SCALP='0x2b4f2042354fadf45922a6e7593b79adf0beeea9',OTH='0x5555555555555555555555555555555555555555';
+const ME='0x1111111111111111111111111111111111111111',SUB='0x4444444444444444444444444444444444444444',SCALP='0x5ca1000000000000000000000000000000005ca1',OTH='0x5555555555555555555555555555555555555555';
 const T=s=>Date.parse(/^\d{4}-/.test(s)?s:'2026-10-31T'+s+'Z');
 let oid=5000000;const F=(coin,time,side,sz,px,start,dir,fee,tid)=>({coin,px:String(px),sz:String(sz),side,time,startPosition:String(start),dir,closedPnl:'0',hash:'0x'+'0'.repeat(64),oid:++oid,crossed:true,fee:String(fee||0),tid,feeToken:'USDC'});
 const SUBFILLS=[F('xyz:SPCX',T('01:00:00.000'),'B',10,100,0,'Open Long',0.5,880001),F('xyz:SPCX',T('01:20:00.000'),'A',10,98,10,'Close Long',0.5,880002),F('BTC',T('01:30:00.000'),'B',0.01,60000,0,'Open Long',0,777)];

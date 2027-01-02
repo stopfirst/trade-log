@@ -7,7 +7,7 @@ import {createHash,randomBytes} from 'node:crypto';
 const [cloudPath,kwPath,hlPath,balPath,a2Path,a3Path,fx]=process.argv.slice(2);
 const read=p=>fs.readFileSync(p,'utf8');const noExt=s=>s.split('\n').filter(l=>!l.includes('-- @extension')).join('\n');
 const SNAP=JSON.parse(read(path.join(fx,'kw-snapshot.json')));
-const U1='11111111-1111-1111-1111-111111111111',U2='22222222-2222-2222-2222-222222222222',ADDR='0xEcfe955c268f25c2718b56efcbcdd3f25d9d1460',addr=ADDR.toLowerCase(),ADDR2='0x'+'b'.repeat(40);
+const U1='11111111-1111-1111-1111-111111111111',U2='22222222-2222-2222-2222-222222222222',ADDR='0xEeee00000000000000000000000000000000E1e1',addr=ADDR.toLowerCase(),ADDR2='0x'+'b'.repeat(40);
 const PRE=`create role anon; create role authenticated; create schema auth;
 create table auth.users(id uuid primary key);
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.sub',true),'')::uuid $$;

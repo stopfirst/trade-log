@@ -10,8 +10,8 @@
 --  * hl_sub_tick()  : pg_cron 'hl-sub-collector' every minute. First refreshes each user's 탄창 list:
 --                       app settings (journal_cloud 'HL' payload.settings.v123Subs, comma string) if non-empty,
 --                       otherwise hl_sub_env (server .env HL_SUBS);
---                       minus settings.v123Ex (default: Scalping 0x2b4f…eea9), minus the main hl_watch address,
---                       always minus Scalping 0x2b4f2042354fadf45922a6e7593b79adf0beeea9; at most 5.
+--                       minus settings.v123Ex (default: the Scalping sub-account), minus the main hl_watch address,
+--                       always minus Scalping (matched by sha256 fingerprint of the lowercase address, security L1 2027-01-02); at most 5.
 --                     Then the same requests as hl_collect_tick (userFillsByTime 5-min overlap, userFunding every ~5 min,
 --                     paging, backoff) for every active 탄창, written into the SAME hl_fills / hl_funding tables with
 --                     address = the 탄창 address. unique(address, tid) / unique(address, time, coin) → no duplicates;
@@ -136,7 +136,7 @@ revoke all on function public.hl_sub_note_ok(uuid,text,text) from public, anon, 
 create or replace function public.hl_sub_wanted(p_user uuid)
 returns jsonb language plpgsql stable security definer set search_path='' as $$
 declare
- c_scalp constant text := '0x2b4f2042354fadf45922a6e7593b79adf0beeea9';
+ c_scalp_fp constant text := '4b92e9a6b17d9895775468f18adc308e2f20920901aecdf2491b7ba01243714d'; -- sha256(lower(address)) of the Scalping sub-account (address kept out of the public repo)
  v_main text; s jsonb := null; v_app text[]; v_env text[]; v_ex text[]; v_src text; v_list text[]; v_out jsonb := '{}'::jsonb; a text; n int := 0;
 begin
  select lower(address) into v_main from public.hl_watch where user_id = p_user;
@@ -145,10 +145,10 @@ begin
   execute 'select payload->''settings'' from public.journal_cloud where user_id = $1 and scope = ''HL''' into s using p_user;
  end if;
  v_app := case when jsonb_typeof(s->'v123Subs') = 'string' then public.hl_sub_split(s->>'v123Subs') else '{}'::text[] end;
- v_ex := case when jsonb_typeof(s->'v123Ex') = 'string' then public.hl_sub_split(s->>'v123Ex') else array[c_scalp] end;
+ v_ex := case when jsonb_typeof(s->'v123Ex') = 'string' then public.hl_sub_split(s->>'v123Ex') else '{}'::text[] end;
  select public.hl_sub_split(e.addrs) into v_env from public.hl_sub_env e where e.user_id = p_user;
- v_app := array(select x from unnest(v_app) with ordinality u(x, i) where x <> v_main and x <> c_scalp and not (x = any(v_ex)) order by i);
- v_env := array(select x from unnest(coalesce(v_env, '{}'::text[])) with ordinality u(x, i) where x <> v_main and x <> c_scalp and not (x = any(v_ex)) order by i);
+ v_app := array(select x from unnest(v_app) with ordinality u(x, i) where x <> v_main and encode(sha256(convert_to(x, 'UTF8')), 'hex') <> c_scalp_fp and not (x = any(v_ex)) order by i);
+ v_env := array(select x from unnest(coalesce(v_env, '{}'::text[])) with ordinality u(x, i) where x <> v_main and encode(sha256(convert_to(x, 'UTF8')), 'hex') <> c_scalp_fp and not (x = any(v_ex)) order by i);
  if cardinality(v_app) > 0 then v_list := v_app; v_src := 'app'; else v_list := v_env; v_src := 'env'; end if;
  foreach a in array v_list loop
   exit when n >= 5;

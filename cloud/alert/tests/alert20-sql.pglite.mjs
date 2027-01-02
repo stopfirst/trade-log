@@ -5,8 +5,8 @@ import {PGlite} from '@electric-sql/pglite';import fs from 'node:fs';import path
 const C=process.argv[2];if(!C){console.error('usage: node tests/alert20-sql.pglite.mjs <cloud dir>');process.exit(2);}
 const read=f=>fs.readFileSync(path.join(C,f),'utf8');const noExt=s=>s.split('\n').filter(l=>!l.includes('-- @extension')).join('\n');
 const U1='11111111-1111-1111-1111-111111111111',U2='22222222-2222-2222-2222-222222222222';
-const MAIN='0xecfe955c268f25c2718b56efcbcdd3f25d9d1460',S1='0x1111111111111111111111111111111111111111',S2='0x2222222222222222222222222222222222222222',S3='0x3333333333333333333333333333333333333333';
-const SCALP='0x2b4f2042354fadf45922a6e7593b79adf0beeea9',M2='0x9999999999999999999999999999999999999999';
+const MAIN='0xeeee00000000000000000000000000000000e1e1',S1='0x1111111111111111111111111111111111111111',S2='0x2222222222222222222222222222222222222222',S3='0x3333333333333333333333333333333333333333';
+const SCALP='0x5ca1000000000000000000000000000000005ca1',M2='0x9999999999999999999999999999999999999999';
 const PRE=`create role anon; create role authenticated; create schema auth; create table auth.users(id uuid primary key);
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.sub',true),'')::uuid $$;
 grant usage on schema auth to anon,authenticated; grant usage on schema public to anon,authenticated; grant execute on function auth.uid() to anon,authenticated;
@@ -39,7 +39,8 @@ const setJournal=(sys,user,settings)=>sys(`insert into public.journal_cloud(user
 // ---- A. 설치·멱등·주계정 수집 그대로 ----
 {
  const {db,as,err,sys}=await setup();
- const A=noExt(read('alert20.sql'));await db.exec(A);await db.exec(A);ok(true,'alert20.sql 두 번 실행 — 오류 없음(멱등)');
+ const A0=noExt(read('alert20.sql')),FP0=(A0.match(/c_scalp_fp constant text := '([0-9a-f]{64})'/)||[])[1];ok(!!FP0&&FP0===(await import('../src/mag.mjs')).SCALP_FP[0],'Scalping 지문 SQL = 서버 SCALP_FP(주소는 저장소에 없음)');
+ const A=A0.replace(FP0,hash(SCALP)); /* 테스트: 가짜 Scalping 주소의 지문으로 주입 */await db.exec(A);await db.exec(A);ok(true,'alert20.sql 두 번 실행 — 오류 없음(멱등)');
  const jobs=await sys(`select jobname from cron.job order by jobname`);ok(jobs.map(j=>j.jobname).join()==='hl-collector,hl-sub-collector','cron: 기존 hl-collector + 새 hl-sub-collector (기존 job 그대로)');
  const T1=newToken(),T2=newToken();await as(U1,'select public.kw_register_token($1)',[hash(T1)]);await as(U2,'select public.kw_register_token($1)',[hash(T2)]);
  await as(U1,'select public.hl_set_address($1)',[MAIN]);await as(U2,'select public.hl_set_address($1)',[M2]);
