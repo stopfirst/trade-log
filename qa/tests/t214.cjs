@@ -31,6 +31,7 @@ const init=()=>{const J=v=>new Response(JSON.stringify(v),{status:200,headers:{'
   await p.evaluate(async()=>{for(let i=0;i<100&&V110.busy;i++)await new Promise(r=>setTimeout(r,100));clearTimeout(V110.kickT);});
   C.delay=5000;const cas0=C.cas;const k0=await p.evaluate(()=>V186.n.kill);
   await p.evaluate(async()=>{const t=state.trades[0];t.review='편집 '+Date.now();window.__rv=t.review;touch(t);await persist();window.__r=v110Sync('test',{force:true});});await p.waitForTimeout(1500);
+  await p.evaluate(()=>{window.__seen=[];const f=()=>{try{const t=typeof v150FailWhy==='function'?v150FailWhy().replace(/<[^>]+>/g,''):'';if(t&&!window.__seen.includes(t))window.__seen.push(t);}catch{}};f();window.__seenT=setInterval(f,25);});
   const before=await p.evaluate(()=>({busy:V110.busy,stage:V186.run&&V186.run.stage}));
   if(mode==='button'){await p.evaluate(()=>{V57.busy=true;});await p.evaluate(()=>v114Open());await p.click('[data-v114-act="hl"]');}
   else if(mode==='watch')await p.evaluate(()=>{V57.busy=true;V114.since.spot=Date.now()-61000;hlbBusy=true;V114.since.bal=Date.now()-61000;
@@ -38,9 +39,9 @@ const init=()=>{const J=v=>new Response(JSON.stringify(v),{status:200,headers:{'
   else if(mode==='sync')await p.evaluate(()=>v114Release('수동','sync'));
   else if(mode==='all'){await p.evaluate(()=>v114Open());await p.click('[data-v114-act="release"]');}
   await p.waitForTimeout(600);const mid=await p.evaluate(()=>({busy:V110.busy,spot:V57.busy,bal:!!hlbBusy,hlAbort:window.__ac?window.__ac.signal.aborted:null}));
-  C.delay=0;const a=await p.evaluate(async()=>{const r=await window.__r;return {r,st:V110.st,err:V110.err,fail:(typeof v150FailWhy==='function'?v150FailWhy().replace(/<[^>]+>/g,''):''),
+  C.delay=0;const a=await p.evaluate(async()=>{const r=await window.__r;clearInterval(window.__seenT);return {r,seen:window.__seen.join(' / '),st:V110.st,err:V110.err,fail:(typeof v150FailWhy==='function'?v150FailWhy().replace(/<[^>]+>/g,''):''),
    kill:V186.n.kill,d:typeof v208Debug==='function'?v208Debug():null,fix:(V114.fixes||[]).slice(-6).map(x=>x&&(x.what||x.msg||JSON.stringify(x))),ver:[APP_VER,(document.querySelector('meta[name="theme-color"]')||{}).dataset.v],rv:window.__rv};});
-  R[k]={before,mid,r:a.r,st:a.st,msg:a.err,fail:a.fail,kills:a.kill-k0,cas:C.cas-cas0,cloudReview:(()=>{const t=C.payload&&(C.payload.trades||[]).find(x=>x&&x.id==='gA');return t?t.review===a.rv:'none:'+(C.payload?Object.keys(C.payload).join(','):'');})(),ids:C.payload&&(C.payload.trades||[]).map(x=>x&&x.id),d:a.d,ver:a.ver};
+  R[k]={before,mid,r:a.r,st:a.st,msg:a.err,fail:a.fail,seen:a.seen,kills:a.kill-k0,cas:C.cas-cas0,cloudReview:(()=>{const t=C.payload&&(C.payload.trades||[]).find(x=>x&&x.id==='gA');return t?t.review===a.rv:'none:'+(C.payload?Object.keys(C.payload).join(','):'');})(),ids:C.payload&&(C.payload.trades||[]).map(x=>x&&x.id),d:a.d,ver:a.ver};
   await ctx.close();};
  await run('a','button');await run('b','watch');await run('c','sync');await run('d','all');await run('e','button','&v208=0');
  console.log(JSON.stringify(R));await browser.close();srv.close();

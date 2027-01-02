@@ -2059,14 +2059,14 @@ module.exports = {
       A.eq('ph', { recv: true, up: true }, { ph: { recv: ((o.i && o.i.phase) || {})['받는'] >= 2000, up: ((o.i && o.i.phase) || {})['올리는'] >= 2500 } }); A.has('i.v114.0', '마지막 실행 focus→pushed'); }
     A.eq('h.r0', 'same'); A.eq('h.r.r', 'pushed'); A.eq('h.r.on', false); A.eq('h.cas', 1); A.eq('h.cloud', 94); A.eq('h.r.seen', ['저장 중', '저장 중 2초']) /* (h) ?v207=0 예전 */;
   } },
-  /* v208-abort: 현물·잔고·HL 해제는 진행 중인 올리기를 끊지 않음 · 동기화/전체 해제는 예전대로 · ?v208=0 예전 */
+  /* v208-abort (배너는 해제 뒤 600ms 동안 25ms 간격으로 본 것 seen — 끊은 뒤 자동 재시도가 배너를 지울 수 있어 끝 시점 값은 타이밍 따라 다름 · 끊는 쪽(c·d·e)은 배너 대신 V110.err·v186 kill 로 판정): 현물·잔고·HL 해제는 진행 중인 올리기를 끊지 않음 · 동기화/전체 해제는 예전대로 · ?v208=0 예전 */
   t214: { check(A, o) {
     A.eq('errors', []);
     for (const k of ['a', 'b']) { A.eq(k + '.ver', ['v208', 'v208-abort']); A.eq(k + '.mid.busy', true); A.eq(k + '.mid.spot', false); A.eq(k + '.mid.bal', false);
-      A.eq(k + '.r', 'pushed'); A.eq(k + '.st', 'ok'); A.eq(k + '.msg', ''); A.eq(k + '.fail', ''); A.eq(k + '.kills', 0); A.eq(k + '.cas', 1); A.eq(k + '.cloudReview', true); A.eq(k + '.d.on', true); A.eq(k + '.d.n.killed', 0); A.eq(k + '.d.n.spared', k === 'a' ? 2 : 3); }
+      A.eq(k + '.r', 'pushed'); A.eq(k + '.st', 'ok'); A.eq(k + '.msg', ''); A.eq(k + '.fail', ''); A.eq(k + '.seen', '') /* 배너가 한 번도 안 뜸 */; A.eq(k + '.kills', 0); A.eq(k + '.cas', 1); A.eq(k + '.cloudReview', true); A.eq(k + '.d.on', true); A.eq(k + '.d.n.killed', 0); A.eq(k + '.d.n.spared', k === 'a' ? 2 : 3); }
     A.eq('b.mid.hlAbort', true) /* (b) 워치독: 45초+ HL 요청은 그대로 해제 */;
-    A.eq('c.r', false); A.has('c.msg', '멈춘 동기화를 끊었어요(수동)'); A.has('c.fail', '클라우드 저장 실패 · 멈춘 동기화를 끊었어요(수동)'); A.ok('c.kills'); A.eq('c.d.n.killed', 1) /* (c) 동기화 범위 */;
-    A.eq('d.r', false); A.has('d.msg', '멈춘 동기화를 끊었어요(수동 강제 해제)'); A.ok('d.kills') /* (d) 전체 */;
-    A.eq('e.r', false); A.eq('e.d.on', false); A.has('e.msg', '멈춘 동기화를 끊었어요(수동)'); A.has('e.fail', '클라우드 저장 실패 · 멈춘 동기화를 끊었어요(수동)'); A.ok('e.kills') /* (e) ?v208=0 예전 */;
+    A.eq('c.r', false); A.has('c.msg', '멈춘 동기화를 끊었어요(수동)'); A.ok('c.kills'); A.eq('c.d.n.killed', 1) /* (c) 동기화 범위 */;
+    A.eq('d.r', false); A.has('d.msg', '멈춘 동기화를 끊었어요(수동 강제 해제)'); A.ok('d.kills'); A.has('d.seen', '멈춘 동기화를 끊었어요(수동 강제 해제)') /* (d) 전체 */;
+    A.eq('e.r', false); A.eq('e.d.on', false); A.has('e.msg', '멈춘 동기화를 끊었어요(수동)'); A.ok('e.kills') /* (e) ?v208=0 예전 */;
   } },
 };
