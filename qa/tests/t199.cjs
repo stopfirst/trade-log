@@ -46,6 +46,7 @@ const listed=()=>[...document.querySelectorAll('#recordList .record-desktop tbod
 const texts=()=>{const o={};for(const e of document.querySelectorAll('#recordList .record-desktop tbody tr[data-open], #recordList .record-card[data-open]')){if(!e.getClientRects().length)continue;const t=state.trades.find(x=>x.id===e.dataset.open);if(t)o[t.name+':'+KJ.kind(t)]=e.textContent.replace(/\s+/g,' ').trim();}return o;};
 (async()=>{
  const browser=await chromium.launch({args:['--no-sandbox','--font-render-hinting=none']});
+ const v205Nav=(p,re)=>{let req=null;const h=r=>{if(r.isNavigationRequest()&&r.frame()===p.mainFrame()&&re.test(r.url()))req=r.url();};p.on('request',h);return p.waitForURL(re,{timeout:8000,waitUntil:'domcontentloaded'}).then(async()=>{p.off('request',h);const g=await p.evaluate(()=>window.__v205go||'').catch(()=>'');const u=new URL(req||p.url());return {req:req?u.pathname+u.search:null,go:u.pathname+g};}).catch(()=>null);};
  const rep={errors:[]};const URL0='http://127.0.0.1:'+srv.address().port+'/';
  const ctxOf=async(W,dig)=>{const M=W<500;const ctx=await browser.newContext({viewport:{width:W,height:900},isMobile:M,hasTouch:M,bypassCSP:true,locale:'ko-KR',timezoneId:'Asia/Seoul'});
   await ctx.addInitScript(`sessionStorage.setItem('qa-dig',${JSON.stringify(dig?'1':'0')})`);await ctx.addInitScript(init);return ctx;};
@@ -78,8 +79,8 @@ const texts=()=>{const o={};for(const e of document.querySelectorAll('#recordLis
    await box.click();await page.waitForTimeout(500);
    r.click=await page.evaluate(()=>({open:$('tradeDialog').open,name:(state.trades.find(t=>t.id===selectedId)||{}).name||null,title:$('detailTitle').textContent}));
    await page.evaluate(()=>{$('tradeDialog').close();});await page.waitForTimeout(200);
-   const nav=page.waitForURL(/v194open=/,{timeout:8000}).then(()=>page.url()).catch(()=>null);
-   await page.locator('#v182List li.v182-item[data-v182-name="BTC"] .v182-r').first().click();r.go=await nav;if(r.go)r.go=r.go.replace(/^http:\/\/127\.0\.0\.1:\d+/,'');
+   const nav=v205Nav(page,/journal=hyperliquid/);
+   await page.locator('#v182List li.v182-item[data-v182-name="BTC"] .v182-r').first().click();{const x=await nav;r.go=x?x.go:null;r.req=x?x.req:null;}
    /* 넘어온 경우: 이 일지 NVDA */
    await page.goto(URL0+'?journal=us&v194open=NVDA&v194s=long');await ready(page);await page.waitForTimeout(3500);
    r.arrive=await page.evaluate(()=>({open:$('tradeDialog').open,name:(state.trades.find(t=>t.id===selectedId)||{}).name||null,url:location.search,n:V194.n.goOpen}));}

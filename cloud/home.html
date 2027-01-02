@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-/lKnHHtEoV+cIfvxmHVXLLSbaZhr2D0PX0+HgqrBsI4='; style-src 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; connect-src 'self' https://ktndayhrlhrlxtkirrvx.supabase.co https://scanner.tradingview.com; base-uri 'none'; form-action 'none'; object-src 'none'"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#182a2e" data-v="v204-home"><title>전체 · 트레이딩 저널</title>
+<html lang="ko"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hhNFQX7LzPcXpDGJ66Kcbic3YfOpIbyv6H0nnIHz31U='; style-src 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; connect-src 'self' https://ktndayhrlhrlxtkirrvx.supabase.co https://scanner.tradingview.com; base-uri 'none'; form-action 'none'; object-src 'none'"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#182a2e" data-v="v205-home"><title>전체 · 트레이딩 저널</title>
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png">
 <style>
 :root{--bg:#f3f5f7;--card:#fff;--ink:#1b2d35;--muted:#7b8992;--line:#e4e9ed;--nav:#182a2e;--accent:#187f72;--red:#c65363;--amber:#b28439;--sans:-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif;--mono:ui-monospace,SFMono-Regular,Consolas,'Noto Sans KR',monospace}
@@ -61,6 +61,9 @@ li.ar span:last-child{text-align:right}li.ar span:last-child b{font-weight:600;f
  html.v204tab .tab a{min-height:40px}
  html.v204tab main{padding-top:calc(60px + env(safe-area-inset-top));padding-bottom:calc(32px + env(safe-area-inset-bottom))}
  html.v204tab .ver{bottom:calc(16px + env(safe-area-inset-bottom))}}
+/* v205-home: 전체 자산 달러 환산(한 줄에 안 들어가면 작게 아랫줄) */
+.abig{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:0}.abig .ak,.abig .au{white-space:nowrap}.abig .au i{font-style:normal}
+.abig.w2 .au{flex-basis:100%;font-size:14px;line-height:1.3;font-weight:600;color:var(--muted);margin-top:2px}.abig.w2 .au i{display:none}
 </style></head>
 <body><main>
 <div class="bar"><nav class="sw" aria-label="거래 저널 선택" id="sw"><a href="home.html" aria-current="page">전체</a><a href="./?journal=hyperliquid">Hyperliquid</a><a href="./?journal=us">미국 주식</a><a href="./?journal=namuh">국내 주식</a><a href="./?journal=lighter">Lighter</a></nav><span class="rt"><button type="button" class="dot" id="dot" hidden aria-label="상태"><i aria-hidden="true"></i></button><span class="sub" id="clock"></span></span></div>
@@ -176,11 +179,11 @@ function v195Heat(){const box=$('heat');if(!box)return;if(V195OFF){box.hidden=tr
  for(const m of J){if(!(m.scope in V195_G))continue;const g=pick(m.scope);if(!g)continue;const d=g.d,H=d.heat;let a=null;if(H&&Number.isFinite(Number(H.amount)))a=Number(H.amount);else{a=(Array.isArray(d.open)?d.open:[]).reduce((s,o)=>s+(o&&o.risk>0?Number(o.risk):0),0);}
   const cur=(H&&H.cur)||m.cur,k=toKrw(a||0,cur),ac=Number(d.acct)>0?toKrw(Number(d.acct),m.cur):0;if(!Number.isFinite(k)||!Number.isFinite(ac)){okFx=false;continue;}amt+=Math.max(0,k);acct+=ac;}
  const pct=okFx&&acct>0?amt/acct*100:null;
- const li=rows.map(r=>{const href='./?journal='+r.m.j+'&v194open='+encodeURIComponent(r.n.slice(0,24))+'&v194s='+r.s;
+ const li=rows.map(r=>{const href=V205OFF?'./?journal='+r.m.j+'&v194open='+encodeURIComponent(r.n.slice(0,24))+'&v194s='+r.s:'./?journal='+r.m.j;
   const st=r.stop!=null?'스탑 '+v188Px(v199Kr(r.stop,r.cur,r.n),r.cur):(r.exp?'스탑 없음(만료)':'스탑 없음');const no=r.stop==null||r.loss==null;
   const rp=r.loss!=null&&pct!=null&&acct>0&&Number.isFinite(toKrw(r.loss,r.cur))?toKrw(r.loss,r.cur)/acct*100:null;
   const val=r.loss!=null?(v200R()&&rp!=null?`<b class="big ${r.loss>0.005?'neg':r.loss<-0.005?'pos':''}">${esc(v195Pct(-rp))}</b><small>${esc(fmt(-r.loss,r.cur))}</small>`:`<b class="${r.loss>0.005?'neg':r.loss<-0.005?'pos':''}">${esc(fmt(-r.loss,r.cur))}</b>${r.cur!=='KRW'&&S.fx?`<small>≈ ${esc(fmt(-toKrw(r.loss,r.cur),'KRW'))}</small>`:''}`):'<b class="mut">—</b>';
-  return `<li class="hr${no?' nostop':''}"><a href="${esc(href)}" title="${esc(r.m.label)} 일지에서 ${esc(r.n)} 거래 상세 열기"><span class="hl"><span class="bd ${r.m.scope.toLowerCase()}">${V195_B[r.m.scope]}</span><b class="nm">${esc(r.n)}</b> <small class="sd ${r.s}">${r.s==='short'?'숏':'롱'}</small><br><small class="st${no?' no':''}">${esc(st)}${no&&V198OFF?' · 합계 제외':''}</small></span><span class="hv">${val}</span></a></li>`;}).join('');
+  return `<li class="hr${no?' nostop':''}"><a href="${esc(href)}"${V205OFF?'':` data-v205j="${esc(r.m.j)}" data-v205o="${esc(r.n.slice(0,24))}" data-v205s="${r.s}"`} title="${esc(r.m.label)} 일지에서 ${esc(r.n)} 거래 상세 열기"><span class="hl"><span class="bd ${r.m.scope.toLowerCase()}">${V195_B[r.m.scope]}</span><b class="nm">${esc(r.n)}</b> <small class="sd ${r.s}">${r.s==='short'?'숏':'롱'}</small><br><small class="st${no?' no':''}">${esc(st)}${no&&V198OFF?' · 합계 제외':''}</small></span><span class="hv">${val}</span></a></li>`;}).join('');
  box.hidden=false;box.innerHTML=`<div class="head"><h2>총 보유 포지션 · 계좌 위험</h2><span class="meta">${rows.length}개 포지션${V198OFF?' · 합산<br>'+scopes.map(s=>V195_B[s]).join(' + '):''}</span></div>
  <div class="hbig">${pct!=null?`<b class="${pct>0?'neg':''}">${esc(pct.toFixed(2))}%</b> <span>전부 스탑 시 · 합산 위험 ${esc(fmt(-amt,'KRW'))}</span>`:'<span class="note">환율을 받지 못해 합산 %를 숨겼어요(종목별 원래 통화는 아래).</span>'}</div>
  <ul class="hlist">${li}</ul>${V198OFF?'<p class="note">종목을 누르면 그 일지의 거래 상세 · 분모 = 위 합산 자산'+(pc.on?'':'(1R 합산 꺼짐)')+' · 각 일지가 마지막으로 열렸을 때 남긴 요약 기준</p>':''}`;}
@@ -220,7 +223,7 @@ function v200Now(){const box=$('now');if(!box)return;if(!V200NOW||!J.some(m=>pic
  const h=`<button type="button" data-go="risk"><b>${M.pct!=null?esc(M.pct.toFixed(2))+'%':'—'}</b><small>총 위험</small></button><button type="button" data-go="nostop" class="${M.noStop?'bad':''}"><b>${M.noStop}</b><small>스탑 없음</small></button><button type="button" data-go="review"${M.top?` data-j="${esc(M.top.j)}"`:''}><b>${M.review}</b><small>복기 미작성</small></button>`;
  if(box.dataset.h!==h){box.innerHTML=h;box.dataset.h=h;}box.hidden=false;}
 document.addEventListener('click',ev=>{const b=ev.target.closest&&ev.target.closest('#now [data-go]');if(!b)return;ev.preventDefault();const k=b.dataset.go;
- if(k==='review'){if(b.dataset.j)location.href='./?journal='+encodeURIComponent(b.dataset.j)+'&v200go=review';else{const c=$('cards');c&&c.scrollIntoView({behavior:'smooth'});}return;}
+ if(k==='review'){if(b.dataset.j){if(!V205OFF)v205Go(b.dataset.j,{go:'review'});location.href='./?journal='+encodeURIComponent(b.dataset.j)+(V205OFF?'&v200go=review':'');}else{const c=$('cards');c&&c.scrollIntoView({behavior:'smooth'});}return;}
  const hb=$('heat');if(!hb||hb.hidden)return;hb.scrollIntoView({behavior:'smooth',block:'start'});const fl=e=>{e.classList.remove('flash');void e.offsetWidth;e.classList.add('flash');setTimeout(()=>e.classList.remove('flash'),1600);};
  if(k==='nostop')hb.querySelectorAll('li.hr.nostop').forEach(fl);else fl(hb);});
 /* ⑨ 상태 점 */
@@ -237,11 +240,21 @@ document.addEventListener('click',ev=>{if(ev.target.closest&&ev.target.closest('
 /* v204-home (사용자 지시 2027-01-02): '전체 자산' — HL(USDC)·미국($)·국내(₩) 계좌 금액(각 일지 요약 acct = 원화 합계 '합산 자산'과 같은 값)을
    원화로(합산 위험과 같은 환율 toKrw · USDC = 1 USD) 더함. 데이터 없는 시장은 뺌, 환율 없으면 합계 '—'. 폰 시장 탭은 위쪽, '＋' 없음. 끄기 ?v204=0 */
 const V204OFF=V200OFF||V200X('v204');
+const V205OFF=V200X('v205');
 function v204Model(){const L=[];for(const m of J){if(!(m.scope in V195_G))continue;const g=pick(m.scope);if(!g)continue;const a=Number(g.d.acct);if(!(a>0))continue;L.push({m,a,k:toKrw(a,m.cur)});}
  const ok=L.every(x=>Number.isFinite(x.k));return {L,sum:ok?L.reduce((s,x)=>s+x.k,0):null};}
 function v204Assets(){const box=$('assets');if(!box)return;if(V204OFF){box.hidden=true;return;}const M=v204Model();if(!M.L.length){box.hidden=true;box.innerHTML='';return;}
  const li=M.L.map(x=>`<li class="ar"><span><span class="bd ${x.m.scope.toLowerCase()}">${V195_B[x.m.scope]}</span>${esc(x.m.label)}</span><span><b>${Number.isFinite(x.k)?esc(fmt(x.k,'KRW')):'—'}</b>${x.m.cur!=='KRW'?'<small>'+esc(fmt(x.a,x.m.cur))+'</small>':''}</span></li>`).join('');
- const h=`<div class="head"><h2>전체 자산</h2></div><div class="abig">${M.sum!=null?esc(fmt(M.sum,'KRW')):'—'}</div><ul class="alist">${li}</ul>`;if(box.dataset.h!==h){box.innerHTML=h;box.dataset.h=h;}box.hidden=false;}
+ const usd=!V205OFF&&M.sum!=null&&S.fx&&S.fx.rate>0?M.sum/S.fx.rate:null;
+ const big=V205OFF?(M.sum!=null?esc(fmt(M.sum,'KRW')):'—'):`<span class="ak">${M.sum!=null?esc(fmt(M.sum,'KRW')):'—'}</span>${usd!=null&&Number.isFinite(usd)?`<span class="au"><i>&nbsp;·&nbsp;</i>$${esc(Math.round(usd).toLocaleString('en-US'))}</span>`:''}`;
+ const h=`<div class="head"><h2>전체 자산</h2></div><div class="abig">${big}</div><ul class="alist">${li}</ul>`;if(box.dataset.h!==h){box.innerHTML=h;box.dataset.h=h;}box.hidden=false;v205Fit();}
+/* v205-home: 달러가 한 줄에 안 들어가면 작게 아랫줄(.w2) */
+function v205Fit(){try{const b=document.querySelector('#assets .abig');if(!b)return;const k=b.querySelector('.ak'),u=b.querySelector('.au');b.classList.remove('w2');if(!k||!u||$('assets').hidden)return;if(u.offsetTop>k.offsetTop+2)b.classList.add('w2');}catch(e){console.warn('v205',e);}}
+addEventListener('resize',()=>{if(!V205OFF)v205Fit();});
+/* v205-home: 일지로 가는 일회용 의도(그 거래 상세·복기)는 주소 대신 sessionStorage — 일지 주소는 ?journal=X 하나라 HTTP 캐시를 같이 씀 */
+function v205Go(j,o){try{sessionStorage.setItem('tj-v205-go',JSON.stringify({j:String(j),...o,t:Date.now()}));}catch{}}
+document.addEventListener('click',ev=>{if(V205OFF||ev.defaultPrevented||ev.button!==0||ev.metaKey||ev.ctrlKey||ev.shiftKey||ev.altKey)return;const a=ev.target.closest&&ev.target.closest('a[data-v205j]');if(!a)return;
+ if(a.dataset.v205o)v205Go(a.dataset.v205j,{open:a.dataset.v205o,s:a.dataset.v205s==='short'?'short':'long'});else if(a.dataset.v205g)v205Go(a.dataset.v205j,{go:a.dataset.v205g});});
 function render(){$('cards').innerHTML=J.map(card).join('');total();try{v204Assets();}catch(e){console.warn('v204',e);}try{v195Heat();}catch(e){console.warn('v195 heat',e);}try{v200Now();v200Dot();}catch(e){console.warn('v200',e);}
  const any=J.some(m=>pick(m.scope));$('status').textContent=v198St((S.logged?(S.noSql?'클라우드 요약 표가 없어요(home1.sql 실행 필요) · 이 기기 요약만':'클라우드 + 이 기기 요약'):'로그인 안 됨 · 이 기기 요약만(일지 설정에서 로그인하면 다른 기기 것도)')+(any?'':' · 일지를 한 번씩 열면 요약이 생겨요')+' · 카드를 누르면 그 일지로');
  $('clock').textContent=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date())+' KST';}
@@ -251,8 +264,8 @@ window.homeDebug=()=>({ver:V195OFF?'v192-home':'v195-home',v204:V204OFF?null:(()
    끄기 ?v200=0 · 세부 ?v200tab=0 ?v200ver=0 */
 const V201OFF=V200OFF||V200X('v201'),V201TAB=!V201OFF&&!V200X('v200tab'),V201VER=!V201OFF&&!V200X('v200ver');
 function v201Tab(){const n=$('tab');if(!n)return;if(!V201TAB){n.remove();return;}document.documentElement.classList.add('v201tab');if(!V204OFF)document.documentElement.classList.add('v204tab');let lj='hyperliquid';try{const x=localStorage.getItem('tj-v200-lastj');if(/^(hyperliquid|us|namuh)$/.test(x||''))lj=x;}catch{}
- const L=[['home.html','전체','on'],['./?journal=hyperliquid','HL'],['./?journal='+lj+'&v200go=new','＋','nw','새 매매'],['./?journal=us','미국'],['./?journal=namuh','국내'],['./?journal='+lj+'&v200go=weekly','복기']];
- if(!V204OFF)L.splice(2,1);n.innerHTML=L.map(([u,t,c,a])=>`<a href="${esc(u)}"${c?` class="${c}"`:''}${c==='on'?' aria-current="page"':''}${a?` aria-label="${a}"`:''}>${esc(t)}</a>`).join('');n.style.setProperty('--n',L.length);}
+ const L=[['home.html','전체','on'],['./?journal=hyperliquid','HL'],['./?journal='+lj+'&v200go=new','＋','nw','새 매매'],['./?journal=us','미국'],['./?journal=namuh','국내'],[V205OFF?'./?journal='+lj+'&v200go=weekly':'./?journal='+lj,'복기']];
+ if(!V204OFF)L.splice(2,1);n.innerHTML=L.map(([u,t,c,a])=>`<a href="${esc(u)}"${!V205OFF&&t==='복기'?` data-v205j="${esc(lj)}" data-v205g="weekly"`:''}${c?` class="${c}"`:''}${c==='on'?' aria-current="page"':''}${a?` aria-label="${a}"`:''}>${esc(t)}</a>`).join('');n.style.setProperty('--n',L.length);}
 const V201S={base:null,seen:null,next:null,at:0,n:0};
 async function v201Ver(force){if(!V201VER)return null;if(!force&&(document.hidden||Date.now()-V201S.at<60e3))return null;V201S.at=Date.now();V201S.n++;
  try{const u=location.pathname||'home.html';const r=await fetch(u,{method:'HEAD',cache:'no-store',credentials:'same-origin'});if(!r.ok)return null;const lm=r.headers.get('last-modified')||'',et=r.headers.get('etag')||'',sig=et+'|'+lm;if(!lm&&!et)return null;

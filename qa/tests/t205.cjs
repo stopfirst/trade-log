@@ -43,6 +43,7 @@ const probe=()=>{const vis=e=>!!e&&e.getClientRects().length>0&&getComputedStyle
   over:document.documentElement.scrollWidth>document.documentElement.clientWidth+1,dbgErr:window.v200Debug?v200Debug().err:null};};
 (async()=>{
  const browser=await chromium.launch({args:['--no-sandbox','--font-render-hinting=none']});
+ const v205Nav=(p,re)=>{let req=null;const h=r=>{if(r.isNavigationRequest()&&r.frame()===p.mainFrame()&&re.test(r.url()))req=r.url();};p.on('request',h);return p.waitForURL(re,{timeout:8000,waitUntil:'domcontentloaded'}).then(async()=>{p.off('request',h);const g=await p.evaluate(()=>window.__v205go||'').catch(()=>'');const u=new URL(req||p.url());return {req:req?u.pathname+u.search:null,go:u.pathname+g};}).catch(()=>null);};
  const rep={errors:[]};const URL0='http://127.0.0.1:'+srv.address().port+'/';
  const ctxOf=async(W,unit)=>{const M=W<500;const ctx=await browser.newContext({viewport:{width:W,height:900},isMobile:M,hasTouch:M,locale:'ko-KR',timezoneId:'Asia/Seoul'});await ctx.addInitScript(init,unit||'');return ctx;};
  const us=async(W,q,unit,more)=>{const ctx=await ctxOf(W,unit);const page=await ctx.newPage();page.on('pageerror',e=>rep.errors.push('us'+W+q+': '+e.message));
@@ -77,7 +78,7 @@ const probe=()=>{const vis=e=>!!e&&e.getClientRects().length>0&&getComputedStyle
    cell:((document.querySelector('#cards .card[data-j="hyperliquid"] .cell')||{}).innerText||'').replace(/\s+/g,' '),meta:((document.querySelector('#cards .card[data-j="hyperliquid"] .meta')||{}).innerText||'').replace(/\s+/g,' '),
    dot:vis(document.getElementById('dot'))?document.getElementById('dot').className:null,over:document.documentElement.scrollWidth>document.documentElement.clientWidth+1};});
   if(o.dot){await p.click('#dot');await sleep(200);o.pop=await p.evaluate(()=>{const x=document.getElementById('pop');return x?x.querySelectorAll('.pl').length:0;});await p.mouse.click(3,600);await sleep(200);o.popClosed=await p.evaluate(()=>!document.getElementById('pop'));}
-  if(o.now){const [u]=await Promise.all([p.waitForURL(/v200go=review/,{timeout:5000}).then(()=>p.url()).catch(()=>null),p.click('#now [data-go="review"]')]);o.go=u?u.replace(/^.*\?/,''):null;}
+  if(o.now){const [x]=await Promise.all([v205Nav(p,/journal=/),p.click('#now [data-go="review"]')]);o.go=x?x.go.replace(/^.*\?/,''):null;o.req=x?x.req:null;}
   await p.screenshot({path:path.join(outDir,'home-'+W+(q?'-off':'')+'.png'),fullPage:true}).catch(()=>{});await ctx.close();return o;};
  rep.home1440=await home(1440,'');rep.home390=await home(390,'');rep.homeOff=await home(1440,'?v200=0');
  console.log(JSON.stringify(rep));await browser.close();srv.close();
