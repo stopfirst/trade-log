@@ -17,6 +17,10 @@ node qa/run-all.cjs cloud/index.html --only t90,t91   # 일부만
 
 환경변수: `CHROME_PATH`(직접 받은 Chromium 경로) · `QA_JOBS`(동시 실행 수, 기본 CPU-1, 최대 3) · `QA_OUT`(스크린샷·로그 폴더) · `QA_TIMEOUT`(검사당 ms, 기본 180000).
 
+## 배포 빌드 (v205)
+
+저장소의 `cloud/index.html` 은 스크립트가 든 단일 파일 그대로 두고, CI 가 배포 사본에서만 큰 인라인 스크립트를 `cloud/app.<sha256 12자리>.js` 로 분리합니다(`node cloud/tools/split-build.mjs <사이트 폴더>`). 브라우저가 외부 스크립트의 코드 캐시를 써서 탭 전환·새로고침마다 파싱·컴파일을 다시 하지 않습니다. CSP 는 `script-src 'self' 'sha256-<맨 앞 클릭재킹 숨김>'`, `<script src>` 에 integrity(sha384). CI QA 는 이 배포 사본으로 돕니다(`qa/lib/pw.cjs` 가 app.js 요청을 html 옆 파일로 응답). 로컬에서 원본 검사(`npm run qa`)도 그대로 됩니다.
+
 ## 구조
 
 - `tests/tNN.cjs` — 버전별 QA 스크립트(원본에서 브라우저 경로만 공통 래퍼로 바꿈). 마지막 줄에 JSON 결과를 출력.
