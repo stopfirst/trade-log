@@ -72,7 +72,7 @@ import * as r1 from './pool.mjs';
 const require=createRequire(import.meta.url);
 const {fetchAccountBalance}=require('./hl-balance.cjs');
 
-export const VERSION='2.24.1';
+export const VERSION='2.24.2';
 export const RULES='손실한도 판정 v1.6';
 const MIN=60000;
 const MK={US:'us',HL:'hl'};
@@ -147,7 +147,7 @@ export function engineCfg(cfg,market,defaultRisk,dayMode='equity',cal=null){retu
 
 // ---- logging (never prints secrets) ------------------------------------------------------
 export function makeLogger(env,out=l=>console.log(l)){
- const secrets=()=>[env.TELEGRAM_BOT_TOKEN,env.KW_COLLECTOR_TOKEN,env.SUPABASE_KEY].filter(x=>!!x&&String(x).length>=4).map(String);
+ const secrets=()=>[env.TELEGRAM_BOT_TOKEN,env.KW_COLLECTOR_TOKEN,env.KW_BACKUP_TOKEN,env.SUPABASE_KEY].filter(x=>!!x&&String(x).length>=4).map(String);
  return (level,msg)=>{let m=String(msg);for(const s of secrets())m=m.split(s).join('[비공개]');m=m.replace(/kwc_[A-Za-z0-9_-]{10,}/g,'kwc_[비공개]').replace(/bot\d{5,15}:[A-Za-z0-9_-]{20,}/g,'bot[비공개]').replace(/\d{5,15}:[A-Za-z0-9_-]{30,}/g,'[비공개]').replace(/[\u0000-\u0009\u000b-\u001f]/g,' ').slice(0,1200);out(`${new Date().toISOString()} ${level} ${m}`);};
 }
 

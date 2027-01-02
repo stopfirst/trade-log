@@ -31,11 +31,13 @@ function fakeServer({fills=4100,kw=130,failPart=null,rateOnce=false}={}){
 }
 const noSleep=async()=>{};
 
-test('버전 2.9.0',()=>{assert.equal(VERSION,'2.24.1');});
+test('버전 2.9.0',()=>{assert.equal(VERSION,'2.24.2');});
 
 test('설정: 기본값 · secret 키 거부 · 잘못된 값', ()=>{
  const c=bk.readBackupConfig(ENV);assert.equal(c.dir,'/opt/trade-alert/backups');assert.equal(c.keepDays,30);assert.equal(c.photos,true);assert.equal(c.notify,'fail');assert.ok(c.telegram);
  assert.throws(()=>bk.readBackupConfig({...ENV,SUPABASE_KEY:'sb_secret_abcdefghijklmnop'}),/CONFIG_SECRET_KEY_REFUSED/);
+ { const B='kwc_'+'B'.repeat(43);assert.equal(bk.readBackupConfig({...ENV,KW_BACKUP_TOKEN:B}).token,B,'백업 전용 토큰 우선');assert.equal(bk.readBackupConfig(ENV).token,ENV.KW_COLLECTOR_TOKEN,'없으면 KW_COLLECTOR_TOKEN');
+  assert.throws(()=>bk.readBackupConfig({...ENV,KW_BACKUP_TOKEN:'kwc_short'}),e=>e.message==='CONFIG_INCOMPLETE'&&e.fields.includes('KW_BACKUP_TOKEN')); }
  const jwt=r=>'eyJhbGciOiJIUzI1NiJ9.'+Buffer.from(JSON.stringify({role:r})).toString('base64url')+'.sig';
  assert.throws(()=>bk.readBackupConfig({...ENV,SUPABASE_KEY:jwt('service_role')}),/CONFIG_SECRET_KEY_REFUSED/);
  assert.ok(bk.readBackupConfig({...ENV,SUPABASE_KEY:jwt('anon')}));
