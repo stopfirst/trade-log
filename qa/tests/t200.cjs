@@ -57,6 +57,7 @@ const seed=async()=>{const now=Date.now();const H=36e5,Dd=864e5;
 const mobile=W=>W<500;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{const browser=await chromium.launch({args:['--no-sandbox','--font-render-hinting=none']});const rep={errors:[]};
+const v205Nav=(p,re)=>{let req=null;const h=r=>{if(r.isNavigationRequest()&&r.frame()===p.mainFrame()&&re.test(r.url()))req=r.url();};p.on('request',h);return p.waitForURL(re,{timeout:8000,waitUntil:'domcontentloaded'}).then(async()=>{p.off('request',h);const g=await p.evaluate(()=>window.__v205go||'').catch(()=>'');const u=new URL(req||p.url());return {req:req?u.pathname+u.search:null,go:u.pathname+g};}).catch(()=>null);};
  const base='http://127.0.0.1:'+srv.address().port+'/';
  const open=async(W,q)=>{const M=mobile(W);const ctx=await browser.newContext({viewport:{width:W,height:M?844:900},isMobile:M,hasTouch:M,deviceScaleFactor:M?2:1,locale:'ko-KR',timezoneId:'Asia/Seoul'});await ctx.addInitScript(init,[A]);
   const page=await ctx.newPage();page.on('pageerror',e=>rep.errors.push(W+q+': '+e.message));await page.goto(base+'?journal=hyperliquid'+q);await page.waitForFunction(()=>window.journalReady===true,null,{timeout:45000});await sleep(700);
@@ -168,7 +169,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
     href:h&&h.querySelector('li.hr a')?h.querySelector('li.hr a').getAttribute('href'):'',big:h&&h.querySelector('.hbig')?h.querySelector('.hbig').innerText.replace(/\s+/g,' '):'',
     hl:cells('hyperliquid'),us:cells('us'),oneLine:bh.every(n=>n===1),ver:homeDebug().ver,over:document.documentElement.scrollWidth>document.documentElement.clientWidth+1};});
   await p.screenshot({path:path.join(outDir,'home-'+W+(q?'-off':'')+'.png'),fullPage:true});
-  if(!q){const nav=p.waitForURL(/v194open=/,{timeout:6000}).then(()=>p.url()).catch(()=>null);await p.locator('#heat li.hr a').first().click();const u=await nav;r.go=u?u.replace(/^http:\/\/127\.0\.0\.1:\d+/,''):null;}
+  if(!q){const nav=v205Nav(p,/journal=hyperliquid/);await p.locator('#heat li.hr a').first().click();const x=await nav;r.go=x?x.go:null;r.req=x?x.req:null;}
   await ctx.close();return r;};
  rep.home1440=await home(1440,'');rep.home390=await home(390,'');rep.homeOff=await home(1440,'?v195=0');
  console.log(JSON.stringify(rep));await browser.close();srv.close();
