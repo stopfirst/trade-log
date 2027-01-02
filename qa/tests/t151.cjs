@@ -5,7 +5,7 @@ const {chromium}=require('../lib/pw.cjs');const fs=require('fs'),http=require('h
 const [,,htmlPath,outDir,tag]=process.argv;fs.mkdirSync(outDir,{recursive:true});
 const html=fs.readFileSync(htmlPath);
 const srv=http.createServer((q,r)=>{r.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});r.end(html);}).listen(0);
-const PRJ='https://abcdefghijklmnop.supabase.co',IDX=776739,ADDR='0x65092a95A335368666A4A815Bdc08e6517Ce7E79';
+const PRJ='https://abcdefghijklmnop.supabase.co',IDX=776739,ADDR='0x1e6e000000000000000000000000000000001e6e';
 const T=s=>Date.parse(s+'+09:00');
 let TID=43000000000;
 /* 우리(776739) 체결: side B=매수(bid), A=매도(ask); before = 우리 포지션(부호); pnl = 청산 손익 */
@@ -40,7 +40,7 @@ function cloud(req){const u=new URL(req.url),p=u.pathname;
  if(p==='/rest/v1/rpc/journal_cas'){const b=req.body||{};M.cas.push({scope:b.p_scope,mark:b.p_payload&&b.p_payload.v144j,n:b.p_payload&&(b.p_payload.trades||[]).length});return 1;}
  if(p==='/rest/v1/journal_cloud')return [];
  return [];}
-const init=()=>{const J=(v,s=200)=>new Response(JSON.stringify(v),{status:s,headers:{'Content-Type':'application/json'}});
+const init=()=>{try{localStorage.setItem('lighter:tj-v151-idx:0x1e6e000000000000000000000000000000001e6e','776739');}catch{} /* 보안 L1: 기본 주소 없음 → 이 기기 조회 기록(lighter: 저장소)의 주소 */const J=(v,s=200)=>new Response(JSON.stringify(v),{status:s,headers:{'Content-Type':'application/json'}});
  window.fetch=async(u,o={})=>{u=String(u&&u.url||u);
   if(u.startsWith('https://mainnet.zklighter.elliot.ai/'))return J(await window.__lighter(u));
   if(u.startsWith('https://api.hyperliquid.xyz')){let b={};try{b=JSON.parse(o.body||'{}');}catch{}

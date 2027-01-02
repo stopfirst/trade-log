@@ -410,15 +410,15 @@ module.exports = {
       A.eq(w + '.dash', { denom: 10180, from: 10180, change: -1000, pct: -9.8232, v123: true });
       A.eq(w + '.flow.out', { net: 850, n: 3 }); A.eq(w + '.flow.comb', { net: 1000, n: 1 }); A.eq(w + '.flow.kinds', ["탄창 '1R-1'으로 보냄", "탄창 '1R-1'으로 보냄"]);
       A.eq(w + '.card', { has: true, beforeLimits: true, bal: '180.00 USDC', target: '203.60 USDC', used: '11.6%', state: '사용 중', pnl: '−21.10', refill: '장중 재충전 1건', vault: '금고에서 거래 1건', setup: false, head: '1R-1', bar: '11.6' });
-      A.eq(w + '.dbg.on', true); A.eq(w + '.dbg.sel', ['0x4444444444444444444444444444444444444444']); A.eq(w + '.dbg.ex', ['0x2b4f2042354fadf45922a6e7593b79adf0beeea9']); A.eq(w + '.dbg.pct', 2); A.eq(w + '.dbg.trades', 2);
+      A.eq(w + '.dbg.on', true); A.eq(w + '.dbg.sel', ['0x4444444444444444444444444444444444444444']); A.eq(w + '.dbg.ex', ['0x5ca1000000000000000000000000000000005ca1']); A.eq(w + '.dbg.pct', 2); A.eq(w + '.dbg.trades', 2);
       A.eq(w + '.dbg.cardState', 'use'); A.eq(w + '.dbg.refill', 1); A.eq(w + '.dbg.vault', 1);
       A.eq(w + '.badge', { 'ETH@main@2026-10-30': '', 'BTC@main@2026-10-31': '금고', 'xyz:SPCX@sub@2026-10-31': '1R-1', 'BTC@sub@2026-10-31': '1R-1' });
       A.eq(w + '.detect.label', '1R > 탄창 잔고'); A.has(w + '.detect.detail', '초기 1R 250.00 > 탄창 잔고 180.00'); A.ok(w + '.detect.codes'); if (!(o[w] && o[w].detect && o[w].detect.codes.includes('v123mag') && !o[w].detect.small.includes('v123mag'))) A.fail(w + '.detect: 1R 250은 v123mag, 1R 100은 없음 기대');
       A.eq(w + '.set', { has: true, inAccount: true, rows: [['Scalping', 'ex'], ['1R-1', 'use'], ['1R-2', 'none']], help: true });
-      A.eq(w + '.modes.ex', { subs: '0x4444444444444444444444444444444444444444', ex: '0x2b4f2042354fadf45922a6e7593b79adf0beeea9,0x5555555555555555555555555555555555555555' });
-      A.eq(w + '.modes.use', { subs: '0x4444444444444444444444444444444444444444,0x5555555555555555555555555555555555555555', ex: '0x2b4f2042354fadf45922a6e7593b79adf0beeea9' });
-      A.eq(w + '.modes.none', { subs: '0x4444444444444444444444444444444444444444', ex: '0x2b4f2042354fadf45922a6e7593b79adf0beeea9' });
-      A.eq(w + '.modes.scalpNone', { subs: '0x4444444444444444444444444444444444444444', ex: '' }); A.eq(w + '.modes.scalpEx', { subs: '0x4444444444444444444444444444444444444444', ex: '0x2b4f2042354fadf45922a6e7593b79adf0beeea9' });
+      A.eq(w + '.modes.ex', { subs: '0x4444444444444444444444444444444444444444', ex: '0x5ca1000000000000000000000000000000005ca1,0x5555555555555555555555555555555555555555' });
+      A.eq(w + '.modes.use', { subs: '0x4444444444444444444444444444444444444444,0x5555555555555555555555555555555555555555', ex: '0x5ca1000000000000000000000000000000005ca1' });
+      A.eq(w + '.modes.none', { subs: '0x4444444444444444444444444444444444444444', ex: '0x5ca1000000000000000000000000000000005ca1' });
+      A.eq(w + '.modes.scalpNone', { subs: '0x4444444444444444444444444444444444444444', ex: '' }); A.eq(w + '.modes.scalpEx', { subs: '0x4444444444444444444444444444444444444444', ex: '0x5ca1000000000000000000000000000000005ca1' });
       A.eq(w + '.modes.pct', 1.5); A.eq(w + '.modes.pctModel', { target: 152.7, state: 'full', over: 27.3 }); A.eq(w + '.modes.pctCleared', false); A.eq(w + '.modes.pctBack', 2); A.eq(w + '.modes.pctBad', false);
       A.eq(w + '.unset.setup', true); A.has(w + '.unset.text', '고를 수 있는 하위계정 2개'); A.eq(w + '.unset.denom', 10000); A.eq(w + '.unset.basis', 10000);
       A.eq(w + '.off', { denom: 10000, basis: 10000, change: -850, badge: false, card: false }); }
@@ -1076,7 +1076,7 @@ module.exports = {
     A.eq('pages1', 2); A.eq('s2.n', 3); A.eq('s2.xagDone', true); A.eq('pages2', 1); A.has('s2.say', '신규 체결 1건');
     A.eq('candle.s', 'XAG'); A.eq('candle.i', '15m'); A.eq('candle.step', 900000); A.eq('candle.step3', 180000); A.eq('candle.o', '45'); A.ok('candle.n'); A.ok('candle.n3');
     A.eq('hlUser', 'blocked'); A.eq('cloud', 'pushed'); A.eq('cas', [{ scope: 'LIGHTER', mark: 'lighter', n: 3 }]); A.eq('idb', ['tj-lt-collector-v1']);
-    A.eq('panel.vis', true); A.eq('panel.addr', '0x65092a95A335368666A4A815Bdc08e6517Ce7E79'); A.has('panel.info', '계정 #776739'); A.has('panel.info', '560.6');
+    A.eq('panel.vis', true); A.eq('panel.addr', '0x1e6e000000000000000000000000000000001e6e'); A.has('panel.info', '계정 #776739'); A.has('panel.info', '560.6');
     A.eq('save', { set: '776739', idx: 776739 }); A.eq('bad', '776739');
     A.eq('mob.btn', ['all:전체', 'hyperliquid:Hyperliquid', 'us:미국 주식', 'namuh:국내 주식', 'lighter:Lighter*']); A.eq('mob.n', 3);
     A.eq('hl', { btn: ['all:전체', 'hyperliquid:Hyperliquid*', 'us:미국 주식', 'namuh:국내 주식', 'lighter:Lighter'], scope: 'HL', panel: false, lt: false });

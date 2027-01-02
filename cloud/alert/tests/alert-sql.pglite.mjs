@@ -12,7 +12,7 @@ const hlSql=read(hlPath).split('\n').filter(l=>!l.includes('-- @extension')).joi
 const alertSql=read(alertPath);
 const FILLS=JSON.parse(read(path.join(fx,'hl-live-fills.json'))),FUND=JSON.parse(read(path.join(fx,'hl-live-funding.json'))),SNAP=JSON.parse(read(path.join(fx,'kw-snapshot.json')));
 const U1='11111111-1111-1111-1111-111111111111',U2='22222222-2222-2222-2222-222222222222';
-const ADDR='0xecfe955c268f25c2718b56efcbcdd3f25d9d1460';
+const ADDR='0xeeee00000000000000000000000000000000e1e1';
 const PRE=`create role anon; create role authenticated; create schema auth;
 create table auth.users(id uuid primary key);
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.sub',true),'')::uuid $$;

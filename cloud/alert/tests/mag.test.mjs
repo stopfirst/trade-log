@@ -11,7 +11,8 @@ import * as mg from '../src/mag.mjs';
 import * as rm from '../src/remind.mjs';
 
 const BOT='123456789:AAH'+'x'.repeat(32),TOKEN='kwc_'+'A'.repeat(43),KEY='sb_publishable_'+'k'.repeat(24),CHAT='987654321';
-const MAIN='0x'+'c'.repeat(40),SUB='0x'+'1'.repeat(40),SUB2='0x'+'2'.repeat(40),OTHER='0x'+'7'.repeat(40),SCALP=mg.SCALP;
+const MAIN='0x'+'c'.repeat(40),SUB='0x'+'1'.repeat(40),SUB2='0x'+'2'.repeat(40),OTHER='0x'+'7'.repeat(40),SCALP='0x5ca1000000000000000000000000000000005ca1';
+mg.SCALP_FP.push(mg.fp(SCALP)); // 테스트: 가짜 주소를 Scalping 지문으로(실제 주소는 저장소에 없음)
 const env=(dir,x={})=>({SUPABASE_URL:'https://abcdefgh.supabase.co',SUPABASE_KEY:KEY,KW_COLLECTOR_TOKEN:TOKEN,TELEGRAM_BOT_TOKEN:BOT,TELEGRAM_CHAT_ID:CHAT,ALERT_STATE_DIR:dir,DAILY_SUMMARY:'0',QUICK_REVIEW:'0',REVIEW_REMIND:'0',...x});
 const MIN=60000,HOUR=3600000;
 const D0=Date.parse('2026-11-06T00:00:00Z'); // HL 하루 11/06 = 09:00 KST 시작
@@ -25,6 +26,13 @@ test('설정: 기본 켜짐·알림 4종 켜짐·2%·10%·09:10 · HL_SUBS 형�
  assert.equal(readConfig(env('/tmp',{MAG:'0'})).mag.enabled,false);
 });
 
+test('Scalping 판정: 지문(sha256) · .env HL_SCALP · 형식 오류',()=>{
+ assert.match(mg.SCALP_FP[0],/^[0-9a-f]{64}$/);assert.equal(mg.isScalp(SCALP),true,'지문');assert.equal(mg.isScalp(SCALP.toUpperCase().replace('0X','0x')),true,'대소문자 무관');
+ const X='0x'+'8'.repeat(40);assert.equal(mg.isScalp(X),false);const c=mg.magConfig({HL_SCALP:X});assert.equal(c.scalp,X);assert.equal(mg.isScalp(X,c),true,'.env HL_SCALP');
+ let r=mg.resolveSubs({settings:{subs:`${SUB},${X}`},cfg:c,main:MAIN});assert.deepEqual(r.subs,[SUB],'HL_SCALP 주소는 탄창에서 제외');
+ r=mg.resolveSubs({settings:{subs:`${SUB},${X}`},cfg:mg.magConfig({}),main:MAIN});assert.deepEqual(r.subs,[SUB,X],'HL_SCALP 없으면 그대로');
+ assert.match(mg.magConfig({HL_SCALP:'0x12'}).errors[0],/^HL_SCALP/);assert.equal(mg.magConfig({}).scalp,'');
+});
 test('목록: 앱 v123Subs 우선 → 없으면 .env · 주계정·Scalping 항상 제외 · v123Ex · 이름 Scalping · 최대 5 · 목표 % 앱 → .env',()=>{
  const cfg=mg.magConfig({HL_SUBS:`${SUB2},${SCALP}`});
  let r=mg.resolveSubs({settings:{subs:`${SUB},${MAIN},${SCALP}`,pct:3,since:1793700000000},cfg,main:MAIN});assert.deepEqual([r.subs,r.source,r.pct,r.since],[[SUB],'app',3,1793700000000]);

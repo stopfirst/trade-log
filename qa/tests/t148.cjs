@@ -46,11 +46,12 @@ async function scene(browser,URL0,sc,W){
  const ctx=await browser.newContext({viewport:{width:W,height:900},bypassCSP:true,locale:'ko-KR',timezoneId:'Asia/Seoul'});await ctx.addInitScript(init);const page=await ctx.newPage();
  const r={errors:[]};page.on('pageerror',e=>r.errors.push(e.message));
  await page.goto(URL0+'?journal=hyperliquid'+(sc==='off'?'&v148=0':''));await page.waitForTimeout(1800);
- const SUB='0x'+'2'.repeat(40),SCALP='0x2b4f2042354fadf45922a6e7593b79adf0beeea9';
+ const SUB='0x'+'2'.repeat(40),SCALP='0x5ca1000000000000000000000000000000005ca1';
  const o=sc==='xyz'?{coin:'xyz:XYZ100',px:25000,short:true}:{coin:'kLUNC',px:0.04479,stop:0.0446,stop0:sc==='hist'?0.0442:null,ir:sc==='hist'?33:null};
  if(sc==='sub')Object.assign(o,{sub:SUB,tag:'sub22222222'});if(sc==='scalp')Object.assign(o,{sub:SCALP});
  await page.evaluate(b=>{window.__base=b;},sc==='xyz'?25000:0.0450);
  await page.evaluate(seed,o);await page.waitForTimeout(150);await page.evaluate('window.mkHist='+mkHist.toString());
+ if(sc==='scalp')await page.evaluate(a=>{V123_SCALP_FP.push(v123Sha(a));},SCALP); /* 보안 L1: 가짜 주소를 Scalping 지문으로(실제 주소는 저장소에 없음) */
  await page.evaluate(([sc,SUB])=>{const h=mkHist(sc==='off'||sc==='err'||sc==='scalp'?'hist':sc==='sub'?'sub':sc);window.__hist=sc==='sub'?{[SUB]:h,['0x'+'1'.repeat(40)]:[]}:{['0x'+'1'.repeat(40)]:h};window.__hoErr=sc==='err';},[sc,SUB].map(x=>x)).catch(async e=>{r.errors.push('hist '+e.message);});
  await page.evaluate(()=>openTrade('tr','manage'));await page.waitForTimeout(1300);
  await page.evaluate(()=>{const b=[...document.querySelectorAll('#v37Chart button')].find(x=>x.textContent.trim()==='15분');if(b)b.click();});await page.waitForTimeout(1000);
