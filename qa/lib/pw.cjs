@@ -6,6 +6,7 @@
    - browser.close() 뒤 프로세스 종료(일부 스크립트가 http 서버를 닫지 않음)
    - 외부 네트워크 차단: 127.0.0.1 외 요청은 abort (HL·Supabase 는 각 스크립트의 fetch 모의가 처리) */
 const pw = require('playwright-core');
+const fs = require('fs'), path = require('path');
 const NOW = Date.parse(process.env.QA_NOW || '2026-10-31T03:00:00Z');
 const real = !!process.env.QA_REAL_CLOCK;
 const chromium = Object.create(pw.chromium);
@@ -32,6 +33,14 @@ chromium.launch = async (opts = {}) => {
       const body = await res.text();
       return r.fulfill({ response: res, body: body.replace(/(<meta http-equiv="Content-Security-Policy" content="[^"]*?)(https:\/\/[a-z0-9]{20}\.supabase\.co)/, '$1$2 https://*.supabase.co') });
     });
+    // 배포 빌드(v205): index.html 이 부르는 app.<해시>.js(cloud/tools/split-build.mjs 가 만든 배포 사본)를 html 옆 파일에서 줌.
+    // 검사 스크립트의 작은 http 서버는 html 만 보내므로. 원본(단일 html)을 검사할 땐 요청이 없어 영향 없음.
+    { const dir = process.argv[2] ? path.dirname(path.resolve(process.argv[2])) : '';
+      if (dir) await ctx.route(/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/(?:[^?#]*\/)?app\.[0-9a-f]{12}\.js([?#].*)?$/, r => {
+        const f = path.join(dir, path.basename(new URL(r.request().url()).pathname));
+        if (!fs.existsSync(f)) return r.fallback();
+        return r.fulfill({ status: 200, headers: { 'content-type': 'text/javascript; charset=utf-8' }, body: fs.readFileSync(f) });
+      }); }
     if (!real) {
       await ctx.clock.install({ time: NOW });
       const np = ctx.newPage.bind(ctx);
