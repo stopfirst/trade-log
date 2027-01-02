@@ -1997,5 +1997,13 @@ module.exports = {
     A.eq('ph', { lab: { ml: '0px', align: true }, tab0: true, search: true, tab1: false, tab2: true, dlgFocus: false, ver: ['v203', 'v203-audit'] }) /* 입력 중 하단 탭 숨김 · 카드 들여쓰기 0 · 대화상자 입력은 그대로 */;
     A.eq('off.lab.ml', '44px'); A.eq('off.tab1', true) /* ?v203=0 예전 그대로 */;
   } },
+  t209: { check(A, o) {
+    A.eq('errors', []);
+    for (const f of ['index', 'home']) {
+      A.eq('file.' + f, { local: false, wild: false, proj: ['https://ktndayhrlhrlxtkirrvx.supabase.co'], ancestors: false }) /* 운영 CSP: localhost 없음·프로젝트 하나 */;
+      A.eq(f + 'Top.disp', 'block'); A.eq(f + 'Top.h', true); A.eq(f + 'TopErr', 0) /* 맨 위 창은 그대로 */;
+      A.eq(f + 'Framed.disp', 'none'); A.eq(f + 'FramedErr', 1) /* 다른 출처 iframe 안: 표시 안 함·스크립트 중단 */;
+    }
+    A.eq('indexTop.ready', true); A.eq('indexFramed.ready', false);
+  } },
 };
-
