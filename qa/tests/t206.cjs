@@ -40,10 +40,10 @@ const swipe=(page,sel,dx,dy)=>page.evaluate(([sel,dx,dy])=>{const el=document.qu
  /* ---- 폰 ---- */
  {const {ctx,page}=await boot(390);const P={};
   P.tab=await page.evaluate(()=>{const n=document.getElementById('v200Tab');if(!n)return null;const r=n.getBoundingClientRect();return {labels:[...n.children].map(b=>b.textContent.trim()),bottom:Math.round(r.bottom)===innerHeight,on:[...n.querySelectorAll('.on')].map(b=>b.textContent.trim()),
-   jbar:getComputedStyle(document.querySelector('.journal-bar')).display,fab:(()=>{const b=document.querySelector('.page-head [data-action="new"]');return b?getComputedStyle(b).display:null;})(),navTop:Math.round(document.querySelector('.sidebar').getBoundingClientRect().top)};});
+   jbar:getComputedStyle(document.querySelector('.journal-bar')).display,fab:(()=>{const b=document.querySelector('.page-head [data-action="new"]');return b?getComputedStyle(b).display:null;})(),navTop:document.documentElement.classList.contains('v204nav')?(Math.round(document.querySelector('.sidebar').getBoundingClientRect().bottom)===innerHeight?'bottom':'x'):Math.round(document.querySelector('.sidebar').getBoundingClientRect().top)} /* v204: 페이지 줄 하단 */;});
   await page.evaluate(()=>{setPage('records');recordStatus='all';renderRecords();});await sleep(600);
   P.cover=await page.evaluate(async()=>{window.scrollTo(0,document.body.scrollHeight);await new Promise(r=>setTimeout(r,400));const c=[...document.querySelectorAll('#recordList .record-card[data-open]')].filter(e=>e.getClientRects().length);const last=c[c.length-1];
-   const tab=document.getElementById('v200Tab').getBoundingClientRect();return last?Math.round(last.getBoundingClientRect().bottom)<=Math.round(tab.top):null;});
+   const tab=(document.documentElement.classList.contains('v204nav')?document.querySelector('.sidebar'):document.getElementById('v200Tab')).getBoundingClientRect() /* v204: 하단 = 페이지 줄 */;return last?Math.round(last.getBoundingClientRect().bottom)<=Math.round(tab.top):null;});
   await page.screenshot({path:path.join(outDir,'ph-records.png')});
   /* 세로 끌기 = 스와이프 아님 */
   P.vert=await swipe(page,'#recordList .record-card[data-open="m0"]',8,-90);await sleep(300);P.vertSheet=await vis(page,'#v200Rev');P.vertDetail=await page.evaluate(()=>!!document.querySelector('#tradeDialog[open]'));
@@ -65,7 +65,7 @@ const swipe=(page,sel,dx,dy)=>page.evaluate(([sel,dx,dy])=>{const el=document.qu
   await swipe(page,'#recordList .record-card[data-open="m0"]',110,4);await sleep(400);P.stopClosed=await page.evaluate(()=>!!document.querySelector('#actionDialog[open]'));
   await page.evaluate(()=>document.querySelectorAll('dialog[open]').forEach(d=>d.close()));
   /* 탭: ＋ / 복기 / HL */
-  await page.click('#v200Tab .v200-tnew');await sleep(500);P.plus=await page.evaluate(()=>[...document.querySelectorAll('dialog[open]')].map(d=>d.id));await page.evaluate(()=>document.querySelectorAll('dialog[open]').forEach(d=>d.close()));
+  if(!(await page.$('#v200Tab .v200-tnew')))P.plus=null /* v204: 하단 '＋' 없음 */;else{await page.click('#v200Tab .v200-tnew');await sleep(500);P.plus=await page.evaluate(()=>[...document.querySelectorAll('dialog[open]')].map(d=>d.id));await page.evaluate(()=>document.querySelectorAll('dialog[open]').forEach(d=>d.close()));}
   await page.click('#v200Tab [data-v200t="weekly"]');await sleep(500);P.weekly=await page.evaluate(()=>({page:currentPage,on:[...document.querySelectorAll('#v200Tab .on')].map(b=>b.textContent.trim())}));
   await page.click('#v200Tab [data-v200t="us"]');await sleep(400);P.self=await page.evaluate(()=>currentPage);
   await page.screenshot({path:path.join(outDir,'ph-dash.png')});
