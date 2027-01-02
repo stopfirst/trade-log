@@ -22,6 +22,16 @@ chromium.launch = async (opts = {}) => {
       (globalThis.__qaBlocked = globalThis.__qaBlocked || new Set()).add(new URL(u).host);
       return r.abort();
     });
+    // 테스트 주입(보안 L3, 2027-01-02): 운영 CSP는 Supabase 프로젝트 하나만 허용 → QA의 가짜 프로젝트 주소(qa000….supabase.co 등)용으로
+    // 로컬에서 받은 HTML 문서의 CSP 에만 https://*.supabase.co 를 덧붙임(운영 파일은 그대로). QA_PROD_CSP=1 이면 끔.
+    if (!process.env.QA_PROD_CSP) await ctx.route(/^https?:\/\/(127\.0\.0\.1|localhost)[:/]/, async r => {
+      if (r.request().resourceType() !== 'document') return r.fallback();
+      let res; try { res = await r.fetch(); } catch (e) { return r.fallback(); }
+      const ct = res.headers()['content-type'] || '';
+      if (!/html/i.test(ct)) return r.fulfill({ response: res });
+      const body = await res.text();
+      return r.fulfill({ response: res, body: body.replace(/(<meta http-equiv="Content-Security-Policy" content="[^"]*?)(https:\/\/[a-z0-9]{20}\.supabase\.co)/, '$1$2 https://*.supabase.co') });
+    });
     if (!real) {
       await ctx.clock.install({ time: NOW });
       const np = ctx.newPage.bind(ctx);

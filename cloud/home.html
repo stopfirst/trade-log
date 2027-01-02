@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Cs/l3ouOkt+MZekUW31YE0/Sh2iO2O1YIAZLzJ2/fGs='; style-src 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; connect-src 'self' https://*.supabase.co https://scanner.tradingview.com; base-uri 'none'; form-action 'none'; object-src 'none'"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#182a2e" data-v="v201-home"><title>전체 · 트레이딩 저널</title>
+<html lang="ko"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-znKM4TktiP7obosi57kDT6va/PtprwNE7je7+IQVnQ8='; style-src 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; connect-src 'self' https://ktndayhrlhrlxtkirrvx.supabase.co https://scanner.tradingview.com; base-uri 'none'; form-action 'none'; object-src 'none'"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#182a2e" data-v="v201-home"><title>전체 · 트레이딩 저널</title>
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png">
 <style>
 :root{--bg:#f3f5f7;--card:#fff;--ink:#1b2d35;--muted:#7b8992;--line:#e4e9ed;--nav:#182a2e;--accent:#187f72;--red:#c65363;--amber:#b28439;--sans:-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif;--mono:ui-monospace,SFMono-Regular,Consolas,'Noto Sans KR',monospace}
@@ -64,6 +64,7 @@ li.hr .hv b.big{font-size:14px}.flash{animation:fl 1.5s ease}@keyframes fl{0%,40
 <nav class="tab" id="tab" aria-label="일지"></nav><button type="button" class="ver" id="ver" hidden>새 버전 · 탭해서 적용</button>
 <script>
 'use strict';
+if(window.top!==window.self){document.documentElement.style.display='none';throw Error('framed');} /* 보안 L2(2027-01-02): 다른 사이트 iframe 안이면 표시 안 함(클릭재킹) */
 /* v174-home · v175-pool: 네 일지(HL·미국 주식·국내 주식·Lighter) 요약을 한눈에. 각 일지가 자기 행에 써 둔 요약(이 기기 localStorage 'tj-v174-sum:<scope>' ·
    Supabase journal_digest — cloud/home1.sql)만 읽음(일지 데이터는 안 건드림). 원화 합계 = TradingView FX_IDC:USDKRW(USDC·USDT = 1 USD), 환율 못 받으면 합계 숨김.
    진단 window.homeDebug(). */
